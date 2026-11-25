@@ -13,7 +13,7 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for X11
 ## Features
 
 - **Modular config** — keys, groups, layouts, screens, hooks, and widgets live in separate files under `src/modules/`.
-- **Dynamic multi-monitor** — screens are detected at startup via `xrandr`; monitor order is configurable by serial or port.
+- **Dynamic multi-monitor** — one bar per output Qtile reports; after startup `wlr-randr` places them left to right, in an order configurable by serial or port, and turns the laptop panel off when the lid is closed.
 - **11 layouts** — MonadTall, MonadWide, Max, Tile, Stack, TreeTab, Matrix, and more.
 - **Powerline status bar** — system updates, crypto ticker, CPU/GPU temps, memory, network, clock, and a system tray.
 - **Phone mirroring widget** — start/stop scrcpy, reconnect or switch device, and control phone volume straight from the bar.
@@ -173,10 +173,9 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `QTILE_SCREEN_SERIAL_ORDER` | _(empty)_ | Comma-separated monitor serials, highest priority for ordering. |
-| `QTILE_SCREEN_PORT_ORDER` | `DP-0,HDMI-0,DP-2` | Port-name fallback order when serials are missing. |
+| `QTILE_SCREEN_SERIAL_ORDER` | _(empty)_ | Comma-separated monitor serials, highest priority for ordering. Use the `serial` that `wlr-randr --json` prints. |
+| `QTILE_SCREEN_PORT_ORDER` | `DP-0,HDMI-0,DP-2` | Port-name fallback order when serials are missing. Use the `name` that `wlr-randr` prints, such as `DP-1` or `HDMI-A-1`. |
 | `QTILE_INTERNAL_OUTPUTS` | `eDP-1` | Outputs treated as the internal laptop panel. |
-| `QTILE_PRIMARY_MONITOR` | _(empty)_ | Force a specific output to be `--primary`. |
 
 ### Phone mirroring
 

@@ -5,12 +5,14 @@ from libqtile import bar
 from libqtile.config import Output, Screen
 from libqtile.log_utils import logger
 
-from utils.system import effective_monitor_count
+from utils.system import MonitorInfo, order_monitors
 
 from .widgets import init_widgets_screen1, init_widgets_screen2, init_widgets_screen3
 
 BAR_SIZE = 20
 BAR_OPACITY = 1.0
+# Wayland has no root window to paint, so each screen paints its own.
+SCREEN_BACKGROUND = "#000000"
 
 
 def _build_screen(widget_factory: Callable[[], list[Any]]) -> Screen:
@@ -19,7 +21,8 @@ def _build_screen(widget_factory: Callable[[], list[Any]]) -> Screen:
             widgets=widget_factory(),
             opacity=BAR_OPACITY,
             size=BAR_SIZE,
-        )
+        ),
+        background=SCREEN_BACKGROUND,
     )
 
 
@@ -38,51 +41,44 @@ def _format_backend_outputs(outputs: list[Output]) -> str:
     return "; ".join(parts)
 
 
-def _screen_count_from_outputs(outputs: list[Output]) -> int:
-    if not outputs:
-        return 0
+def _output_ranks(outputs: list[Output]) -> list[int]:
+    """Position of each output in the configured monitor order.
 
-    connected = [output for output in outputs if getattr(output, "connected", True)]
-    return len(connected) or len(outputs)
-
-
-def _build_screens_for_count(monitor_count: int) -> list[Screen]:
-    monitor_count = max(1, monitor_count)
-
-    widget_factories: list[Callable[[], list[Any]]] = [
-        init_widgets_screen1,
-        init_widgets_screen2,
-        init_widgets_screen3,
+    The internal flag does not matter here: the lid only decides which outputs
+    ``wlr-randr`` enables, and Qtile only reports enabled ones.
+    """
+    monitors = [
+        MonitorInfo(
+            name=getattr(output, "port", None) or f"output-{index}",
+            width=0,
+            serial=getattr(output, "serial", None) or None,
+            is_internal=False,
+        )
+        for index, output in enumerate(outputs)
     ]
-
-    screens: list[Screen] = []
-    for index in range(monitor_count):
-        factory_index = min(index, len(widget_factories) - 1)
-        screens.append(_build_screen(widget_factories[factory_index]))
-
-    return screens
+    order = {id(monitor): rank for rank, monitor in enumerate(order_monitors(monitors))}
+    return [order[id(monitor)] for monitor in monitors]
 
 
 def generate_screens_module(outputs: list[Output]) -> list[Screen]:
+    """Qtile's ``generate_screens``: one screen per output, in output order.
+
+    Qtile pairs screen ``i`` with output ``i``, so each screen gets the bar of
+    its output's rank in ``QTILE_SCREEN_SERIAL_ORDER``/``QTILE_SCREEN_PORT_ORDER``.
+    """
     logger.info(
         "Qtile backend outputs (%d): %s",
         len(outputs),
         _format_backend_outputs(outputs),
     )
 
-    monitor_count = _screen_count_from_outputs(outputs)
-    if monitor_count == 0:
-        monitor_count, source = effective_monitor_count()
-        logger.info(
-            "Fallback active monitor count: %d (source=%s); building at least one "
-            "screen",
-            monitor_count,
-            source,
-        )
-
-    return _build_screens_for_count(monitor_count)
-
-
-def init_screens() -> list[Screen]:
-    # Compatibility helper for code paths still expecting eager screen creation.
-    return generate_screens_module([])
+    widget_factories: list[Callable[[], list[Any]]] = [
+        init_widgets_screen1,
+        init_widgets_screen2,
+        init_widgets_screen3,
+    ]
+    ranks = _output_ranks(outputs) or [0]
+    return [
+        _build_screen(widget_factories[min(rank, len(widget_factories) - 1)])
+        for rank in ranks
+    ]

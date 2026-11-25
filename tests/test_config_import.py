@@ -7,9 +7,14 @@ Qtile itself loads the config: a new process with ``src`` on ``sys.path``.
 
 The child gets no ``DISPLAY``/``WAYLAND_DISPLAY`` and none of the
 ``QTILE_*`` monitor variables, and ``dotenv.dotenv_values`` is stubbed so the
-developer's own ``.env`` never leaks in (``settings.py`` calls it). Without a
-display ``xrandr`` fails, and without the binary it is missing; both paths yield
-an empty monitor detection, so the config must still build exactly one screen.
+developer's own ``.env`` never leaks in (``settings.py`` calls it). Screens come
+from ``generate_screens``, which Qtile calls with its outputs; with none it must
+still build exactly one screen.
+
+Under Wayland, Qtile loads the config inside its own event loop and points
+``DISPLAY`` at a lazily started XWayland. Any display client run at import
+(``xrandr``, ``xsetroot``, ``wlr-randr``) waits on that loop forever: a black
+screen. So the import must start none of them.
 """
 
 import json
@@ -33,8 +38,10 @@ sys.path.insert(0, "src")
 
 import config
 
-print(len(config.screens))
+print(len(config.generate_screens([])))
 """
+
+DISPLAY_CLIENTS = ("xrandr", "xsetroot", "wlr-randr")
 
 
 def _headless_env(tmp_path):
@@ -56,11 +63,11 @@ def _headless_env(tmp_path):
     return env
 
 
-def _run(script, tmp_path):
+def _run(script, tmp_path, env=None):
     return subprocess.run(
         [sys.executable, "-c", script],
         cwd=REPO_ROOT,
-        env=_headless_env(tmp_path),
+        env=env or _headless_env(tmp_path),
         capture_output=True,
         text=True,
         timeout=60,
@@ -72,6 +79,23 @@ def test_config_imports_headless_and_builds_one_screen(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "1"
+
+
+def test_config_import_starts_no_display_client(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    marker = tmp_path / "started"
+    for name in DISPLAY_CLIENTS:
+        client = bin_dir / name
+        client.write_text(f'#!/bin/sh\necho {name} >> "{marker}"\nexit 1\n')
+        client.chmod(0o755)
+    env = _headless_env(tmp_path)
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+
+    result = _run(SCRIPT, tmp_path, env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists(), marker.read_text()
 
 
 MISSING_DESC_SCRIPT = """

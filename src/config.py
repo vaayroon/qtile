@@ -7,7 +7,7 @@ from modules import (
     init_layouts,
     init_mouse,
 )
-from modules.screens import init_screens
+from modules.screens import generate_screens_module
 from settings import extension_defaults, widget_defaults
 
 # Initialize all components
@@ -16,7 +16,9 @@ groups = init_groups()
 layouts = init_layouts()
 mouse = init_mouse()
 
-screens = init_screens()
+# Qtile calls this with its outputs, so screens never need a display client at
+# import time (under Wayland one would deadlock the compositor).
+generate_screens = generate_screens_module
 
 # Default widget settings
 widget_defaults = widget_defaults

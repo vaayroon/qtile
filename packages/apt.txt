@@ -16,9 +16,11 @@ libgdk-pixbuf-2.0-0
 libxcb1
 libxcb-cursor0
 
-# X session: xrandr and xsetroot come from x11-xserver-utils
+# X session (removed with the Wayland session entry)
 xserver-xorg
-x11-xserver-utils
+
+# Monitor layout under Wayland (wlr-output-management)
+wlr-randr
 
 # Keybinding targets: terminal, launchers, audio, media, brightness, lock, screenshots
 kitty

@@ -6,6 +6,7 @@ the hook again afterwards so the global hook registry stays clean.
 """
 
 import ast
+import asyncio
 import importlib.util
 import logging
 import subprocess
@@ -104,23 +105,17 @@ def hooks_module(monkeypatch, request):
 
 @pytest.fixture
 def steps(hooks_module, monkeypatch) -> list[str]:
-    """Replaces the three startup steps with recorders; returns the call log."""
+    """Replaces the startup steps with recorders; returns the call log."""
     ran: list[str] = []
 
-    def layout() -> tuple[bool, str]:
+    def layout() -> None:
         ran.append("layout")
-        return True, "test"
-
-    def background() -> bool:
-        ran.append("background")
-        return True
 
     def autostart() -> bool:
         ran.append("autostart")
         return True
 
-    monkeypatch.setattr(hooks_module, "apply_best_effort_layout", layout)
-    monkeypatch.setattr(hooks_module, "set_root_background", background)
+    monkeypatch.setattr(hooks_module, "schedule_layout", layout)
     monkeypatch.setattr(hooks_module, "run_autostart", autostart)
     return ran
 
@@ -138,18 +133,14 @@ def test_start_once_is_subscribed_to_startup_once(hooks_module) -> None:
 
 def test_start_once_runs_steps_in_order(hooks_module, steps) -> None:
     hooks_module.start_once()
-    assert steps == ["layout", "background", "autostart"]
+    assert steps == ["layout", "autostart"]
 
 
-@pytest.mark.parametrize("failing", ["layout", "background", "autostart"])
+@pytest.mark.parametrize("failing", ["layout", "autostart"])
 def test_start_once_isolates_a_raising_step(
     hooks_module, steps, monkeypatch, caplog, failing
 ) -> None:
-    attr = {
-        "layout": "apply_best_effort_layout",
-        "background": "set_root_background",
-        "autostart": "run_autostart",
-    }[failing]
+    attr = {"layout": "schedule_layout", "autostart": "run_autostart"}[failing]
 
     def explode():
         steps.append(failing)
@@ -158,10 +149,60 @@ def test_start_once_isolates_a_raising_step(
     monkeypatch.setattr(hooks_module, attr, explode)
     with caplog.at_level(logging.DEBUG, logger="libqtile"):
         hooks_module.start_once()
-    assert steps == ["layout", "background", "autostart"]
+    assert steps == ["layout", "autostart"]
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert len(errors) == 1
     assert errors[0].exc_info is not None
+    assert errors[0].exc_info[0] is RuntimeError
+
+
+def test_start_once_no_longer_paints_the_x_root_window(hooks_module) -> None:
+    assert not hasattr(hooks_module, "set_root_background")
+
+
+def test_schedule_layout_runs_wlr_randr_in_the_background(
+    hooks_module, monkeypatch, caplog
+) -> None:
+    # The compositor's event loop must keep running while wlr-randr talks to
+    # it, so the layout is a task, not a blocking call inside the hook.
+    seen: list[object] = []
+
+    async def fake_apply_layout(run) -> tuple[bool, str]:
+        seen.append(run)
+        return True, "wlr-randr --output DP-1 --on"
+
+    monkeypatch.setattr(hooks_module, "apply_layout", fake_apply_layout)
+
+    async def main() -> list[object]:
+        task = hooks_module.schedule_layout()
+        before = list(seen)
+        await task
+        return before
+
+    with caplog.at_level(logging.INFO, logger="libqtile"):
+        before = asyncio.run(main())
+
+    assert before == []
+    assert seen == [hooks_module.run_wlr_randr]
+    assert "applied=True" in caplog.text
+
+
+def test_schedule_layout_logs_a_raising_layout(
+    hooks_module, monkeypatch, caplog
+) -> None:
+    async def explode(_run) -> tuple[bool, str]:
+        raise RuntimeError("layout exploded")
+
+    monkeypatch.setattr(hooks_module, "apply_layout", explode)
+
+    async def main() -> None:
+        await hooks_module.schedule_layout()
+
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        asyncio.run(main())
+
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
     assert errors[0].exc_info[0] is RuntimeError
 
 
