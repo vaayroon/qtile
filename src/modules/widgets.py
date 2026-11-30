@@ -9,6 +9,7 @@ from libqtile import widget
 from settings import colors, colors2, popup_terminal
 from utils.env import env_flag
 from utils.network import get_my_net_ip
+from utils.power import first_battery
 from widgets.phone_mirror import PhoneMirrorWidget
 
 qtile: Any = _qtile_raw
@@ -183,6 +184,31 @@ def _net(background: Any) -> list[Any]:
     ]
 
 
+def _battery_segment(name: str) -> Segment:
+    """Charge of battery ``name``; warns below 15 %, like the cbatticon it
+    replaced (its XEmbed icon cannot show under Wayland). UPower runs the
+    critical action itself (CriticalPowerAction in /etc/UPower/UPower.conf)."""
+
+    def segment(background: Any) -> list[Any]:
+        return [
+            widget.Battery(
+                battery=name,
+                foreground=colors[0],
+                background=background,
+                padding=5,
+                format="{char} {percent:2.0%}",
+                charge_char="\u25b2",
+                discharge_char="\u25bc",
+                full_char="=",
+                low_percentage=0.15,
+                notify_below=15,
+                update_interval=30,
+            ),
+        ]
+
+    return segment
+
+
 def _phone_mirror(background: Any) -> list[Any]:
     """Android mirroring through adb and scrcpy."""
     return [
@@ -235,13 +261,18 @@ def _segments(enabled: dict[str, bool]) -> list[Segment]:
         segments.append(_joined(sensors))
     segments.append(_memory)
     segments.append(_net)
+    # Only on machines with a battery; the name is detected because laptops
+    # expose BAT1 as often as Qtile's default BAT0.
+    battery = first_battery()
+    if battery:
+        segments.append(_battery_segment(battery))
     if enabled["phone_mirror"]:
         segments.append(_phone_mirror)
     segments.append(_clock)
     return segments
 
 
-def init_widgets_list(*, include_systray: bool) -> list[Any]:
+def init_widgets_list(*, include_tray: bool) -> list[Any]:
     widgets_list = [
         widget.Sep(linewidth=0, padding=6, foreground=colors[2], background=colors[0]),
         widget.GroupBox(
@@ -273,19 +304,21 @@ def init_widgets_list(*, include_systray: bool) -> list[Any]:
         widget.CurrentLayout(foreground=colors[2], background=colors[0], padding=5),
     ]
 
-    if include_systray:
-        widgets_list.append(widget.Systray(background=colors[0], padding=5))
+    if include_tray:
+        # StatusNotifierItem tray: X11's Systray (XEmbed) does not exist under
+        # Wayland, and Qtile drops it from the bar with a warning.
+        widgets_list.append(widget.StatusNotifier(background=colors[0], padding=5))
 
     return widgets_list
 
 
 def init_widgets_screen1() -> list[Any]:
-    return init_widgets_list(include_systray=True)
+    return init_widgets_list(include_tray=True)
 
 
 def init_widgets_screen2() -> list[Any]:
-    return init_widgets_list(include_systray=False)
+    return init_widgets_list(include_tray=False)
 
 
 def init_widgets_screen3() -> list[Any]:
-    return init_widgets_list(include_systray=False)
+    return init_widgets_list(include_tray=False)

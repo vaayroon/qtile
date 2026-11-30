@@ -40,7 +40,6 @@ glances
 # autostart.sh: keyring and tray applets
 dbus
 gnome-keyring
-cbatticon
 pasystray
 udiskie
 network-manager-gnome

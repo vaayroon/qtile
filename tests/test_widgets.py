@@ -64,6 +64,9 @@ def widgets_module(monkeypatch, tmp_path):
     before = set(sys.modules)
     try:
         spec.loader.exec_module(module)
+        # No battery unless a test says so: the bar must not depend on the
+        # machine running the tests.
+        monkeypatch.setattr(module, "first_battery", lambda: None)
         yield module
     finally:
         for name in set(sys.modules) - before:
@@ -88,8 +91,8 @@ def _segments(module, widgets):
     ]
 
 
-def _bar(module, *, include_systray: bool = True):
-    return module.init_widgets_list(include_systray=include_systray)
+def _bar(module, *, include_tray: bool = True):
+    return module.init_widgets_list(include_tray=include_tray)
 
 
 def test_default_bar_keeps_every_widget(widgets_module):
@@ -118,11 +121,17 @@ def test_fixed_widgets_around_the_powerline(widgets_module):
     names = _names(_bar(widgets_module))
 
     assert names[:5] == ["Sep", "GroupBox", "Prompt", "Sep", "WindowName"]
-    assert names[-3:] == ["Sep", "CurrentLayout", "Systray"]
+    assert names[-3:] == ["Sep", "CurrentLayout", "StatusNotifier"]
 
 
-def test_systray_only_when_requested(widgets_module):
-    assert "Systray" not in _names(_bar(widgets_module, include_systray=False))
+def test_tray_only_when_requested(widgets_module):
+    assert "StatusNotifier" not in _names(_bar(widgets_module, include_tray=False))
+
+
+def test_no_x11_systray_on_any_screen(widgets_module):
+    # Systray is X11-only; Qtile drops it under Wayland with a warning.
+    for include_tray in (True, False):
+        assert "Systray" not in _names(_bar(widgets_module, include_tray=include_tray))
 
 
 @pytest.mark.parametrize("toggle", sorted(TOGGLES))
@@ -231,3 +240,27 @@ def test_click_spawns_the_widget_tool(
     target.mouse_callbacks["Button1"]()
 
     assert spawned == [command]
+
+
+# --- battery -----------------------------------------------------------------
+
+
+def test_battery_segment_follows_the_network_when_a_battery_is_found(
+    widgets_module, monkeypatch
+):
+    monkeypatch.setattr(widgets_module, "first_battery", lambda: "BAT1")
+
+    pairs = _segments(widgets_module, _bar(widgets_module))
+
+    names = [_names(seg) for _, seg in pairs]
+    assert names[names.index(["Net"]) + 1] == ["Battery"]
+    (battery,) = [w for _, seg in pairs for w in seg if type(w).__name__ == "Battery"]
+    # The detected name, not Qtile's BAT0 default; warn below 15 %, as the
+    # cbatticon it replaces did.
+    assert battery.battery == "BAT1"
+    assert battery.notify_below == 15
+    assert battery.low_percentage == 0.15
+
+
+def test_no_battery_means_no_battery_widget(widgets_module):
+    assert "Battery" not in _names(_bar(widgets_module))

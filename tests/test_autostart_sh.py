@@ -22,7 +22,6 @@ SH = shutil.which("dash")
 PROGRAMS = (
     "dbus-update-activation-environment",
     "gnome-keyring-daemon",
-    "cbatticon",
     "pasystray",
     "udiskie",
     "nm-applet",
@@ -90,10 +89,6 @@ def sandbox(tmp_path: Path) -> Sandbox:
     return Sandbox(fakebin, power, log)
 
 
-def _cbatticon_args(battery: str) -> str:
-    return f"-d -u 5 -r 3 -c poweroff -l 15 -o brightnessctl set 20% {battery}"
-
-
 # --- Script text --------------------------------------------------------------
 
 
@@ -131,12 +126,10 @@ def test_script_has_no_machine_specific_values(machine_specific: str) -> None:
 
 
 def test_every_program_starts_with_its_arguments(sandbox: Sandbox) -> None:
-    sandbox.add_supply("BAT0", "Battery")
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
     assert sandbox.args("dbus-update-activation-environment") == "--all"
     assert sandbox.args("gnome-keyring-daemon") == "--start --components=secrets"
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT0")
     assert sandbox.args("pasystray") == "--notify=none --notify=new"
     assert sandbox.args("udiskie") == "-t"
     assert sandbox.args("nm-applet") == ""
@@ -144,76 +137,23 @@ def test_every_program_starts_with_its_arguments(sandbox: Sandbox) -> None:
     assert result.stdout == ""
 
 
-def test_battery_is_the_first_supply_of_type_battery(sandbox: Sandbox) -> None:
-    sandbox.add_supply("ACAD", "Mains")
-    sandbox.add_supply("BAT1", "Battery")
-    sandbox.add_supply("BAT2", "Battery")
-    sandbox.add_supply("ucsi-source-psy-USBC000:001", "USB")
-    result = sandbox.run()
-    assert result.returncode == 0, result.stderr
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT1")
-
-
-@pytest.mark.parametrize("scope", ["System", "Unknown"])
-def test_system_battery_scope_is_accepted(sandbox: Sandbox, scope: str) -> None:
-    sandbox.add_supply("BAT0", "Battery", scope=scope)
-    sandbox.run()
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT0")
-
-
-def test_peripheral_battery_is_skipped(sandbox: Sandbox) -> None:
-    # A wireless mouse sorts before BAT0 but must not be picked.
-    sandbox.add_supply("hidpp_battery_0", "Battery", scope="Device")
+def test_cbatticon_is_no_longer_started(sandbox: Sandbox) -> None:
+    # Its XEmbed icon cannot show under Wayland; the bar's Battery widget
+    # replaced it. A fake cbatticon and a real-looking battery prove it.
+    fake = sandbox.fakebin / "cbatticon"
+    fake.write_text(FAKE_PROGRAM)
+    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
     sandbox.add_supply("BAT0", "Battery")
-    sandbox.run()
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT0")
-
-
-def test_only_a_peripheral_battery_skips_cbatticon(sandbox: Sandbox) -> None:
-    sandbox.add_supply("hidpp_battery_0", "Battery", scope="Device")
-    result = sandbox.run()
-    assert sandbox.args("cbatticon") is None
-    assert "no battery" in result.stdout
-
-
-def test_battery_type_without_a_trailing_newline_is_still_read(
-    sandbox: Sandbox,
-) -> None:
-    sandbox.add_supply("BAT0", "Battery", newline=False)
-    sandbox.run()
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT0")
-
-
-@pytest.mark.parametrize(
-    "supplies",
-    [[], [("AC", "Mains")], [("AC", "Mains"), ("usb", "USB")]],
-    ids=["no-supplies", "mains-only", "mains-and-usb"],
-)
-def test_no_battery_skips_cbatticon_and_starts_the_rest(
-    sandbox: Sandbox, supplies: list[tuple[str, str]]
-) -> None:
-    for name, supply_type in supplies:
-        sandbox.add_supply(name, supply_type)
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
     assert sandbox.args("cbatticon") is None
-    assert "no battery" in result.stdout
-    assert sandbox.args("nm-applet") == ""
+    assert "cbatticon" not in AUTOSTART_SH.read_text()
 
 
-def test_missing_power_supply_dir_skips_cbatticon(sandbox: Sandbox) -> None:
-    sandbox.power.rmdir()
-    result = sandbox.run()
-    assert result.returncode == 0, result.stderr
-    assert sandbox.args("cbatticon") is None
-    assert "no battery" in result.stdout
-
-
-@pytest.mark.parametrize("missing", ["gnome-keyring-daemon", "cbatticon", "udiskie"])
+@pytest.mark.parametrize("missing", ["gnome-keyring-daemon", "pasystray", "udiskie"])
 def test_missing_program_is_reported_and_the_rest_still_start(
     sandbox: Sandbox, missing: str
 ) -> None:
-    sandbox.add_supply("BAT0", "Battery")
     sandbox.remove_program(missing)
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
