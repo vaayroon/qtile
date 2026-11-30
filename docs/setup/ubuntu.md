@@ -77,6 +77,17 @@ wlr-randr          # connected outputs, such as DP-1, HDMI-A-1 or eDP-1
 wlr-randr --json   # the same, with the "serial" field
 ```
 
+## Keyboard layout
+
+Qtile reads the keyboard layout from `/etc/default/keyboard` (`XKBLAYOUT`,
+`XKBVARIANT` and `XKBOPTIONS`) at every start and config reload. Wayland does
+not take it from anywhere else, so a missing layout means `us`. To change it
+for the whole system, then reload Qtile (`mod + Shift + r`):
+
+```bash
+sudo dpkg-reconfigure keyboard-configuration
+```
+
 ## Notifications
 
 `notification-daemon` shows the pop-ups that `notify-send` and other apps

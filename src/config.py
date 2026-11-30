@@ -7,6 +7,7 @@ from modules import (
     init_layouts,
     init_mouse,
 )
+from modules.inputs import init_input_rules
 from modules.screens import generate_screens_module
 from settings import extension_defaults, widget_defaults
 
@@ -19,6 +20,9 @@ mouse = init_mouse()
 # Qtile calls this with its outputs, so screens never need a display client at
 # import time (under Wayland one would deadlock the compositor).
 generate_screens = generate_screens_module
+
+# Wayland ignores the X server's keyboard layout; carry the system one over.
+wl_input_rules = init_input_rules()
 
 # Default widget settings
 widget_defaults = widget_defaults

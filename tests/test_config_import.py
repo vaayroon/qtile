@@ -43,6 +43,14 @@ print(len(config.generate_screens([])))
 
 DISPLAY_CLIENTS = ("xrandr", "xsetroot", "wlr-randr")
 
+# libqtile prints this on stdout when the config imports InputConfig without
+# the compiled Wayland backend (CI, or any X11 venv). It is not config output.
+LIBQTILE_FFI_WARNING = "Warning: Wayland backend not built. Backend will not run."
+
+
+def _output_lines(result) -> list[str]:
+    return [line for line in result.stdout.splitlines() if line != LIBQTILE_FFI_WARNING]
+
 
 def _headless_env(tmp_path):
     env = os.environ.copy()
@@ -78,7 +86,7 @@ def test_config_imports_headless_and_builds_one_screen(tmp_path):
     result = _run(SCRIPT, tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "1"
+    assert _output_lines(result) == ["1"]
 
 
 def test_config_import_starts_no_display_client(tmp_path):
@@ -129,7 +137,7 @@ def test_every_binding_has_a_desc(tmp_path):
     result = _run(MISSING_DESC_SCRIPT, tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.split("\n")[:-1] == []
+    assert _output_lines(result) == []
 
 
 RELOAD_SCRIPT = """
