@@ -684,7 +684,7 @@ def test_leader_is_free_returns_false_when_exact_combo_taken() -> None:
 
 
 def test_leader_is_free_shift_mod_combo_does_not_collide() -> None:
-    # keys.py:220 — Key(["shift", mod], "s", ...) is flameshot.
+    # keys.py — Key([mod, "shift"], "s", ...) is the region screenshot.
     taken = {(frozenset(["shift", "mod4"]), "s")}
 
     assert leader_is_free(taken, ["mod4"], "s") is True

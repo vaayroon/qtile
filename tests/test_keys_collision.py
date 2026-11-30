@@ -156,7 +156,9 @@ def test_scratchpad_chord_is_listed_under_the_scratchpad_section(keys_module):
 def _spawned(key):
     (command,) = key.commands
     assert command.name == "spawn"
-    return command.args[0]
+    # A spawn takes a command line or an argv list (the screenshot keys).
+    spawned = command.args[0]
+    return tuple(spawned) if isinstance(spawned, list) else spawned
 
 
 def _shipped_launchers():
@@ -369,3 +371,25 @@ def test_lock_screen_runs_swaylock_which_is_packaged(init_keys):
     packages = (ROOT / "packages" / "apt.txt").read_text().split()
     assert "swaylock" in packages
     assert "i3lock" not in packages
+
+
+@pytest.mark.parametrize(
+    ("combo", "mode"),
+    [
+        ((frozenset({"mod4", "shift"}), "s"), "region"),
+        ((frozenset({"mod4", "mod1"}), "f"), "full"),
+    ],
+)
+def test_screenshot_keys_run_the_repo_script(init_keys, combo, mode):
+    # flameshot is an X11 capture tool; screenshot.sh drives grim and slurp.
+    (binding,) = [k for k in init_keys() if _combo(k) == combo]
+    (command,) = binding.commands
+    assert command.name == "spawn"
+    assert command.args[0] == [str(ROOT / "screenshot.sh"), mode]
+
+
+def test_screenshot_tools_are_packaged_and_flameshot_is_gone():
+    packages = (ROOT / "packages" / "apt.txt").read_text().split()
+    assert {"grim", "slurp", "wl-clipboard"} <= set(packages)
+    assert "flameshot" not in packages
+    assert "flameshot" not in (ROOT / "launchers.toml").read_text()

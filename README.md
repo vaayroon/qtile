@@ -316,12 +316,10 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + Alt + t` | RustDesk Remote Desktop |
 | `mod + Alt + e` | Spotify Music Player |
 | `mod + Alt + m` | Microsoft Edge Developer |
-| `mod + Alt + f` | Flameshot Screenshot Tool |
 | `mod + Alt + p` | Volume Control Utility |
 | `mod + Alt + s` | Visual Studio Code Insiders |
 | `mod + Alt + v` | VMware Workstation Player |
 | `mod + Alt + w` | WPS Office Suite |
-| `mod + Shift + s` | Flameshot GUI |
 | `Ctrl + 1` | Zoom |
 
 ### Scratchpad keys
@@ -357,6 +355,13 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 |---|---|
 | `mod + p` | Toggle phone mirroring |
 | `mod + Shift + p` | Pair phone over Wi-Fi |
+
+### Screenshots
+
+| Keys | Action |
+|---|---|
+| `mod + Shift + s` | Screenshot of a selected region |
+| `mod + Alt + f` | Screenshot of every monitor |
 
 ### Session
 
@@ -867,6 +872,7 @@ uv.lock              # Generated uv lock file (exact versions of every package)
 .env.example         # Template for runtime configuration
 install.sh           # Bootstrap script (apt packages, uv sync, .env, X session, rofi launchers)
 autostart.sh         # Keyring and tray applets, run once per login (POSIX sh)
+screenshot.sh        # Screenshot keys: grim + slurp, opened in satty when installed (POSIX sh)
 packages/apt.txt     # System packages for Ubuntu 26.04 (install.sh --system-packages)
 test-xephyr.sh       # Validate the config and run it in a nested Xephyr window
 docs/setup/          # Per-distro desktop guides, plus shell.md (zsh, Powerlevel10k, kitty)

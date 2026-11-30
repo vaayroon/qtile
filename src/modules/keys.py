@@ -1,4 +1,5 @@
 import functools
+from pathlib import Path
 from typing import Any
 
 # Plain name table, no X connection: the Wayland backend resolves the same
@@ -14,6 +15,9 @@ from utils.launchers import bindable_launchers, load_launchers
 from utils.scratchpad_size import cycle_focused_dropdown
 from utils.scratchpads import build_scratchpad_chord, has_entry, load_scratchpads
 from widgets.phone_mirror_controller import phone_pair_toggle, phone_toggle
+
+# grim + slurp, with the optional satty editor: see the script.
+SCREENSHOT_SCRIPT = Path(__file__).resolve().parents[2] / "screenshot.sh"
 
 
 def _dropdown_key(modifiers: list[str], key: str, name: str, desc: str) -> list[Key]:
@@ -240,6 +244,20 @@ key_sections: dict[str, list[Key]] = {
             "p",
             lazy.function(phone_pair_toggle),
             desc="Pair phone over Wi-Fi",
+        ),
+    ],
+    "Screenshots": [
+        Key(
+            [mod, "shift"],
+            "s",
+            lazy.spawn([str(SCREENSHOT_SCRIPT), "region"]),
+            desc="Screenshot of a selected region",
+        ),
+        Key(
+            [mod, "mod1"],
+            "f",
+            lazy.spawn([str(SCREENSHOT_SCRIPT), "full"]),
+            desc="Screenshot of every monitor",
         ),
     ],
     "Session": [

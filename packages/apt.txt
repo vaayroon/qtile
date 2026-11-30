@@ -30,7 +30,9 @@ pamixer
 playerctl
 brightnessctl
 swaylock
-flameshot
+grim
+slurp
+wl-clipboard
 
 # Bar widgets and their click actions
 lm-sensors

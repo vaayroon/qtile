@@ -78,12 +78,6 @@ keys = ["mod+alt+m"]
 desc = "Microsoft Edge Developer"
 
 [[launcher]]
-name = "flameshot"
-command = "flameshot"
-keys = ["mod+alt+f"]
-desc = "Flameshot Screenshot Tool"
-
-[[launcher]]
 name = "pavucontrol"
 command = "pavucontrol"
 keys = ["mod+alt+p"]
@@ -106,12 +100,6 @@ name = "wps"
 command = "wps"
 keys = ["mod+alt+w"]
 desc = "WPS Office Suite"
-
-[[launcher]]
-name = "flameshot-gui"
-command = "flameshot gui"
-keys = ["mod+shift+s"]
-desc = "Flameshot GUI"
 
 [[launcher]]
 name = "zoom"

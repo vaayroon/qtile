@@ -88,6 +88,42 @@ for the whole system, then reload Qtile (`mod + Shift + r`):
 sudo dpkg-reconfigure keyboard-configuration
 ```
 
+## Screenshots
+
+`mod + Shift + s` captures a region you select and `mod + Alt + f` captures
+every monitor, with `grim` and `slurp` (installed from `packages/apt.txt`).
+Captures go to `~/Pictures/Screenshots` (your XDG Pictures folder) and are
+copied to the clipboard.
+
+To annotate them before saving, install [satty](https://github.com/Satty-org/Satty)
+(optional). It is not packaged for Ubuntu 26.04, so take the prebuilt x86-64
+binary from its releases page. With satty installed, every capture opens in its
+editor instead: save to the same folder with `Ctrl + s`, copy with `Ctrl + c`.
+
+1. Download `satty-x86_64-unknown-linux-gnu.tar.gz` from the
+   [latest release](https://github.com/Satty-org/Satty/releases/latest) and
+   check it against the SHA-256 digest shown next to the file:
+
+   ```bash
+   sha256sum ~/Downloads/satty-x86_64-unknown-linux-gnu.tar.gz
+   ```
+
+2. Unpack it and install the binary into `~/.local/bin`, which Ubuntu puts on
+   `PATH` at login when the folder exists:
+
+   ```bash
+   tmp=$(mktemp -d)
+   tar -xzf ~/Downloads/satty-x86_64-unknown-linux-gnu.tar.gz -C "$tmp"
+   mkdir -p ~/.local/bin
+   install -m 755 "$(find "$tmp" -type f -name satty)" ~/.local/bin/satty
+   rm -rf "$tmp"
+   satty --version
+   ```
+
+satty needs GTK 4 and libadwaita (`libgtk-4-1`, `libadwaita-1-0`,
+`libepoxy0`), which an Ubuntu desktop already has. To update it, repeat both
+steps with the newer release; to remove it, delete `~/.local/bin/satty`.
+
 ## Notifications
 
 `notification-daemon` shows the pop-ups that `notify-send` and other apps
@@ -199,6 +235,7 @@ Qtile, see [laptop-keys.md](laptop-keys.md).
 - [ ] GTK apps (such as Nautilus) use Orchis-Light and the Tela icons.
 - [ ] Qt apps (such as `qt5ct` itself) use the Kvantum theme.
 - [ ] The tray shows the volume, network and, on a laptop, battery icons.
+- [ ] `mod + Shift + s` lets you select a region and saves it to `~/Pictures/Screenshots` (or opens it in satty).
 - [ ] To test config changes without logging out, run `./test-xephyr.sh` ([Try it without logging out](../../README.md#try-it-without-logging-out)).
 
 ## Next step

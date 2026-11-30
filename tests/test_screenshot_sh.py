@@ -1,0 +1,248 @@
+"""Contract tests for ``screenshot.sh``.
+
+The script runs under dash with ``PATH`` limited to a ``fakebin`` directory:
+``grim``, ``slurp``, ``satty``, ``wl-copy`` and ``xdg-user-dir`` are recording
+fakes, and only ``date`` and ``mkdir`` are the real programs. Nothing is
+captured from, or copied to, the running session.
+"""
+
+import shutil
+import stat
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCREENSHOT_SH = ROOT / "screenshot.sh"
+SH = shutil.which("dash")
+
+GEOMETRY = "10,20 300x400"
+
+# Each fake records its arguments and, when it reads one, its stdin.
+FAKES = {
+    "grim": """#!/bin/sh
+printf '%s\\n' "$*" > "$FAKEBIN_LOG/grim.args"
+for last; do :; done
+if [ "$last" = "-" ]; then printf 'IMAGE'; else printf 'IMAGE' > "$last"; fi
+""",
+    "slurp": """#!/bin/sh
+printf '%s\\n' "$*" > "$FAKEBIN_LOG/slurp.args"
+[ -n "${FAKE_SLURP_CANCEL:-}" ] && exit 1
+printf '%s\\n' "$FAKE_GEOMETRY"
+""",
+    "satty": """#!/bin/sh
+printf '%s\\n' "$*" > "$FAKEBIN_LOG/satty.args"
+cat > "$FAKEBIN_LOG/satty.stdin"
+""",
+    "wl-copy": """#!/bin/sh
+printf '%s\\n' "$*" > "$FAKEBIN_LOG/wl-copy.args"
+cat > "$FAKEBIN_LOG/wl-copy.stdin"
+""",
+    "xdg-user-dir": """#!/bin/sh
+printf '%s\\n' "$*" > "$FAKEBIN_LOG/xdg-user-dir.args"
+printf '%s\\n' "$FAKE_PICTURES"
+""",
+}
+
+
+@dataclass
+class Sandbox:
+    fakebin: Path
+    log: Path
+    home: Path
+    pictures: Path
+
+    def remove_program(self, name: str) -> None:
+        (self.fakebin / name).unlink()
+
+    def run(self, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+        assert SH, "dash is required to check that screenshot.sh is POSIX sh"
+        return subprocess.run(
+            [SH, str(SCREENSHOT_SH), *args],
+            env={
+                "PATH": str(self.fakebin),
+                "HOME": str(self.home),
+                "FAKEBIN_LOG": str(self.log),
+                "FAKE_GEOMETRY": GEOMETRY,
+                "FAKE_PICTURES": str(self.pictures),
+                **env,
+            },
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+
+    def args(self, program: str) -> str | None:
+        path = self.log / f"{program}.args"
+        return path.read_text().rstrip("\n") if path.exists() else None
+
+    def stdin(self, program: str) -> str:
+        return (self.log / f"{program}.stdin").read_text()
+
+    def saved(self, base: Path | None = None) -> list[Path]:
+        directory = (base or self.pictures) / "Screenshots"
+        return sorted(directory.glob("*.png")) if directory.exists() else []
+
+
+@pytest.fixture
+def sandbox(tmp_path: Path) -> Sandbox:
+    fakebin = tmp_path / "fakebin"
+    log = tmp_path / "log"
+    home = tmp_path / "home"
+    pictures = tmp_path / "pictures"
+    for directory in (fakebin, log, home, pictures):
+        directory.mkdir()
+    for name, body in FAKES.items():
+        path = fakebin / name
+        path.write_text(body)
+        path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    for real in ("date", "mkdir", "cat"):
+        found = shutil.which(real)
+        assert found, real
+        (fakebin / real).symlink_to(found)
+    return Sandbox(fakebin, log, home, pictures)
+
+
+# --- Script text --------------------------------------------------------------
+
+
+def test_shebang_is_posix_sh() -> None:
+    assert SCREENSHOT_SH.read_text().splitlines()[0] == "#!/bin/sh"
+
+
+def test_script_is_executable() -> None:
+    assert SCREENSHOT_SH.stat().st_mode & stat.S_IXUSR
+
+
+def test_script_parses_under_dash() -> None:
+    assert SH, "dash is required to check that screenshot.sh is POSIX sh"
+    result = subprocess.run(
+        [SH, "-n", str(SCREENSHOT_SH)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+# --- With satty: the capture opens in the editor ------------------------------
+
+
+def test_region_opens_in_satty(sandbox: Sandbox) -> None:
+    result = sandbox.run("region")
+
+    assert result.returncode == 0, result.stderr
+    assert sandbox.args("grim") == f"-g {GEOMETRY} -t ppm -"
+    assert sandbox.stdin("satty") == "IMAGE"
+    satty = sandbox.args("satty")
+    assert satty is not None
+    argv = satty.split()
+    assert argv[:2] == ["--filename", "-"]
+    assert argv[argv.index("--copy-command") + 1] == "wl-copy"
+    output = Path(argv[argv.index("--output-filename") + 1])
+    assert output.parent == sandbox.pictures / "Screenshots"
+    assert output.parent.is_dir()
+    assert output.name.startswith("screenshot-")
+    assert output.suffix == ".png"
+    # satty saves and copies only when the user asks it to.
+    assert sandbox.args("wl-copy") is None
+    assert sandbox.saved() == []
+
+
+def test_full_captures_every_output_into_satty(sandbox: Sandbox) -> None:
+    result = sandbox.run("full")
+
+    assert result.returncode == 0, result.stderr
+    assert sandbox.args("grim") == "-t ppm -"
+    assert sandbox.args("slurp") is None
+    assert sandbox.stdin("satty") == "IMAGE"
+
+
+# --- Without satty: save to a file and copy to the clipboard ------------------
+
+
+@pytest.mark.parametrize(
+    ("mode", "grim_prefix"), [("region", f"-g {GEOMETRY} "), ("full", "")]
+)
+def test_without_satty_the_capture_is_saved_and_copied(
+    sandbox: Sandbox, mode: str, grim_prefix: str
+) -> None:
+    sandbox.remove_program("satty")
+
+    result = sandbox.run(mode)
+
+    assert result.returncode == 0, result.stderr
+    (saved,) = sandbox.saved()
+    assert saved.name.startswith("screenshot-")
+    assert saved.read_text() == "IMAGE"
+    assert sandbox.args("grim") == f"{grim_prefix}{saved}"
+    assert sandbox.args("wl-copy") == "--type image/png"
+    assert sandbox.stdin("wl-copy") == "IMAGE"
+
+
+# --- Where captures go ---------------------------------------------------------
+
+
+def test_without_xdg_user_dir_captures_go_to_home_pictures(sandbox: Sandbox) -> None:
+    sandbox.remove_program("satty")
+    sandbox.remove_program("xdg-user-dir")
+
+    result = sandbox.run("full")
+
+    assert result.returncode == 0, result.stderr
+    assert len(sandbox.saved(sandbox.home / "Pictures")) == 1
+
+
+def test_pictures_dir_is_asked_for_by_its_xdg_name(sandbox: Sandbox) -> None:
+    sandbox.run("full")
+
+    assert sandbox.args("xdg-user-dir") == "PICTURES"
+
+
+# --- Cancel, missing tools and bad usage --------------------------------------
+
+
+def test_cancelled_selection_takes_no_capture(sandbox: Sandbox) -> None:
+    result = sandbox.run("region", FAKE_SLURP_CANCEL="1")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert sandbox.args("grim") is None
+    assert sandbox.args("satty") is None
+    assert sandbox.saved() == []
+
+
+@pytest.mark.parametrize(
+    ("mode", "missing"),
+    [("region", "grim"), ("full", "grim"), ("region", "slurp"), ("region", "wl-copy")],
+)
+def test_missing_tool_is_reported(sandbox: Sandbox, mode: str, missing: str) -> None:
+    sandbox.remove_program("satty")
+    sandbox.remove_program(missing)
+
+    result = sandbox.run(mode)
+
+    assert result.returncode == 1
+    assert result.stderr == f"screenshot: {missing} not found\n"
+    assert sandbox.saved() == []
+
+
+def test_full_does_not_need_slurp(sandbox: Sandbox) -> None:
+    sandbox.remove_program("slurp")
+
+    result = sandbox.run("full")
+
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("args", [(), ("window",), ("region", "extra")])
+def test_bad_usage_is_rejected(sandbox: Sandbox, args: tuple[str, ...]) -> None:
+    result = sandbox.run(*args)
+
+    assert result.returncode == 2
+    assert result.stderr == "usage: screenshot.sh region|full\n"
+    assert sandbox.args("grim") is None
