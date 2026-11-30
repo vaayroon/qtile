@@ -44,6 +44,8 @@ gnome-keyring
 upower
 pasystray
 udiskie
+# Typelib udiskie --appindicator loads for its StatusNotifierItem icon
+gir1.2-ayatanaappindicator3-0.1
 network-manager-gnome
 blueman
 

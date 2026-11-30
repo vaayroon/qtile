@@ -151,11 +151,13 @@ def test_cbatticon_is_no_longer_started(sandbox: Sandbox) -> None:
     assert "cbatticon" not in AUTOSTART_SH.read_text()
 
 
-def test_upower_is_a_declared_package() -> None:
+def test_runtime_dependencies_are_declared_packages() -> None:
+    packages = (ROOT / "packages" / "apt.txt").read_text().split()
     # With cbatticon gone, UPower's CriticalPowerAction is what shuts down or
     # hibernates a laptop on a critical battery, so it must be installed.
-    packages = (ROOT / "packages" / "apt.txt").read_text().split()
     assert "upower" in packages
+    # udiskie --appindicator fails or shows no icon without this typelib.
+    assert "gir1.2-ayatanaappindicator3-0.1" in packages
 
 
 @pytest.mark.parametrize("missing", ["gnome-keyring-daemon", "pasystray", "udiskie"])
