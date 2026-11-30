@@ -5,6 +5,7 @@ developer's own ``.env`` never leaks into the result.
 """
 
 import importlib.util
+import logging
 import os
 from pathlib import Path
 
@@ -61,3 +62,29 @@ def test_qtile_terminal_is_gone(load_settings, monkeypatch):
 
     assert not hasattr(settings, "myTerm")
     assert settings.popup_terminal("htop").startswith("kitty ")
+
+
+@pytest.mark.parametrize("dotenv", [{}, {"QTILE_TERMINAL": "/usr/bin/qterminal"}])
+def test_stale_qtile_terminal_is_reported(load_settings, monkeypatch, caplog, dotenv):
+    # Set via the process environment or .env, it is ignored now: say so once.
+    if dotenv:
+        monkeypatch.setenv("QTILE_TERMINAL", "")
+    else:
+        monkeypatch.setenv("QTILE_TERMINAL", "/usr/bin/alacritty")
+
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        load_settings(dotenv)
+
+    (record,) = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert record.name == "libqtile"
+    assert "QTILE_TERMINAL" in record.getMessage()
+    assert "kitty" in record.getMessage()
+
+
+def test_no_warning_without_qtile_terminal(load_settings, monkeypatch, caplog):
+    monkeypatch.delenv("QTILE_TERMINAL", raising=False)
+
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        load_settings()
+
+    assert [r for r in caplog.records if r.levelno == logging.WARNING] == []

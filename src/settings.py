@@ -1,8 +1,12 @@
+import logging
 import os
 from pathlib import Path
 from typing import Any
 
 from dotenv import dotenv_values
+
+# Same logger object qtile configures, without importing libqtile.
+logger = logging.getLogger("libqtile")
 
 # Mod key settings
 mod = "mod4"  # Sets mod key to SUPER/WINDOWS
@@ -25,6 +29,12 @@ for key, value in config.items():
 # that the floating rule in config.py matches. qterminal cannot set a title or
 # class there (its -name/-title are xcb options), so the terminal is fixed.
 POPUP_WM_CLASS = "virtual-shell"
+
+if os.environ.get("QTILE_TERMINAL", "").strip():
+    logger.warning(
+        "settings: QTILE_TERMINAL is ignored; bar popups always open in kitty "
+        "(remove it from .env)"
+    )
 
 
 def popup_terminal(command: str) -> str:
