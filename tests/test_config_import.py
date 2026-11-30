@@ -99,12 +99,14 @@ sys.path.insert(0, "src")
 
 from pathlib import Path
 
-import utils.keyboard
-
-keyboard = Path(sys.argv[1])
-utils.keyboard.KEYBOARD_DEFAULTS = keyboard
 import modules.inputs
-modules.inputs.init_input_rules.__defaults__ = (keyboard,)
+
+# init_input_rules looks read_keyboard_settings up at call time, so replacing
+# the module global points the config's own call at the test file, whatever
+# the function's defaults are.
+keyboard = Path(sys.argv[1])
+read = modules.inputs.read_keyboard_settings
+modules.inputs.read_keyboard_settings = lambda *_args, **_kwargs: read(keyboard)
 
 import config
 
