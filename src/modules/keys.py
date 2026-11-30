@@ -1,6 +1,8 @@
 import functools
 from typing import Any
 
+# Plain name table, no X connection: the Wayland backend resolves the same
+# keysym names through xkbcommon, so it validates launcher keys there too.
 from libqtile.backend.x11.xkeysyms import keysyms
 from libqtile.config import Key, KeyChord
 from libqtile.lazy import lazy
@@ -246,7 +248,7 @@ key_sections: dict[str, list[Key]] = {
         Key(
             ["control", "mod1"],
             "l",
-            lazy.spawn("i3lock -ufc 000000"),
+            lazy.spawn("swaylock -f -u -c 000000"),
             desc="Lock screen",
         ),
         Key(

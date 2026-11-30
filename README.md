@@ -456,7 +456,7 @@ match_wm_class = "org.gnome.TextEditor"
 key = "t"
 ```
 
-`match_wm_class` is optional. It is the window class Qtile uses to identify the app's window; find it with `xprop WM_CLASS` (click the app's window).
+`match_wm_class` is optional. It is the window class Qtile uses to identify the app's window; find it by focusing the app's window and running `qtile cmd-obj -o window -f get_wm_class`. For a native Wayland app this is its `app_id`; an XWayland app keeps its X11 class.
 
 | Field | Default | Notes |
 |---|---|---|

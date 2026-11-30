@@ -29,7 +29,7 @@ suckless-tools
 pamixer
 playerctl
 brightnessctl
-i3lock
+swaylock
 flameshot
 
 # Bar widgets and their click actions

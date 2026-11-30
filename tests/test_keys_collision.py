@@ -351,3 +351,21 @@ def test_phone_pair_binding(init_keys):
     assert keys[0].desc == "Pair phone over Wi-Fi"
     assert [c.name for c in keys[0].commands] == ["function"]
     assert keys[0].commands[0].args[0].__name__ == "phone_pair_toggle"
+
+
+def test_lock_screen_runs_swaylock_which_is_packaged(init_keys):
+    # i3lock is an X11 client; under Wayland the lock goes through the
+    # ext-session-lock protocol, which swaylock speaks.
+    combo = (frozenset({"control", "mod1"}), "l")
+    (binding,) = [k for k in init_keys() if _combo(k) == combo]
+    (command,) = binding.commands
+    assert command.name == "spawn"
+    argv = command.args[0].split()
+    assert argv[0] == "swaylock"
+    # -f forks once the screen is locked, like i3lock did; -c paints it black.
+    assert "-f" in argv
+    assert argv[argv.index("-c") + 1] == "000000"
+
+    packages = (ROOT / "packages" / "apt.txt").read_text().split()
+    assert "swaylock" in packages
+    assert "i3lock" not in packages
