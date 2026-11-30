@@ -198,3 +198,36 @@ def test_bad_value_keeps_the_widget_and_warns(widgets_module, monkeypatch, caplo
 
 def test_toggle_table_matches_the_module(widgets_module):
     assert widgets_module.WIDGET_TOGGLES == TOGGLES
+
+
+# --- click actions -----------------------------------------------------------
+
+POPUP = "kitty --class virtual-shell -e "
+
+
+@pytest.mark.parametrize(
+    ("widget_name", "command"),
+    [
+        ("CheckUpdates", POPUP + "sudo apt dist-upgrade"),
+        ("CryptoTicker", POPUP + "cointop"),
+        ("ThermalSensor", "psensor"),
+        ("NvidiaSensors", "psensor"),
+        ("Memory", POPUP + "htop"),
+        ("Net", POPUP + "glances"),
+        ("Clock", POPUP + "khal interactive"),
+    ],
+)
+def test_click_spawns_the_widget_tool(
+    widgets_module, monkeypatch, widget_name, command
+):
+    # Terminal tools open in kitty with the popup class: qterminal's -name and
+    # -title are xcb options that made it exit without a window on Wayland.
+    spawned: list[str] = []
+    monkeypatch.setattr(
+        widgets_module, "qtile", type("Q", (), {"spawn": staticmethod(spawned.append)})
+    )
+    (target,) = [w for w in _bar(widgets_module) if type(w).__name__ == widget_name]
+
+    target.mouse_callbacks["Button1"]()
+
+    assert spawned == [command]

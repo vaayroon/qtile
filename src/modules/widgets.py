@@ -6,7 +6,7 @@ from typing import Any
 from libqtile import qtile as _qtile_raw
 from libqtile import widget
 
-from settings import colors, colors2, myTerm
+from settings import colors, colors2, popup_terminal
 from utils.env import env_flag
 from utils.network import get_my_net_ip
 from widgets.phone_mirror import PhoneMirrorWidget
@@ -95,9 +95,7 @@ def _updates(background: Any) -> list[Any]:
             padding=5,
             fontsize=14,
             mouse_callbacks={
-                "Button1": lambda: qtile.spawn(
-                    myTerm + " -e --title virtual-shell sudo apt dist-upgrade"
-                )
+                "Button1": lambda: qtile.spawn(popup_terminal("sudo apt dist-upgrade"))
             },
             distro="Debian",
         ),
@@ -114,11 +112,7 @@ def _crypto(background: Any) -> list[Any]:
             format=" : {symbol}{amount:.2f}",
             foreground=colors[0],
             background=background,
-            mouse_callbacks={
-                "Button1": lambda: qtile.spawn(
-                    myTerm + " -e cointop -name cointop -title virtual-shell"
-                )
-            },
+            mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("cointop"))},
             padding=5,
         ),
     ]
@@ -168,11 +162,7 @@ def _memory(background: Any) -> list[Any]:
         widget.Memory(
             foreground=colors[0],
             background=background,
-            mouse_callbacks={
-                "Button1": lambda: qtile.spawn(
-                    myTerm + " -e htop -name htop -title virtual-shell"
-                )
-            },
+            mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("htop"))},
             format=" :{MemUsed: .0f}{mm}/{MemTotal:.0f}{mm}",
             padding=5,
         ),
@@ -187,11 +177,7 @@ def _net(background: Any) -> list[Any]:
             foreground=colors[0],
             background=background,
             padding=5,
-            mouse_callbacks={
-                "Button1": lambda: qtile.spawn(
-                    myTerm + " -e glances -name sys-monit -title virtual-shell"
-                )
-            },
+            mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("glances"))},
             format=str(websymbol) + ": {down}↓↑{up}",
         ),
     ]
@@ -226,9 +212,7 @@ def _clock(background: Any) -> list[Any]:
             foreground=colors[0],
             background=background,
             mouse_callbacks={
-                "Button1": lambda: qtile.spawn(
-                    myTerm + " -e khal interactive -name calendar -title virtual-shell"
-                )
+                "Button1": lambda: qtile.spawn(popup_terminal("khal interactive"))
             },
             format=" : %d/%m/%Y - %H:%M:%S",
         ),

@@ -9,7 +9,7 @@ from modules import (
 )
 from modules.inputs import init_input_rules
 from modules.screens import generate_screens_module
-from settings import extension_defaults, widget_defaults
+from settings import POPUP_WM_CLASS, extension_defaults, widget_defaults
 
 # Initialize all components
 keys = init_keys()
@@ -63,7 +63,7 @@ floating_layout = layout.Floating(
         Match(wm_class="Todoist"),
         Match(wm_class="gnome-todo"),
         Match(wm_class="Xfce4-appfinder"),
-        Match(title="virtual-shell"),
+        Match(wm_class=POPUP_WM_CLASS),  # bar widget popups (kitty --class)
         Match(func=lambda c: bool(c.is_transient_for())),
         Match(title="Calendar"),
         Match(title="Volume Control"),

@@ -21,9 +21,16 @@ for key, value in config.items():
     if value is not None:
         os.environ[key] = value
 
-# Terminal emulator. Defined after the .env load so QTILE_TERMINAL can override
-# it; an empty value falls back to the default.
-myTerm = os.environ.get("QTILE_TERMINAL") or "/usr/bin/qterminal"
+# Bar widgets open their tools in kitty: under Wayland `--class` sets the app_id
+# that the floating rule in config.py matches. qterminal cannot set a title or
+# class there (its -name/-title are xcb options), so the terminal is fixed.
+POPUP_WM_CLASS = "virtual-shell"
+
+
+def popup_terminal(command: str) -> str:
+    """Command line that runs ``command`` in a floating kitty popup."""
+    return f"kitty --class {POPUP_WM_CLASS} -e {command}"
+
 
 # Layout theme settings
 layout_theme: dict[str, Any] = {

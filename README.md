@@ -207,9 +207,7 @@ The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring and the tr
 
 ### Terminal
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `QTILE_TERMINAL` | `/usr/bin/qterminal` | Terminal emulator spawned by the bar widgets' click actions (empty = default). `mod + Return` always opens `kitty`. |
+`mod + Return` and the bar widgets' click actions open `kitty`. The widgets run their tool (`htop`, `glances`, `cointop`, `khal`, `apt`) with `kitty --class virtual-shell`, and a floating rule matches that class, so the popup floats. The terminal is not configurable: under Wayland only the app's own option can set the class the rule needs, and `qterminal` has none.
 
 ### Bar widgets
 

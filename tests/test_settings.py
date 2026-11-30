@@ -1,11 +1,11 @@
-"""Terminal resolution over the REAL ``src/settings.py``.
+"""``.env`` loading and the bar popup terminal over the REAL ``src/settings.py``.
 
 The module is loaded from disk with ``dotenv_values`` patched, so the
-developer's own ``.env`` never leaks into the result and ``QTILE_TERMINAL``
-set through ``.env`` is exercised the same way the real load order does it.
+developer's own ``.env`` never leaks into the result.
 """
 
 import importlib.util
+import os
 from pathlib import Path
 
 import pytest
@@ -13,7 +13,6 @@ import pytest
 pytest.importorskip("dotenv")
 
 SETTINGS = Path(__file__).resolve().parent.parent / "src" / "settings.py"
-DEFAULT_TERMINAL = "/usr/bin/qterminal"
 
 
 @pytest.fixture
@@ -28,35 +27,37 @@ def load_settings(monkeypatch):
     return _load
 
 
-def test_terminal_defaults_when_unset(load_settings, monkeypatch):
-    monkeypatch.delenv("QTILE_TERMINAL", raising=False)
-
-    assert load_settings().myTerm == DEFAULT_TERMINAL
-
-
-def test_terminal_defaults_when_empty(load_settings, monkeypatch):
-    monkeypatch.setenv("QTILE_TERMINAL", "")
-
-    assert load_settings().myTerm == DEFAULT_TERMINAL
-
-
-def test_terminal_from_process_environment(load_settings, monkeypatch):
-    monkeypatch.setenv("QTILE_TERMINAL", "/usr/bin/kitty")
-
-    assert load_settings().myTerm == "/usr/bin/kitty"
-
-
-def test_terminal_from_dotenv_file(load_settings, monkeypatch):
+def test_dotenv_value_is_exported(load_settings, monkeypatch):
     # setenv first so monkeypatch restores whatever settings.py writes later.
-    monkeypatch.setenv("QTILE_TERMINAL", "")
+    monkeypatch.setenv("QTILE_TEST_SETTING", "")
 
-    settings = load_settings({"QTILE_TERMINAL": "/usr/bin/alacritty"})
+    load_settings({"QTILE_TEST_SETTING": "from-dotenv"})
 
-    assert settings.myTerm == "/usr/bin/alacritty"
+    assert os.environ["QTILE_TEST_SETTING"] == "from-dotenv"
 
 
-def test_terminal_defaults_for_bare_dotenv_key(load_settings, monkeypatch):
-    # A `QTILE_TERMINAL` line without `=` parses to None and must not export "None".
-    monkeypatch.delenv("QTILE_TERMINAL", raising=False)
+def test_bare_dotenv_key_is_not_exported(load_settings, monkeypatch):
+    # A line without `=` parses to None and must not export the string "None".
+    monkeypatch.delenv("QTILE_TEST_SETTING", raising=False)
 
-    assert load_settings({"QTILE_TERMINAL": None}).myTerm == DEFAULT_TERMINAL
+    load_settings({"QTILE_TEST_SETTING": None})
+
+    assert "QTILE_TEST_SETTING" not in os.environ
+
+
+def test_popup_terminal_runs_the_command_in_kitty_with_its_class(load_settings):
+    settings = load_settings()
+
+    assert settings.popup_terminal("htop") == "kitty --class virtual-shell -e htop"
+    assert settings.POPUP_WM_CLASS == "virtual-shell"
+
+
+def test_qtile_terminal_is_gone(load_settings, monkeypatch):
+    # The popups need kitty's --class for their float rule, so the terminal is
+    # no longer configurable.
+    monkeypatch.setenv("QTILE_TERMINAL", "/usr/bin/qterminal")
+
+    settings = load_settings()
+
+    assert not hasattr(settings, "myTerm")
+    assert settings.popup_terminal("htop").startswith("kitty ")

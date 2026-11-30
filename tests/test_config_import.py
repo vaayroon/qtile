@@ -148,6 +148,67 @@ def test_config_has_no_input_rules_without_a_layout(tmp_path):
     assert _input_rules(tmp_path, None) is None
 
 
+FLOAT_RULES_SCRIPT = """
+import dotenv
+dotenv.dotenv_values = lambda *a, **k: {}
+
+import sys
+sys.path.insert(0, "src")
+
+import config
+
+
+class Window:
+    name = ""
+    wid = 0
+
+    def __init__(self, wm_class):
+        self.wm_class = wm_class
+
+    def get_wm_class(self):
+        return [self.wm_class]
+
+    def get_wm_type(self):
+        return "normal"
+
+    def get_wm_role(self):
+        return None
+
+    def get_pid(self):
+        return 0
+
+    def is_transient_for(self):
+        return None
+
+    def has_fixed_size(self):
+        return False
+
+    def has_fixed_ratio(self):
+        return False
+
+
+rules = config.floating_layout.float_rules
+for wm_class in sys.argv[1:]:
+    print(wm_class, any(rule.compare(Window(wm_class)) for rule in rules))
+"""
+
+
+def test_bar_popups_float_by_their_kitty_class(tmp_path):
+    # qterminal cannot set a title or class on Wayland; kitty --class sets the
+    # app_id, which Qtile matches as wm_class.
+    result = subprocess.run(
+        [sys.executable, "-c", FLOAT_RULES_SCRIPT, "virtual-shell", "kitty"],
+        cwd=REPO_ROOT,
+        env=_headless_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _output_lines(result) == ["virtual-shell True", "kitty False"]
+
+
 def test_config_import_starts_no_display_client(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
