@@ -14,17 +14,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-_DEFAULT_PORT_PRIORITY = ["DP-0", "HDMI-0", "DP-2"]
 _INTERNAL_OUTPUT_PREFIXES = ("eDP", "LVDS", "DSI")
 _DEFAULT_WIDTH = 1920
 _MAX_LAYOUT_MONITORS = 3
+# wlr-randr transforms that swap width and height.
+_ROTATED_TRANSFORMS = frozenset({"90", "270", "flipped-90", "flipped-270"})
 
 WLR_RANDR = "wlr-randr"
 # Seconds before a wlr-randr call is killed: it talks to a live compositor, so
 # a hang must never pin the startup task forever.
 WLR_RANDR_TIMEOUT = 5.0
 
-type Runner = Callable[[Sequence[str]], Awaitable[tuple[int, str]]]
+type Runner = Callable[[Sequence[str]], Awaitable[tuple[int, str, str]]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,13 +69,15 @@ def _is_internal_output(name: str, overrides: set[str]) -> bool:
 
 def _logical_width(head: dict[str, Any]) -> int:
     """Width in layout coordinates: the preferred mode (what ``--preferred``
-    will set), else the current one, divided by the output scale."""
+    will set), else the current one, divided by the output scale. A rotated
+    output is as wide as its mode is tall."""
     modes = [mode for mode in head.get("modes") or [] if isinstance(mode, dict)]
     chosen = next((mode for mode in modes if mode.get("preferred")), None)
     if chosen is None:
         chosen = next((mode for mode in modes if mode.get("current")), None)
+    side = "height" if head.get("transform") in _ROTATED_TRANSFORMS else "width"
     try:
-        width = int(chosen["width"]) if chosen else _DEFAULT_WIDTH
+        width = int(chosen[side]) if chosen else _DEFAULT_WIDTH
         scale = float(head.get("scale") or 1.0)
     except TypeError, ValueError, KeyError:
         return _DEFAULT_WIDTH
@@ -123,9 +126,7 @@ def _serial_priority() -> list[str]:
 
 def _port_priority() -> list[str]:
     configured = os.environ.get("QTILE_SCREEN_PORT_ORDER", "")
-    if configured.strip():
-        return [item.strip() for item in configured.split(",") if item.strip()]
-    return list(_DEFAULT_PORT_PRIORITY)
+    return [item.strip() for item in configured.split(",") if item.strip()]
 
 
 def _monitor_sort_key(
@@ -197,25 +198,35 @@ def build_layout_command(
     return command
 
 
-async def run_wlr_randr(argv: Sequence[str]) -> tuple[int, str]:
+async def run_wlr_randr(argv: Sequence[str]) -> tuple[int, str, str]:
     """Run one command without blocking the event loop.
 
-    Returns ``(returncode, stdout)``. Raises ``OSError`` when it cannot start
-    and ``TimeoutError`` (after killing it) when it outlives the timeout.
+    Returns ``(returncode, stdout, stderr)``. Raises ``OSError`` when it cannot
+    start and ``TimeoutError`` (after killing it) when it outlives the timeout.
     """
     proc = await asyncio.create_subprocess_exec(
         *argv,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
     )
     try:
-        stdout, _ = await asyncio.wait_for(proc.communicate(), WLR_RANDR_TIMEOUT)
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), WLR_RANDR_TIMEOUT)
     except TimeoutError:
         proc.kill()
         await proc.wait()
         raise
-    return proc.returncode or 0, stdout.decode(errors="replace")
+    return (
+        proc.returncode or 0,
+        stdout.decode(errors="replace"),
+        stderr.decode(errors="replace"),
+    )
+
+
+def _failure(reason: str, code: int, stderr: str) -> str:
+    """``reason (exit N): stderr`` so the startup log says why it failed."""
+    detail = stderr.strip()
+    return f"{reason} (exit {code}): {detail}" if detail else f"{reason} (exit {code})"
 
 
 async def apply_layout(run: Runner) -> tuple[bool, str]:
@@ -225,15 +236,17 @@ async def apply_layout(run: Runner) -> tuple[bool, str]:
     raised, and leaves the compositor's automatic layout in place.
     """
     try:
-        code, stdout = await run([WLR_RANDR, "--json"])
-        monitors = parse_wlr_randr_json(stdout) if code == 0 else []
+        code, stdout, stderr = await run([WLR_RANDR, "--json"])
+        if code != 0:
+            return False, _failure("query-failed", code, stderr)
+        monitors = parse_wlr_randr_json(stdout)
         if not monitors:
             return False, "no-outputs"
 
         command = build_layout_command(
             select_layout_monitors(monitors), all_connected=monitors
         )
-        code, _ = await run(command)
+        code, _, stderr = await run(command)
     # TimeoutError subclasses OSError, so it must be caught first.
     except TimeoutError:
         return False, "wlr-randr-timeout"
@@ -241,5 +254,5 @@ async def apply_layout(run: Runner) -> tuple[bool, str]:
         return False, "wlr-randr-not-found"
 
     if code != 0:
-        return False, "layout-command-failed"
+        return False, _failure("layout-command-failed", code, stderr)
     return True, " ".join(command)

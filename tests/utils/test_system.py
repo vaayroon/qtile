@@ -191,21 +191,16 @@ def test_serial_priority_parses_and_strips(monkeypatch):
     assert _serial_priority() == ["AAA", "BBB"]
 
 
-def test_port_priority_unset_uses_default():
-    assert _port_priority() == ["DP-0", "HDMI-0", "DP-2"]
+def test_port_priority_unset_is_empty():
+    # The old default (DP-0,HDMI-0,DP-2) named X11 NVIDIA ports; under Wayland
+    # only DP-2 could match, which put it leftmost ahead of DP-1.
+    assert _port_priority() == []
 
 
-def test_port_priority_whitespace_only_uses_default(monkeypatch):
+def test_port_priority_whitespace_only_is_empty(monkeypatch):
     monkeypatch.setenv("QTILE_SCREEN_PORT_ORDER", "   ")
 
-    assert _port_priority() == ["DP-0", "HDMI-0", "DP-2"]
-
-
-def test_port_priority_returns_a_fresh_list_each_call():
-    first = _port_priority()
-    first.append("MUTATED")
-
-    assert _port_priority() == ["DP-0", "HDMI-0", "DP-2"]
+    assert _port_priority() == []
 
 
 def test_port_priority_reads_env(monkeypatch):
@@ -300,16 +295,15 @@ def test_select_layout_monitors_serial_order_beats_port_order(monkeypatch):
     assert _names(select_layout_monitors(monitors)) == ["DP-2", "DP-0"]
 
 
-def test_select_layout_monitors_default_port_order_then_alphabetical(monkeypatch):
+def test_select_layout_monitors_without_order_is_alphabetical(monkeypatch):
     _lid(monkeypatch, None)
-    monitors = [_mon(n) for n in ("DP-5", "DP-2", "HDMI-0", "DP-0", "DP-1")]
+    monitors = [_mon(n) for n in ("DP-5", "DP-2", "HDMI-A-1", "DP-1")]
 
     assert _names(select_layout_monitors(monitors)) == [
-        "DP-0",
-        "HDMI-0",
-        "DP-2",
         "DP-1",
+        "DP-2",
         "DP-5",
+        "HDMI-A-1",
     ]
 
 
@@ -394,6 +388,26 @@ def test_parse_wlr_randr_json_width_is_divided_by_the_scale():
     assert monitor.width == 1920
 
 
+@pytest.mark.parametrize("transform", ["90", "270", "flipped-90", "flipped-270"])
+def test_parse_wlr_randr_json_rotated_width_is_the_mode_height(transform):
+    head = _head("DP-1", modes=[_mode(1920, 1080, preferred=True, current=True)])
+    head["transform"] = transform
+
+    (monitor,) = parse_wlr_randr_json(_json(head))
+
+    assert monitor.width == 1080
+
+
+@pytest.mark.parametrize("transform", ["normal", "180", "flipped", "flipped-180"])
+def test_parse_wlr_randr_json_unrotated_width_is_the_mode_width(transform):
+    head = _head("DP-1", modes=[_mode(1920, 1080, preferred=True, current=True)])
+    head["transform"] = transform
+
+    (monitor,) = parse_wlr_randr_json(_json(head))
+
+    assert monitor.width == 1920
+
+
 def test_parse_wlr_randr_json_marks_internal_outputs(monkeypatch):
     monkeypatch.setenv("QTILE_INTERNAL_OUTPUTS", "DP-5")
     text = _json(_head("eDP-1"), _head("DP-5"), _head("DP-1"))
@@ -470,7 +484,7 @@ def test_build_layout_command_turns_off_unselected_connected_monitor():
 
 
 def _runner(results, calls):
-    """Fake async runner: pops ``(returncode, stdout)`` results in order."""
+    """Fake async runner: pops ``(returncode, stdout, stderr)`` results in order."""
     pending = list(results)
 
     async def run(argv):
@@ -486,8 +500,8 @@ def _runner(results, calls):
 def test_apply_layout_queries_then_applies_the_layout(monkeypatch):
     monkeypatch.setattr(system, "_read_lid_state", lambda: None)
     calls = []
-    query = (0, _json(_head("DP-1"), _head("HDMI-A-1")))
-    run = _runner([query, (0, "")], calls)
+    query = (0, _json(_head("DP-1"), _head("HDMI-A-1")), "")
+    run = _runner([query, (0, "", "")], calls)
 
     ok, description = asyncio.run(apply_layout(run))
 
@@ -502,8 +516,8 @@ def test_apply_layout_queries_then_applies_the_layout(monkeypatch):
 def test_apply_layout_closed_lid_turns_the_internal_panel_off(monkeypatch):
     monkeypatch.setattr(system, "_read_lid_state", lambda: True)
     calls = []
-    query = (0, _json(_head("eDP-1"), _head("DP-1")))
-    run = _runner([query, (0, "")], calls)
+    query = (0, _json(_head("eDP-1"), _head("DP-1")), "")
+    run = _runner([query, (0, "", "")], calls)
 
     asyncio.run(apply_layout(run))
 
@@ -519,22 +533,52 @@ def test_apply_layout_without_wlr_randr_reports_not_found():
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize("query", [(1, ""), (0, "[]"), (0, "garbage")])
-def test_apply_layout_without_outputs_changes_nothing(query):
+@pytest.mark.parametrize("stdout", ["[]", "garbage"])
+def test_apply_layout_without_outputs_changes_nothing(stdout):
     calls = []
-    run = _runner([query], calls)
+    run = _runner([(0, stdout, "")], calls)
 
     assert asyncio.run(apply_layout(run)) == (False, "no-outputs")
     assert calls == [["wlr-randr", "--json"]]
 
 
-def test_apply_layout_reports_a_failing_layout_command(monkeypatch):
+def test_apply_layout_reports_why_the_query_failed():
+    # A compositor without wlr-output-management, or no WAYLAND_DISPLAY, must
+    # not look like "no monitors" in the log.
+    calls = []
+    error = "compositor doesn't support wlr-output-management-unstable-v1\n"
+    run = _runner([(1, "", error)], calls)
+
+    assert asyncio.run(apply_layout(run)) == (
+        False,
+        "query-failed (exit 1): compositor doesn't support "
+        "wlr-output-management-unstable-v1",
+    )
+    assert calls == [["wlr-randr", "--json"]]
+
+
+def test_apply_layout_reports_why_the_layout_command_failed(monkeypatch):
     monkeypatch.setattr(system, "_read_lid_state", lambda: None)
     calls = []
-    run = _runner([(0, _json(_head("DP-1"))), (1, "")], calls)
+    run = _runner(
+        [(0, _json(_head("DP-1")), ""), (1, "", "  unknown output DP-9\n")], calls
+    )
 
-    assert asyncio.run(apply_layout(run)) == (False, "layout-command-failed")
+    assert asyncio.run(apply_layout(run)) == (
+        False,
+        "layout-command-failed (exit 1): unknown output DP-9",
+    )
     assert len(calls) == 2
+
+
+def test_apply_layout_failure_without_stderr_still_has_the_exit_code(monkeypatch):
+    monkeypatch.setattr(system, "_read_lid_state", lambda: None)
+    run = _runner([(0, _json(_head("DP-1")), ""), (2, "", "")], [])
+
+    assert asyncio.run(apply_layout(run)) == (
+        False,
+        "layout-command-failed (exit 2)",
+    )
 
 
 def test_apply_layout_timeout_is_reported():
@@ -544,12 +588,18 @@ def test_apply_layout_timeout_is_reported():
     assert asyncio.run(apply_layout(run)) == (False, "wlr-randr-timeout")
 
 
-def test_run_wlr_randr_returns_code_and_stdout(tmp_path):
+def test_run_wlr_randr_returns_code_stdout_and_stderr(tmp_path):
     script = tmp_path / "fake"
-    script.write_text("#!/bin/sh\necho out-$1\nexit 3\n", encoding="utf-8")
+    script.write_text(
+        "#!/bin/sh\necho out-$1\necho err-$1 >&2\nexit 3\n", encoding="utf-8"
+    )
     script.chmod(0o755)
 
-    assert asyncio.run(system.run_wlr_randr([str(script), "x"])) == (3, "out-x\n")
+    assert asyncio.run(system.run_wlr_randr([str(script), "x"])) == (
+        3,
+        "out-x\n",
+        "err-x\n",
+    )
 
 
 def test_run_wlr_randr_kills_a_hung_process(tmp_path, monkeypatch):

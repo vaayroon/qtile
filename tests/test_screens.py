@@ -108,7 +108,7 @@ def test_no_outputs_builds_exactly_one_screen(screens_module):
 
 
 def test_extra_outputs_reuse_the_screen3_widgets(screens_module):
-    # Names outside the default port order, so only the name tie-break ranks.
+    # No configured order, so only the name tie-break ranks.
     outputs = [_output(f"HDMI-A-{n}") for n in range(1, 6)]
 
     screens = screens_module.generate_screens_module(outputs)
