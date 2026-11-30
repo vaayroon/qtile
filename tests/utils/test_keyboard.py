@@ -4,6 +4,8 @@ Every test reads a file under ``tmp_path``; the real ``/etc/default/keyboard``
 is never touched, so the results do not depend on the machine's layout.
 """
 
+import logging
+
 import pytest
 from src.utils.keyboard import KEYBOARD_DEFAULTS, read_keyboard_settings
 
@@ -71,17 +73,52 @@ def test_last_assignment_wins(tmp_path):
     assert read_keyboard_settings(_write(tmp_path, text)) == {"kb_layout": "es"}
 
 
-def test_missing_file_is_empty(tmp_path):
-    assert read_keyboard_settings(tmp_path / "missing") == {}
+def test_a_later_empty_value_clears_an_earlier_one(tmp_path):
+    text = 'XKBLAYOUT="es"\nXKBOPTIONS="ctrl:nocaps"\nXKBLAYOUT=""\n'
+
+    assert read_keyboard_settings(_write(tmp_path, text)) == {
+        "kb_options": "ctrl:nocaps"
+    }
 
 
-def test_unreadable_path_is_empty(tmp_path):
+def _warnings(caplog) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def test_missing_file_is_empty_and_silent(tmp_path, caplog):
+    # No file is a normal setup (non-Debian systems), not a problem to report.
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        assert read_keyboard_settings(tmp_path / "missing") == {}
+
+    assert _warnings(caplog) == []
+
+
+def test_unreadable_path_is_empty_and_logged(tmp_path, caplog):
     # A directory raises IsADirectoryError, like any other read failure.
-    assert read_keyboard_settings(tmp_path) == {}
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        assert read_keyboard_settings(tmp_path) == {}
+
+    (record,) = _warnings(caplog)
+    assert record.name == "libqtile"
+    assert str(tmp_path) in record.getMessage()
 
 
-def test_non_utf8_file_is_empty(tmp_path):
+def test_non_utf8_file_is_empty_and_logged(tmp_path, caplog):
     path = tmp_path / "keyboard"
     path.write_bytes(b'XKBLAYOUT="\xff"\n')
 
-    assert read_keyboard_settings(path) == {}
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        assert read_keyboard_settings(path) == {}
+
+    (record,) = _warnings(caplog)
+    assert str(path) in record.getMessage()
+
+
+def test_malformed_value_is_logged(tmp_path, caplog):
+    text = 'XKBOPTIONS="unterminated\nXKBLAYOUT="es"\n'
+
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        assert read_keyboard_settings(_write(tmp_path, text)) == {"kb_layout": "es"}
+
+    (record,) = _warnings(caplog)
+    assert "XKBOPTIONS" in record.getMessage()

@@ -66,7 +66,8 @@ def test_without_a_layout_there_are_no_rules(inputs_module, tmp_path):
     assert inputs_module.init_input_rules(tmp_path / "missing") is None
 
 
-def test_config_wires_the_input_rules() -> None:
-    source = (SRC / "config.py").read_text(encoding="utf-8")
+def test_an_explicitly_cleared_layout_means_no_rules(inputs_module, tmp_path):
+    path = tmp_path / "keyboard"
+    path.write_text('XKBLAYOUT="es"\nXKBLAYOUT=""\n', encoding="utf-8")
 
-    assert "wl_input_rules = init_input_rules()" in source
+    assert inputs_module.init_input_rules(path) is None

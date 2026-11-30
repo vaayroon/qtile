@@ -5,8 +5,12 @@ it and falls back to xkbcommon's ``us`` layout, so the config passes it on
 through ``wl_input_rules``. This module MUST NOT import ``libqtile``.
 """
 
+import logging
 import shlex
 from pathlib import Path
+
+# Same logger object qtile configures, without importing libqtile.
+logger = logging.getLogger("libqtile")
 
 KEYBOARD_DEFAULTS = Path("/etc/default/keyboard")
 
@@ -32,10 +36,15 @@ def read_keyboard_settings(path: Path = KEYBOARD_DEFAULTS) -> dict[str, str]:
     """``InputConfig`` keyword arguments for the non-empty XKB settings.
 
     A missing or unreadable file yields ``{}``: Qtile then keeps its defaults.
+    Read failures and malformed values are logged, since they silently leave
+    the keyboard on ``us``; a missing file is a normal setup and is not.
     """
     try:
         text = path.read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
+    except FileNotFoundError:
+        return {}
+    except (OSError, UnicodeDecodeError) as exc:
+        logger.warning("keyboard: cannot read %s, keeping the default: %s", path, exc)
         return {}
 
     settings: dict[str, str] = {}
@@ -46,6 +55,7 @@ def read_keyboard_settings(path: Path = KEYBOARD_DEFAULTS) -> dict[str, str]:
             continue
         value = _parse_value(raw)
         if value is None:
+            logger.warning("keyboard: ignoring malformed %s in %s", line.strip(), path)
             continue
         if value:
             settings[option] = value

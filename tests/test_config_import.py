@@ -89,6 +89,63 @@ def test_config_imports_headless_and_builds_one_screen(tmp_path):
     assert _output_lines(result) == ["1"]
 
 
+INPUT_RULES_SCRIPT = """
+import dotenv
+dotenv.dotenv_values = lambda *a, **k: {}
+
+import json
+import sys
+sys.path.insert(0, "src")
+
+from pathlib import Path
+
+import utils.keyboard
+
+keyboard = Path(sys.argv[1])
+utils.keyboard.KEYBOARD_DEFAULTS = keyboard
+import modules.inputs
+modules.inputs.init_input_rules.__defaults__ = (keyboard,)
+
+import config
+
+rules = config.wl_input_rules
+print(json.dumps(
+    None
+    if rules is None
+    else {
+        name: [rule.kb_layout, rule.kb_variant, rule.kb_options]
+        for name, rule in rules.items()
+    }
+))
+"""
+
+
+def _input_rules(tmp_path, keyboard_text):
+    keyboard = tmp_path / "keyboard"
+    if keyboard_text is not None:
+        keyboard.write_text(keyboard_text, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-c", INPUT_RULES_SCRIPT, str(keyboard)],
+        cwd=REPO_ROOT,
+        env=_headless_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(_output_lines(result)[-1])
+
+
+def test_config_exposes_the_system_keyboard_layout(tmp_path):
+    rules = _input_rules(tmp_path, 'XKBLAYOUT="es"\nXKBOPTIONS="ctrl:nocaps"\n')
+
+    assert rules == {"type:keyboard": ["es", None, "ctrl:nocaps"]}
+
+
+def test_config_has_no_input_rules_without_a_layout(tmp_path):
+    assert _input_rules(tmp_path, None) is None
+
+
 def test_config_import_starts_no_display_client(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
