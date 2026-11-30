@@ -31,7 +31,8 @@ start gnome-keyring-daemon --start --components=secrets
 start pasystray --notify=none --notify=new
 
 ### Disk manager
-start udiskie -t
+# --appindicator: its default GtkStatusIcon (XEmbed) cannot show on Wayland.
+start udiskie -t --appindicator
 
 ### Network manager
 start nm-applet

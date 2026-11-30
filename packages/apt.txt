@@ -40,6 +40,8 @@ glances
 # autostart.sh: keyring and tray applets
 dbus
 gnome-keyring
+# Runs the critical-battery action (CriticalPowerAction in /etc/UPower/UPower.conf)
+upower
 pasystray
 udiskie
 network-manager-gnome

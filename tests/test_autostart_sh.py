@@ -131,7 +131,8 @@ def test_every_program_starts_with_its_arguments(sandbox: Sandbox) -> None:
     assert sandbox.args("dbus-update-activation-environment") == "--all"
     assert sandbox.args("gnome-keyring-daemon") == "--start --components=secrets"
     assert sandbox.args("pasystray") == "--notify=none --notify=new"
-    assert sandbox.args("udiskie") == "-t"
+    # --appindicator: its default GtkStatusIcon (XEmbed) cannot show on Wayland.
+    assert sandbox.args("udiskie") == "-t --appindicator"
     assert sandbox.args("nm-applet") == ""
     assert sandbox.args("blueman-applet") == ""
     assert result.stdout == ""
@@ -148,6 +149,13 @@ def test_cbatticon_is_no_longer_started(sandbox: Sandbox) -> None:
     assert result.returncode == 0, result.stderr
     assert sandbox.args("cbatticon") is None
     assert "cbatticon" not in AUTOSTART_SH.read_text()
+
+
+def test_upower_is_a_declared_package() -> None:
+    # With cbatticon gone, UPower's CriticalPowerAction is what shuts down or
+    # hibernates a laptop on a critical battery, so it must be installed.
+    packages = (ROOT / "packages" / "apt.txt").read_text().split()
+    assert "upower" in packages
 
 
 @pytest.mark.parametrize("missing", ["gnome-keyring-daemon", "pasystray", "udiskie"])
