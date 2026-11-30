@@ -68,6 +68,8 @@ def test_qtile_terminal_is_gone(load_settings, monkeypatch):
 def test_stale_qtile_terminal_is_reported(load_settings, monkeypatch, caplog, dotenv):
     # Set via the process environment or .env, it is ignored now: say so once.
     if dotenv:
+        # settings.py copies .env values over os.environ before the check, so
+        # the .env value wins over this empty one (which monkeypatch restores).
         monkeypatch.setenv("QTILE_TERMINAL", "")
     else:
         monkeypatch.setenv("QTILE_TERMINAL", "/usr/bin/alacritty")
@@ -82,9 +84,14 @@ def test_stale_qtile_terminal_is_reported(load_settings, monkeypatch, caplog, do
 
 
 def test_no_warning_without_qtile_terminal(load_settings, monkeypatch, caplog):
-    monkeypatch.delenv("QTILE_TERMINAL", raising=False)
+    # Unset, empty (as .env.example ships it) or blank: nothing to report.
+    for value in (None, "", "   "):
+        if value is None:
+            monkeypatch.delenv("QTILE_TERMINAL", raising=False)
+        else:
+            monkeypatch.setenv("QTILE_TERMINAL", value)
 
-    with caplog.at_level(logging.DEBUG, logger="libqtile"):
-        load_settings()
+        with caplog.at_level(logging.DEBUG, logger="libqtile"):
+            load_settings()
 
     assert [r for r in caplog.records if r.levelno == logging.WARNING] == []
