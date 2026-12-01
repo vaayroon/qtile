@@ -5,8 +5,9 @@
 # Syncs the virtual environment from uv.lock (it installs exactly what the lock
 # pins and prunes unlocked packages, except the seed tools uv leaves in place),
 # compiles Qtile's Wayland backend into it against the wlroots 0.20 headers,
-# sets up the .env file, and registers a Wayland session entry so your display
-# manager can launch Qtile from this repo's venv. With --system-packages it
+# sets up the .env file, registers a Wayland session entry so your display
+# manager can launch Qtile from this repo's venv, and installs the portal config
+# apps need for screen sharing. With --system-packages it
 # first installs the apt packages listed in packages/apt.txt; with --nerd-font
 # it installs the bar's Nerd Font for the current user.
 #
@@ -293,6 +294,22 @@ fi
 # %q quotes the path so the printed command is safe to paste as is.
 if [[ -n "$LEGACY_XSESSION_FILE" && -e "$LEGACY_XSESSION_FILE" ]]; then
     warn "An X session entry from an earlier install is still at ${LEGACY_XSESSION_FILE}; this config no longer runs on X11. Remove it: sudo rm $(printf '%q' "$LEGACY_XSESSION_FILE")"
+fi
+
+# --- 3b. Screen-sharing portal config -----------------------------------------
+# xdg-desktop-portal picks its backends from <desktop>-portals.conf, and the
+# wlr backend does not declare itself for qtile, so without this file apps get
+# no screen sharing. Per user, so no sudo. An existing file that differs is
+# the user's own edit: it is kept, and the run says how to compare them.
+PORTALS_SOURCE="${REPO_DIR}/src/assets/portals/qtile-portals.conf"
+PORTALS_TARGET="${XDG_CONFIG_HOME:-${HOME}/.config}/xdg-desktop-portal/qtile-portals.conf"
+if [[ ! -e "$PORTALS_TARGET" ]]; then
+    log "Installing the screen-sharing portal config at ${PORTALS_TARGET}"
+    # Only warns: the session works without it, and the copy can be redone.
+    { mkdir -p "$(dirname "$PORTALS_TARGET")" && cp "$PORTALS_SOURCE" "$PORTALS_TARGET"; } \
+        || warn "Could not write ${PORTALS_TARGET}; screen sharing needs it. Copy it yourself: cp ${PORTALS_SOURCE} ${PORTALS_TARGET}"
+elif [[ "$(<"$PORTALS_TARGET")" != "$(<"$PORTALS_SOURCE")" ]]; then
+    warn "${PORTALS_TARGET} differs from src/assets/portals/qtile-portals.conf; kept it. Compare them: diff ${PORTALS_SOURCE} ${PORTALS_TARGET}"
 fi
 
 # --- 4. Rofi launcher entries -------------------------------------------------

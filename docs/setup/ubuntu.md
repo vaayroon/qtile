@@ -40,7 +40,7 @@ the shell and the terminal, see
 
 | Step | Where |
 |---|---|
-| Virtual environment, `.env`, Wayland session entry, rofi launchers | `./install.sh` |
+| Virtual environment, `.env`, Wayland session entry, screen-sharing portal config, rofi launchers | `./install.sh` |
 | Qtile's Wayland backend, compiled into the venv on every run | `./install.sh` (needs [wlroots 0.20](#wayland-backend)) |
 | System packages: keybinding targets, bar tools, tray applets | `./install.sh --system-packages` ([`packages/apt.txt`](../../packages/apt.txt)) |
 | `CaskaydiaCove Nerd Font` for your user | `./install.sh --nerd-font` |
@@ -265,6 +265,31 @@ Use either `qt5ct` or `QT_STYLE_OVERRIDE=kvantum`, not both. The
 [legacy Kali guide](kali.md#qt-tuned-to-kde-and-lxqt) uses the override; it
 forces Kvantum but leaves the fonts, icons and colors to each app.
 
+## Screen sharing
+
+On Wayland, apps share the screen and take screenshots through
+xdg-desktop-portal. On wlroots compositors such as Qtile the
+ScreenCast backend is `xdg-desktop-portal-wlr`, and `xdg-desktop-portal-gtk`
+covers the rest (file pickers). Both are in
+[`packages/apt.txt`](../../packages/apt.txt). Two more pieces connect them to
+the session:
+
+- `./install.sh` copies
+  [`qtile-portals.conf`](../../src/assets/portals/qtile-portals.conf) to
+  `~/.config/xdg-desktop-portal/`. The session entry sets
+  `XDG_CURRENT_DESKTOP=qtile`, and the wlr backend does not declare itself
+  for qtile, so without this file no backend handles screen sharing. A copy
+  you edited is kept.
+- `autostart.sh` passes `WAYLAND_DISPLAY`, `DISPLAY` and `XDG_CURRENT_DESKTOP`
+  to systemd user services, where the portals run.
+
+If sharing offers nothing, check the portals after logging in:
+
+```bash
+systemctl --user status 'xdg-desktop-portal*'
+systemctl --user show-environment | grep -E 'WAYLAND_DISPLAY|XDG_CURRENT_DESKTOP'
+```
+
 ## Display manager
 
 Ubuntu 26.04 uses **GDM**. It lists every session in
@@ -295,9 +320,9 @@ Qtile, see [laptop-keys.md](laptop-keys.md).
 - [ ] Qt apps (such as `qt5ct` itself) use the Kvantum theme.
 - [ ] The tray shows the volume, network and, on a laptop, battery icons.
 - [ ] `mod + Shift + s` lets you select a region and saves it to `~/Pictures/Screenshots` (or opens it in satty).
-- [ ] Screen sharing works in a call (for example in rusty-teams). On wlroots
-      compositors, apps share the screen through the ScreenCast portal, which
-      `xdg-desktop-portal-wlr` provides; it is not in `packages/apt.txt` yet.
+- [ ] Screen sharing works in a call (for example in rusty-teams): the app
+      asks which output to share. If nothing is offered, see
+      [Screen sharing](#screen-sharing).
 - [ ] To test config changes without logging out, run `./test-nested.sh` from an X11 session ([Try it without logging out](../../README.md#try-it-without-logging-out)).
 
 ## Next step

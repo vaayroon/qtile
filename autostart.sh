@@ -16,9 +16,15 @@ start() {
     fi
 }
 
-##### Environment for gnome-keyring-daemon #####
+##### Environment for D-Bus and systemd user services #####
 
+# The whole environment for D-Bus activated services such as the keyring.
 start dbus-update-activation-environment --all
+# systemd user services only get what the screen-sharing portals need
+# (xdg-desktop-portal and xdg-desktop-portal-wlr): the compositor's socket and
+# the desktop name that selects qtile-portals.conf. Ubuntu's Xsession.d also
+# passes systemd only a minimal subset.
+start dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP
 start gnome-keyring-daemon --start --components=secrets
 
 ##### Tray applets (StatusNotifierItem) #####

@@ -29,7 +29,7 @@ PROGRAMS = (
 )
 
 FAKE_PROGRAM = """#!/bin/sh
-printf '%s\\n' "$*" > "$FAKEBIN_LOG/${0##*/}.args"
+printf '%s\\n' "$*" >> "$FAKEBIN_LOG/${0##*/}.args"
 """
 
 
@@ -128,7 +128,15 @@ def test_script_has_no_machine_specific_values(machine_specific: str) -> None:
 def test_every_program_starts_with_its_arguments(sandbox: Sandbox) -> None:
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
-    assert sandbox.args("dbus-update-activation-environment") == "--all"
+    # Two calls, run in the background in either order: the whole environment
+    # for D-Bus activation (gnome-keyring), and only what the portals need
+    # for systemd user services, as Ubuntu's Xsession.d does for X sessions.
+    dbus_calls = sandbox.args("dbus-update-activation-environment")
+    assert dbus_calls is not None
+    assert sorted(dbus_calls.splitlines()) == [
+        "--all",
+        "--systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP",
+    ]
     assert sandbox.args("gnome-keyring-daemon") == "--start --components=secrets"
     assert sandbox.args("pasystray") == "--notify=none --notify=new"
     # --appindicator: its default GtkStatusIcon (XEmbed) cannot show on Wayland.

@@ -60,6 +60,11 @@ libxcb-xinput-dev
 python3.14-dev
 libcairo2-dev
 
+# Portals: screen sharing and screenshots for apps (wlr), file pickers (gtk);
+# src/assets/portals/qtile-portals.conf picks them
+xdg-desktop-portal-wlr
+xdg-desktop-portal-gtk
+
 # Monitor layout under Wayland (wlr-output-management)
 wlr-randr
 

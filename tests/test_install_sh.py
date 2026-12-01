@@ -21,6 +21,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 INSTALL_SH = ROOT / "install.sh"
+PORTALS_CONF = ROOT / "src" / "assets" / "portals" / "qtile-portals.conf"
 BASH = "/bin/bash"
 UV_INSTALL_CMD = "curl -LsSf https://astral.sh/uv/install.sh | sh"
 
@@ -246,6 +247,8 @@ def sandbox(tmp_path: Path) -> Sandbox:
     (repo / "src" / "assets" / "scratchpad").mkdir(parents=True)
     (repo / "src" / "config.py").write_text("")
     (repo / "src" / "assets" / "scratchpad" / "scratchpad-toggle.sh").write_text("")
+    (repo / "src" / "assets" / "portals").mkdir()
+    shutil.copy(PORTALS_CONF, repo / "src" / "assets" / "portals")
 
     for tool in TOOLS:
         found = shutil.which(tool)
@@ -541,6 +544,80 @@ def test_force_restores_the_old_venv_when_the_ffi_cannot_be_built(
     assert result.returncode != 0
     assert "restored" in result.stderr
     _assert_old_venv_restored(sandbox)
+
+
+@pytest.mark.parametrize(
+    "package", ["xdg-desktop-portal-wlr", "xdg-desktop-portal-gtk"]
+)
+def test_apt_list_has_the_portals_qtile_portals_conf_names(package: str) -> None:
+    assert package in (ROOT / "packages" / "apt.txt").read_text().split()
+
+
+def test_portal_config_sends_screen_capture_to_wlr_and_the_rest_to_gtk() -> None:
+    # Parsed by hand: configparser lower-cases the keys, which are case-sensitive.
+    lines = [
+        line.strip()
+        for line in PORTALS_CONF.read_text().splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert lines[0] == "[preferred]"
+    assert dict(line.split("=", 1) for line in lines[1:]) == {
+        "default": "gtk",
+        "org.freedesktop.impl.portal.ScreenCast": "wlr",
+        "org.freedesktop.impl.portal.Screenshot": "wlr",
+    }
+
+
+def test_portal_config_is_installed_for_the_user_without_sudo(
+    sandbox: Sandbox,
+) -> None:
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    installed = sandbox.home / ".config" / "xdg-desktop-portal" / "qtile-portals.conf"
+    assert installed.read_text() == PORTALS_CONF.read_text()
+    assert not sandbox.sudo_called
+
+
+def test_portal_config_honours_xdg_config_home(sandbox: Sandbox) -> None:
+    config_home = sandbox.root / "xdg-config"
+    result = sandbox.run(env_extra={"XDG_CONFIG_HOME": str(config_home)})
+    assert result.returncode == 0, result.stderr
+    installed = config_home / "xdg-desktop-portal" / "qtile-portals.conf"
+    assert installed.read_text() == PORTALS_CONF.read_text()
+
+
+def test_an_unwritable_portal_config_dir_only_warns(sandbox: Sandbox) -> None:
+    config = sandbox.home / ".config"
+    config.mkdir()
+    config.chmod(0o555)
+    try:
+        result = sandbox.run()
+    finally:
+        config.chmod(0o755)
+    assert result.returncode == 0, result.stderr
+    assert "screen sharing needs it" in result.stdout
+    assert not sandbox.sudo_called
+
+
+def test_a_different_portal_config_is_kept_with_a_warning(sandbox: Sandbox) -> None:
+    installed = sandbox.home / ".config" / "xdg-desktop-portal" / "qtile-portals.conf"
+    installed.parent.mkdir(parents=True)
+    installed.write_text("[preferred]\ndefault=kde\n")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert installed.read_text() == "[preferred]\ndefault=kde\n"
+    assert str(installed) in result.stdout
+    assert "src/assets/portals/qtile-portals.conf" in result.stdout
+
+
+def test_an_identical_portal_config_is_left_alone_quietly(sandbox: Sandbox) -> None:
+    installed = sandbox.home / ".config" / "xdg-desktop-portal" / "qtile-portals.conf"
+    installed.parent.mkdir(parents=True)
+    installed.write_text(PORTALS_CONF.read_text())
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert "differs" not in result.stdout
+    assert installed.read_text() == PORTALS_CONF.read_text()
 
 
 def test_apt_list_drops_the_x_server_the_wayland_session_no_longer_needs() -> None:
