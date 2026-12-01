@@ -613,7 +613,10 @@ def test_a_failed_portal_copy_leaves_no_partial_file(sandbox: Sandbox) -> None:
         sandbox.fakebin / "cp",
         f"""#!{BASH}
 case "$1" in
-    */qtile-portals.conf) printf partial > "${{@: -1}}"; exit 1 ;;
+    */qtile-portals.conf)
+        printf partial > "${{@: -1}}"
+        echo "cp: error writing: No space left on device" >&2
+        exit 1 ;;
 esac
 exec {real_cp} "$@"
 """,
@@ -621,6 +624,8 @@ exec {real_cp} "$@"
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
     assert "screen sharing needs it" in result.stdout
+    # The tool's own reason still reaches the user.
+    assert "No space left on device" in result.stderr
     assert list(_portal_target(sandbox).parent.iterdir()) == []
 
 
@@ -660,6 +665,11 @@ def test_a_portal_target_that_is_not_a_readable_file_is_kept_and_named(
             target.chmod(0o644)
     assert result.returncode == 0, result.stderr
     assert "is not a readable file" in result.stdout
+    # cp cannot fix any of these (it would copy into a directory, or fail on
+    # an unreadable file), so the hint is to move it away and re-run.
+    line = next(x for x in result.stdout.splitlines() if "is not a readable file" in x)
+    assert "re-run ./install.sh" in line
+    assert " cp " not in line
     assert "differs" not in result.stdout
     assert "bash:" not in result.stderr
     assert not (sandbox.root / "nowhere.conf").exists()

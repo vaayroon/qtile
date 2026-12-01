@@ -309,16 +309,18 @@ portals_copy_hint="cp $(printf '%q' "$PORTALS_SOURCE") $(printf '%q' "$PORTALS_T
 if [[ ! -e "$PORTALS_TARGET" && ! -L "$PORTALS_TARGET" ]]; then
     log "Installing the screen-sharing portal config at ${PORTALS_TARGET}"
     # Copied under a temporary name and renamed, so a failed copy never leaves
-    # a partial file that the next run would take for the user's own edit.
+    # a partial file that the next run would take for the user's own edit. The
+    # tools' own errors stay on stderr, so the reason shows next to the warning.
+    # mv -T: never move into a directory that appeared there meanwhile.
     portals_tmp="${PORTALS_TARGET}.new.$$"
     if ! { mkdir -p "$(dirname "$PORTALS_TARGET")" \
             && cp "$PORTALS_SOURCE" "$portals_tmp" \
-            && mv "$portals_tmp" "$PORTALS_TARGET"; } 2>/dev/null; then
+            && mv -T "$portals_tmp" "$PORTALS_TARGET"; }; then
         rm -f "$portals_tmp" 2>/dev/null || true
         warn "Could not write ${PORTALS_TARGET}; screen sharing needs it. Copy it yourself: ${portals_copy_hint}"
     fi
 elif [[ ! -f "$PORTALS_TARGET" || ! -r "$PORTALS_TARGET" ]]; then
-    warn "${PORTALS_TARGET} exists but is not a readable file; kept it. Screen sharing needs that file: ${portals_copy_hint}"
+    warn "${PORTALS_TARGET} exists but is not a readable file; kept it. Screen sharing needs a readable file there: move it away, then re-run ./install.sh."
 elif [[ "$(<"$PORTALS_TARGET")" != "$(<"$PORTALS_SOURCE")" ]]; then
     warn "${PORTALS_TARGET} differs from src/assets/portals/qtile-portals.conf; kept it. Compare them: diff $(printf '%q' "$PORTALS_SOURCE") $(printf '%q' "$PORTALS_TARGET")"
 fi
