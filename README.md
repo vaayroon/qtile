@@ -72,7 +72,7 @@ Environment overrides (set them on the command line; `install.sh` does not read 
 |---|---|---|
 | `PYTHON` | `/usr/bin/python3.14` | Interpreter uv builds the venv on. See [Requirements](#requirements). |
 | `QTILE_WLROOTS_PATH` | `/usr/local/include/wlroots-0.20` | The wlroots 0.20 headers the Wayland backend is compiled against. An empty value uses the default. The run stops before `.env` when `wlr/config.h` is missing there. |
-| `QTILE_SESSION_FILE` | `/usr/share/wayland-sessions/qtile-venv.desktop` | Where the Wayland session entry is written. It replaces `QTILE_XSESSION_FILE`, which is ignored with a warning. An empty value uses the default. The directory must already exist: the script does not create it, and a missing one fails the run after the venv is synced. When the existing entry (or, for a new one, the directory) is not writable, the entry is written with `sudo tee`. A relative path is resolved against the directory you run the script from. |
+| `QTILE_SESSION_FILE` | `/usr/share/wayland-sessions/qtile-venv.desktop` | Where the Wayland session entry is written. It replaces `QTILE_XSESSION_FILE`; a non-empty value of the old variable stops the run before any work, with a message naming the new one. An empty value uses the default. The directory must already exist: the script does not create it, and a missing one fails the run after the venv is synced. When the existing entry (or, for a new one, the directory) is not writable, the entry is written with `sudo tee`. A relative path is resolved against the directory you run the script from. |
 
 > The script is re-runnable. `.env` is never overwritten, and `.venv` is
 > converged to `uv.lock` on every run: missing packages are installed and

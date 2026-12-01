@@ -9,6 +9,7 @@ the temp dir. ``uv`` is a fake that records its arguments and fabricates
 import hashlib
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -738,16 +739,30 @@ def test_old_skip_xsession_flag_fails_and_names_the_new_one(
     assert not sandbox.session_file.exists()
 
 
-def test_old_xsession_file_variable_is_ignored_with_a_warning(
+def test_old_xsession_file_variable_fails_before_any_work_and_names_the_new_one(
     sandbox: Sandbox,
 ) -> None:
+    # Like the old flag: the caller set a destination on purpose (often to
+    # avoid a system file), so falling back to the default would ignore it.
     old = sandbox.root / "xsessions" / "custom.desktop"
     result = sandbox.run(session=True, env_extra={"QTILE_XSESSION_FILE": str(old)})
-    assert result.returncode == 0, result.stderr
-    assert "QTILE_XSESSION_FILE is no longer read" in result.stdout
-    assert "QTILE_SESSION_FILE" in result.stdout
+    assert result.returncode != 0
+    assert "QTILE_XSESSION_FILE was renamed to QTILE_SESSION_FILE" in result.stderr
+    assert sandbox.uv_calls() == []
     assert not old.exists()
+    assert not sandbox.session_file.exists()
+    assert not sandbox.sudo_called
+
+
+def test_empty_old_xsession_file_variable_is_not_an_error(sandbox: Sandbox) -> None:
+    result = sandbox.run(session=True, env_extra={"QTILE_XSESSION_FILE": ""})
+    assert result.returncode == 0, result.stderr
     assert sandbox.session_file.exists()
+
+
+def _removal_command(stdout: str) -> list[str]:
+    line = next(line for line in stdout.splitlines() if "Remove it: " in line)
+    return shlex.split(line.split("Remove it: ", 1)[1])
 
 
 def test_leftover_x_session_entry_is_reported_and_kept(sandbox: Sandbox) -> None:
@@ -756,9 +771,43 @@ def test_leftover_x_session_entry_is_reported_and_kept(sandbox: Sandbox) -> None
     result = sandbox.run(session=True)
     assert result.returncode == 0, result.stderr
     assert str(sandbox.legacy_xsession_file) in result.stdout
-    assert f"sudo rm {sandbox.legacy_xsession_file}" in result.stdout
+    assert _removal_command(result.stdout) == [
+        "sudo",
+        "rm",
+        str(sandbox.legacy_xsession_file),
+    ]
     assert sandbox.legacy_xsession_file.read_text() == "[Desktop Entry]\n"
     assert not sandbox.sudo_called
+
+
+def test_leftover_entry_removal_command_survives_spaces_in_the_path(
+    sandbox: Sandbox,
+) -> None:
+    base = sandbox.root / "my share"
+    session = base / "wayland-sessions" / "qtile-venv.desktop"
+    legacy = base / "xsessions" / "qtile-venv.desktop"
+    session.parent.mkdir(parents=True)
+    legacy.parent.mkdir()
+    legacy.write_text("[Desktop Entry]\n")
+    result = sandbox.run(session=True, env_extra={"QTILE_SESSION_FILE": str(session)})
+    assert result.returncode == 0, result.stderr
+    assert _removal_command(result.stdout) == ["sudo", "rm", str(legacy)]
+
+
+def test_leftover_entry_is_only_looked_for_next_to_a_wayland_sessions_dir(
+    sandbox: Sandbox,
+) -> None:
+    # A custom entry outside a wayland-sessions directory has no X11
+    # counterpart to look for, even if some xsessions directory sits nearby.
+    custom = sandbox.root / "custom" / "qtile.desktop"
+    custom.parent.mkdir()
+    sandbox.legacy_xsession_file.parent.mkdir()
+    sandbox.legacy_xsession_file.write_text("[Desktop Entry]\n")
+    (sandbox.root / "custom" / "xsessions").mkdir()
+    result = sandbox.run(session=True, env_extra={"QTILE_SESSION_FILE": str(custom)})
+    assert result.returncode == 0, result.stderr
+    assert custom.exists()
+    assert "xsessions" not in result.stdout
 
 
 def test_no_x_session_warning_without_a_leftover_entry(sandbox: Sandbox) -> None:

@@ -38,9 +38,16 @@ NERD_FONT_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/fonts/CaskaydiaCove-NerdFo
 # (an empty value keeps the default); the tests use it to write to a temp dir.
 DEFAULT_SESSION_FILE="/usr/share/wayland-sessions/qtile-venv.desktop"
 SESSION_FILE="${QTILE_SESSION_FILE:-$DEFAULT_SESSION_FILE}"
-# Earlier installs registered an X11 entry in the xsessions directory next to
-# that one; this config no longer runs on X11, so the run reports it if found.
-LEGACY_XSESSION_FILE="$(dirname "$(dirname "$SESSION_FILE")")/xsessions/qtile-venv.desktop"
+# Earlier installs registered an X11 entry, qtile-venv.desktop, in the xsessions
+# directory that sits next to wayland-sessions (/usr/share/xsessions by
+# default). This config no longer runs on X11, so the run reports that entry if
+# it is still there. Only an entry inside a wayland-sessions directory has such
+# a sibling; for any other custom path there is nothing to look for.
+LEGACY_XSESSION_FILE=""
+session_dir="$(dirname "$SESSION_FILE")"
+if [[ "${session_dir##*/}" == wayland-sessions ]]; then
+    LEGACY_XSESSION_FILE="$(dirname "$session_dir")/xsessions/qtile-venv.desktop"
+fi
 
 # The login session runs from this venv, so it must be built on the distro
 # interpreter. uv's python-preference = "only-system" still accepts ANY non-uv
@@ -105,6 +112,13 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+# Like --skip-xsession: the caller chose that destination on purpose (often to
+# avoid a system file), so stop instead of writing to the default one.
+if [[ -n "${QTILE_XSESSION_FILE:-}" ]]; then
+    echo "QTILE_XSESSION_FILE was renamed to QTILE_SESSION_FILE: the session entry is a Wayland one now." >&2
+    exit 1
+fi
 
 # --- Helpers ------------------------------------------------------------------
 log()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
@@ -243,9 +257,6 @@ else
 fi
 
 # --- 3. Wayland session entry -------------------------------------------------
-if [[ -n "${QTILE_XSESSION_FILE:-}" ]]; then
-    warn "QTILE_XSESSION_FILE is no longer read; set QTILE_SESSION_FILE for the Wayland session entry."
-fi
 if [[ "$SKIP_SESSION" == true ]]; then
     log "Skipping Wayland session entry (--skip-session)"
 else
@@ -279,8 +290,9 @@ EOF
     fi
 fi
 # Reported, never removed: it is a system file, and deleting it needs sudo.
-if [[ -e "$LEGACY_XSESSION_FILE" ]]; then
-    warn "An X session entry from an earlier install is still at ${LEGACY_XSESSION_FILE}; this config no longer runs on X11. Remove it: sudo rm ${LEGACY_XSESSION_FILE}"
+# %q quotes the path so the printed command is safe to paste as is.
+if [[ -n "$LEGACY_XSESSION_FILE" && -e "$LEGACY_XSESSION_FILE" ]]; then
+    warn "An X session entry from an earlier install is still at ${LEGACY_XSESSION_FILE}; this config no longer runs on X11. Remove it: sudo rm $(printf '%q' "$LEGACY_XSESSION_FILE")"
 fi
 
 # --- 4. Rofi launcher entries -------------------------------------------------
