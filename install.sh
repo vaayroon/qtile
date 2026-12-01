@@ -216,11 +216,10 @@ verify_venv_interpreter
 # The wheel ships the Wayland backend uncompiled, and a sync that reinstalls
 # Qtile drops the compiled one, so build it on every run. Still part of the venv
 # step: with --force, a failure here restores the old venv too.
-[[ -f "${QTILE_WLROOTS_PATH}/wlr/config.h" ]] \
-    || rollback_and_die "wlroots 0.20 headers not found: ${QTILE_WLROOTS_PATH}/wlr/config.h is missing. Build wlroots 0.20.2 as docs/setup/ubuntu.md explains, or set QTILE_WLROOTS_PATH to its include directory."
+# The builder checks the headers itself and says what is missing.
 log "Compiling Qtile's Wayland backend against ${QTILE_WLROOTS_PATH}"
 "${VENV_DIR}/bin/python" "$FFI_BUILDER" \
-    || rollback_and_die "Could not compile the Wayland backend; .env and the session entries were not touched. Check the packages in packages/apt.txt, then re-run: QTILE_WLROOTS_PATH=${QTILE_WLROOTS_PATH} ${VENV_DIR}/bin/python ${FFI_BUILDER}"
+    || rollback_and_die "Could not compile the Wayland backend; .env and the session entries were not touched. Check the wlroots build in docs/setup/ubuntu.md and the packages in packages/apt.txt, then re-run: QTILE_WLROOTS_PATH=${QTILE_WLROOTS_PATH} ${VENV_DIR}/bin/python ${FFI_BUILDER}"
 
 if [[ "$BACKUP_MADE" == true ]]; then
     trap - INT TERM

@@ -499,26 +499,20 @@ def test_ffi_is_built_with_the_venv_python_after_the_sync(sandbox: Sandbox) -> N
 def test_ffi_defaults_to_the_wlroots_headers_installed_from_source(
     sandbox: Sandbox,
 ) -> None:
-    # An empty value keeps the default, like QTILE_XSESSION_FILE. Whether the
-    # build then runs depends on this host having wlroots 0.20 in /usr/local.
+    # An empty value keeps the default, like QTILE_XSESSION_FILE. install.sh
+    # never reads the headers itself (the builder checks them), so this holds
+    # whether or not this host has wlroots 0.20 in /usr/local.
     result = sandbox.run(env_extra={"QTILE_WLROOTS_PATH": ""})
-    if result.returncode == 0:
-        assert sandbox.ffi_builds() == [DEFAULT_WLROOTS]
-    else:
-        assert f"{DEFAULT_WLROOTS}/wlr/config.h" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert sandbox.ffi_builds() == [DEFAULT_WLROOTS]
 
 
-def test_missing_wlroots_headers_fail_before_writing_anything(
-    sandbox: Sandbox,
-) -> None:
-    missing = sandbox.root / "no-wlroots"
-    result = sandbox.run(xsession=True, env_extra={"QTILE_WLROOTS_PATH": str(missing)})
-    assert result.returncode != 0
-    assert f"{missing}/wlr/config.h" in result.stderr
-    assert "docs/setup/ubuntu.md" in result.stderr
-    assert sandbox.ffi_builds() == []
-    assert not (sandbox.repo / ".env").exists()
-    assert not sandbox.xsession_file.exists()
+def test_ffi_build_receives_a_custom_headers_path_unchecked(sandbox: Sandbox) -> None:
+    # The builder reports missing headers (tests/test_build_wayland_ffi.py).
+    elsewhere = str(sandbox.root / "no-wlroots")
+    result = sandbox.run(env_extra={"QTILE_WLROOTS_PATH": elsewhere})
+    assert result.returncode == 0, result.stderr
+    assert sandbox.ffi_builds() == [elsewhere]
 
 
 def test_failed_ffi_build_stops_before_writing_anything(sandbox: Sandbox) -> None:
@@ -526,18 +520,17 @@ def test_failed_ffi_build_stops_before_writing_anything(sandbox: Sandbox) -> Non
     assert result.returncode != 0
     assert "Wayland backend" in result.stderr
     assert str(sandbox.repo / "tools" / "build_wayland_ffi.py") in result.stderr
+    assert "docs/setup/ubuntu.md" in result.stderr
     assert not (sandbox.repo / ".env").exists()
     assert not sandbox.xsession_file.exists()
     assert not (sandbox.home / ".local").exists()
 
 
-@pytest.mark.parametrize("failure", ["FAKE_FFI_FAIL", "QTILE_WLROOTS_PATH"])
 def test_force_restores_the_old_venv_when_the_ffi_cannot_be_built(
-    sandbox: Sandbox, failure: str
+    sandbox: Sandbox,
 ) -> None:
     _old_venv(sandbox)
-    value = str(sandbox.root / "no-wlroots") if failure == "QTILE_WLROOTS_PATH" else "1"
-    result = sandbox.run("--force", env_extra={failure: value})
+    result = sandbox.run("--force", env_extra={"FAKE_FFI_FAIL": "1"})
     assert result.returncode != 0
     assert "restored" in result.stderr
     _assert_old_venv_restored(sandbox)

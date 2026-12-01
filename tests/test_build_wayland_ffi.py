@@ -19,6 +19,8 @@ import os
 
 LOG = os.environ["FAKE_BUILD_LOG"]
 FAIL = os.environ.get("FAKE_BUILD_FAIL", "")
+# Same rule as Qtile's build.py: the env value, else its own default.
+WLROOTS_PATH = os.getenv("QTILE_WLROOTS_PATH", "/usr/include/wlroots-0.20")
 
 
 def _record(step, *args):
@@ -67,6 +69,13 @@ def _fake_libqtile(base: Path) -> None:
     (package / "build.py").write_text(FAKE_BUILD)
 
 
+def _wlroots(tmp_path: Path) -> Path:
+    headers = tmp_path / "wlroots-0.20"
+    (headers / "wlr").mkdir(parents=True)
+    (headers / "wlr" / "config.h").write_text("#define WLR_HAS_XWAYLAND 1\n")
+    return headers
+
+
 def _run(
     tmp_path: Path, **env: str
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
@@ -77,6 +86,7 @@ def _run(
         env={
             "PYTHONPATH": str(tmp_path / "site"),
             "FAKE_BUILD_LOG": str(log),
+            "QTILE_WLROOTS_PATH": str(_wlroots(tmp_path)),
             **env,
         },
         capture_output=True,
@@ -117,3 +127,14 @@ def test_a_failing_step_fails_the_script_and_stops(
     assert result.returncode != 0
     assert f"{failing} failed" in result.stderr
     assert steps[-1].split()[0] == failing
+
+
+def test_missing_wlroots_headers_fail_before_any_step(tmp_path: Path) -> None:
+    missing = tmp_path / "no-wlroots"
+    result, steps = _run(tmp_path, QTILE_WLROOTS_PATH=str(missing))
+    assert result.returncode != 0
+    assert f"{missing}/wlr/config.h" in result.stderr
+    assert "docs/setup/ubuntu.md" in result.stderr
+    assert "QTILE_WLROOTS_PATH" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert steps == []
