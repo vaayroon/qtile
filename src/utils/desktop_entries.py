@@ -227,7 +227,7 @@ def refresh_desktop_entries(
     """Sync the launchers for `apps`, but only when `repo_root` is the runtime
     clone. Returns None when it wrote nothing for that reason or on an error.
 
-    Any other clone is left out on purpose: `test-xephyr.sh` runs the dev
+    Any other clone is left out on purpose: `test-nested.sh` runs the dev
     clone's config, and syncing from there would point every launcher at the
     dev clone. An ``OSError`` (a read-only or unusable target directory, an
     unresolvable path) is logged as a warning, never raised.

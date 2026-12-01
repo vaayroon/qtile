@@ -28,7 +28,7 @@ the shell and the terminal, see
 
    ```bash
    sudo apt install pavucontrol notification-daemon libnotify-bin \
-       qt5ct qt5-style-kvantum qt5-style-kvantum-themes xserver-xephyr
+       qt5ct qt5-style-kvantum qt5-style-kvantum-themes
    ```
 
 5. Register the notification daemon with D-Bus ([Notifications](#notifications)).
@@ -295,7 +295,10 @@ Qtile, see [laptop-keys.md](laptop-keys.md).
 - [ ] Qt apps (such as `qt5ct` itself) use the Kvantum theme.
 - [ ] The tray shows the volume, network and, on a laptop, battery icons.
 - [ ] `mod + Shift + s` lets you select a region and saves it to `~/Pictures/Screenshots` (or opens it in satty).
-- [ ] To test config changes without logging out, run `./test-xephyr.sh` ([Try it without logging out](../../README.md#try-it-without-logging-out)).
+- [ ] Screen sharing works in a call (for example in rusty-teams). On wlroots
+      compositors, apps share the screen through the ScreenCast portal, which
+      `xdg-desktop-portal-wlr` provides; it is not in `packages/apt.txt` yet.
+- [ ] To test config changes without logging out, run `./test-nested.sh` from an X11 session ([Try it without logging out](../../README.md#try-it-without-logging-out)).
 
 ## Next step
 
