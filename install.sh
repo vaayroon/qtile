@@ -4,6 +4,7 @@
 #
 # Syncs the virtual environment from uv.lock (it installs exactly what the lock
 # pins and prunes unlocked packages, except the seed tools uv leaves in place),
+# compiles Qtile's Wayland backend into it against the wlroots 0.20 headers,
 # sets up the .env file, and registers an X session entry so your display
 # manager can launch Qtile from this repo's venv. With --system-packages it
 # first installs the apt packages listed in packages/apt.txt; with --nerd-font
@@ -45,6 +46,13 @@ XSESSION_FILE="${QTILE_XSESSION_FILE:-$DEFAULT_XSESSION_FILE}"
 DEFAULT_PYTHON="/usr/bin/python3.14"
 PYTHON="${PYTHON:-$DEFAULT_PYTHON}"
 
+# Qtile 0.37 needs wlroots 0.20, which Ubuntu 26.04 does not package: it is
+# built from source into /usr/local (docs/setup/ubuntu.md). Qtile's ffi build
+# reads the headers from QTILE_WLROOTS_PATH; an empty value keeps the default.
+DEFAULT_WLROOTS_PATH="/usr/local/include/wlroots-0.20"
+export QTILE_WLROOTS_PATH="${QTILE_WLROOTS_PATH:-$DEFAULT_WLROOTS_PATH}"
+FFI_BUILDER="${REPO_DIR}/tools/build_wayland_ffi.py"
+
 # --- Options ------------------------------------------------------------------
 INSTALL_DEV=false
 FORCE=false
@@ -69,6 +77,8 @@ Options:
 
 Environment:
   PYTHON               Python interpreter uv uses for the venv (default: ${DEFAULT_PYTHON})
+  QTILE_WLROOTS_PATH   wlroots 0.20 headers the Wayland backend is compiled against;
+                       empty uses the default (default: ${DEFAULT_WLROOTS_PATH})
   QTILE_XSESSION_FILE  Path of the X session entry; empty uses the default
                        (default: ${DEFAULT_XSESSION_FILE}).
                        Its directory must already exist (the run fails otherwise);
@@ -202,6 +212,15 @@ fi
 
 [[ -x "$QTILE_BIN" ]] || rollback_and_die "uv sync finished but ${QTILE_BIN} is missing."
 verify_venv_interpreter
+
+# The wheel ships the Wayland backend uncompiled, and a sync that reinstalls
+# Qtile drops the compiled one, so build it on every run. Still part of the venv
+# step: with --force, a failure here restores the old venv too.
+[[ -f "${QTILE_WLROOTS_PATH}/wlr/config.h" ]] \
+    || rollback_and_die "wlroots 0.20 headers not found: ${QTILE_WLROOTS_PATH}/wlr/config.h is missing. Build wlroots 0.20.2 as docs/setup/ubuntu.md explains, or set QTILE_WLROOTS_PATH to its include directory."
+log "Compiling Qtile's Wayland backend against ${QTILE_WLROOTS_PATH}"
+"${VENV_DIR}/bin/python" "$FFI_BUILDER" \
+    || rollback_and_die "Could not compile the Wayland backend; .env and the session entries were not touched. Check the packages in packages/apt.txt, then re-run: QTILE_WLROOTS_PATH=${QTILE_WLROOTS_PATH} ${VENV_DIR}/bin/python ${FFI_BUILDER}"
 
 if [[ "$BACKUP_MADE" == true ]]; then
     trap - INT TERM

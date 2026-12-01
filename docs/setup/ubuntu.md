@@ -1,20 +1,29 @@
 # Ubuntu 26.04 desktop setup
 
-This guide covers the desktop around Qtile on Ubuntu 26.04: audio, screens,
-notifications, GTK and Qt themes, and the display manager. Step 1 of the quick
-path installs Qtile itself; the rest of the guide is what comes after it. For
+This guide covers the desktop around Qtile on Ubuntu 26.04: the wlroots
+library its Wayland backend needs, audio, screens, notifications, GTK and Qt
+themes, and the display manager. Steps 1 to 3 of the quick path install Qtile
+itself; the rest of the guide is what comes after it. For
 the shell and the terminal, see
 [shell.md](shell.md).
 
 ## Quick path
 
-1. Install Qtile with the [README quick start](../../README.md#quick-start):
+1. Install the system packages in [`packages/apt.txt`](../../packages/apt.txt),
+   which include what the wlroots build needs:
 
    ```bash
-   ./install.sh --system-packages --nerd-font
+   sudo apt-get install $(sed 's/#.*//' packages/apt.txt)
    ```
 
-2. Install the desktop extras that [`packages/apt.txt`](../../packages/apt.txt)
+2. Build wlroots 0.20.2 into `/usr/local` ([Wayland backend](#wayland-backend)).
+3. Install Qtile with the [README quick start](../../README.md#quick-start):
+
+   ```bash
+   ./install.sh --nerd-font
+   ```
+
+4. Install the desktop extras that [`packages/apt.txt`](../../packages/apt.txt)
    does not list:
 
    ```bash
@@ -22,9 +31,9 @@ the shell and the terminal, see
        qt5ct qt5-style-kvantum qt5-style-kvantum-themes xserver-xephyr
    ```
 
-3. Register the notification daemon with D-Bus ([Notifications](#notifications)).
-4. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
-5. Log out, pick **Qtile (venv)** in GDM ([Display manager](#display-manager)),
+5. Register the notification daemon with D-Bus ([Notifications](#notifications)).
+6. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
+7. Log out, pick **Qtile (venv)** in GDM ([Display manager](#display-manager)),
    and check the result with the [checklist](#checklist).
 
 ## What install.sh already does
@@ -32,12 +41,53 @@ the shell and the terminal, see
 | Step | Where |
 |---|---|
 | Virtual environment, `.env`, X session entry, rofi launchers | `./install.sh` |
+| Qtile's Wayland backend, compiled into the venv on every run | `./install.sh` (needs [wlroots 0.20](#wayland-backend)) |
 | System packages: keybinding targets, bar tools, tray applets | `./install.sh --system-packages` ([`packages/apt.txt`](../../packages/apt.txt)) |
 | `CaskaydiaCove Nerd Font` for your user | `./install.sh --nerd-font` |
 | Keyring and tray applets at login | [`autostart.sh`](../../autostart.sh) |
 | Monitor layout at login | `.env`, see [Monitors](../../README.md#monitors) |
 
 The sections below only cover what is left.
+
+## Wayland backend
+
+Qtile 0.37 runs on wlroots 0.20, and Ubuntu 26.04 only packages
+`libwlroots-0.19`. Build wlroots 0.20.2 from source into `/usr/local` once;
+the packages it needs are in [`packages/apt.txt`](../../packages/apt.txt):
+
+```bash
+git clone --branch 0.20.2 --depth 1 \
+    https://gitlab.freedesktop.org/wlroots/wlroots.git ~/Source/wlroots-0.20.2
+cd ~/Source/wlroots-0.20.2
+meson setup build --prefix=/usr/local --buildtype=release -Dexamples=false \
+    -Dbackends=drm,libinput,x11 -Dxwayland=enabled
+ninja -C build
+sudo ninja -C build install
+sudo ldconfig
+```
+
+The `x11` backend lets you test Qtile nested in a window of an X session.
+Check the install:
+
+```bash
+ls /usr/local/include/wlroots-0.20/wlr/config.h
+ldconfig -p | grep libwlroots-0.20
+```
+
+The PyPI wheel of Qtile ships its Wayland backend as C sources only.
+`./install.sh` compiles it into the venv after every sync with
+[`tools/build_wayland_ffi.py`](../../tools/build_wayland_ffi.py), against the
+headers in `/usr/local/include/wlroots-0.20` (set `QTILE_WLROOTS_PATH` for
+another location). If wlroots is missing, or the build fails, `install.sh`
+stops before `.env` and the session entry. To rebuild the backend by hand:
+
+```bash
+QTILE_WLROOTS_PATH=/usr/local/include/wlroots-0.20 \
+    .venv/bin/python tools/build_wayland_ffi.py
+```
+
+To update wlroots, check out the new tag, rebuild and reinstall it, then run
+`./install.sh` again.
 
 ## Audio
 

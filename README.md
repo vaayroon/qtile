@@ -26,7 +26,7 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for X11
 
 ## Requirements
 
-- An **X11** session (this config targets the X backend, not Wayland).
+- **wlroots 0.20**, built from source into `/usr/local`: Qtile's Wayland backend needs it and Ubuntu 26.04 does not package it. See [Wayland backend](docs/setup/ubuntu.md#wayland-backend).
 - **Python 3.14+** from your distro (`/usr/bin/python3.14`). The venv backs your login session, so `install.sh` builds it on that exact interpreter (override with `PYTHON=/path/to/python3.14 ./install.sh`) and fails if `.venv/pyvenv.cfg` says otherwise; uv never downloads a Python. Merely having a Homebrew or pyenv Python earlier on your `PATH` does not change this.
 - **[uv](https://docs.astral.sh/uv/)** — manages the virtual environment and dependencies. `install.sh` requires it but never installs it for you:
 
@@ -37,7 +37,7 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for X11
   Other installation methods are listed in the [uv docs](https://docs.astral.sh/uv/getting-started/installation/).
 - A **Nerd Font** installed — the bar uses `CaskaydiaCove Nerd Font`. `./install.sh --nerd-font` installs it for your user, or grab it from [nerdfonts.com](https://www.nerdfonts.com/).
 - A display manager that reads `/usr/share/xsessions/` (LightDM, GDM, SDDM, etc.).
-- The **system packages** in [`packages/apt.txt`](packages/apt.txt): the native libraries the venv loads (cairo, pango, xcb), the X utilities and the programs the keybindings, bar and autostart use. On Ubuntu 26.04, `./install.sh --system-packages` installs them.
+- The **system packages** in [`packages/apt.txt`](packages/apt.txt): the native libraries the venv loads (cairo, pango, xcb), what the wlroots and Wayland backend builds need, the X utilities and the programs the keybindings, bar and autostart use. On Ubuntu 26.04, `./install.sh --system-packages` installs them.
 
 ---
 
@@ -51,8 +51,8 @@ cd ~/.config/qtile
 ./install.sh
 ```
 
-`install.sh` syncs the virtual environment from `uv.lock`, sets up `.env` from
-the template, registers the X session entry (the X session step prompts for
+`install.sh` syncs the virtual environment from `uv.lock`, compiles Qtile's
+Wayland backend into it, sets up `.env` from the template, registers the X session entry (the X session step prompts for
 `sudo`), and writes a rofi launcher per
 [scratchpad](#toggle-from-rofi-or-a-script). Then **log out and pick "Qtile (venv)"** from your display manager.
 
@@ -63,7 +63,7 @@ Useful flags:
 | `--system-packages` | First run `sudo apt-get update` and `sudo apt-get install` with every package in [`packages/apt.txt`](packages/apt.txt). The names target Ubuntu 26.04, and apt asks before it installs. It fails without `apt-get`. Without the flag, apt is never touched. |
 | `--nerd-font` | Install `CaskaydiaCove Nerd Font` into `~/.local/share/fonts` (no `sudo`). It downloads a pinned Nerd Fonts release, refuses it unless the SHA-256 matches, and is skipped when `fc-list` already finds the font. |
 | `--dev` | Also install the dev tools (`ruff`, `mypy`, `pytest`, `pytest-asyncio`, `pre-commit`). Without it they are removed. |
-| `--force` | Recreate the virtual environment. The old one is moved to `.venv.bak` while the new one is synced, restored if the sync fails, and deleted once it succeeds. |
+| `--force` | Recreate the virtual environment. The old one is moved to `.venv.bak` while the new one is synced, restored if the sync or the Wayland backend build fails, and deleted once both succeed. |
 | `--skip-xsession` | Don't write the X session entry (no `sudo`). |
 
 Environment overrides (set them on the command line; `install.sh` does not read `.env`):
@@ -71,6 +71,7 @@ Environment overrides (set them on the command line; `install.sh` does not read 
 | Variable | Default | Effect |
 |---|---|---|
 | `PYTHON` | `/usr/bin/python3.14` | Interpreter uv builds the venv on. See [Requirements](#requirements). |
+| `QTILE_WLROOTS_PATH` | `/usr/local/include/wlroots-0.20` | The wlroots 0.20 headers the Wayland backend is compiled against. An empty value uses the default. The run stops before `.env` when `wlr/config.h` is missing there. |
 | `QTILE_XSESSION_FILE` | `/usr/share/xsessions/qtile-venv.desktop` | Where the X session entry is written. An empty value uses the default. The directory must already exist: the script does not create it, and a missing one fails the run after the venv is synced. When the existing entry (or, for a new one, the directory) is not writable, the entry is written with `sudo tee`. A relative path is resolved against the directory you run the script from. |
 
 > The script is re-runnable. `.env` is never overwritten, and `.venv` is
@@ -864,13 +865,13 @@ src/
 scratchpads.toml     # Scratchpad registry (personal overrides go in scratchpads.local.toml, gitignored)
 launchers.toml       # App launcher registry (personal launchers go in launchers.local.toml, gitignored)
 .github/             # CI workflow (workflows/ci.yml) and Dependabot config
-tools/               # check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers)
+tools/               # build_wayland_ffi.py (Qtile Wayland backend, run by install.sh) · check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers)
 .pre-commit-config.yaml  # Local hooks (ruff, uv lock --check, mypy)
 pyproject.toml       # Project metadata + dependency declarations (source of truth)
 uv.lock              # Generated uv lock file (exact versions of every package)
 .python-version      # Python minor version uv uses (3.14)
 .env.example         # Template for runtime configuration
-install.sh           # Bootstrap script (apt packages, uv sync, .env, X session, rofi launchers)
+install.sh           # Bootstrap script (apt packages, uv sync, Wayland backend, .env, X session, rofi launchers)
 autostart.sh         # Keyring and tray applets, run once per login (POSIX sh)
 screenshot.sh        # Screenshot keys: grim + slurp, opened in satty when installed (POSIX sh)
 packages/apt.txt     # System packages for Ubuntu 26.04 (install.sh --system-packages)

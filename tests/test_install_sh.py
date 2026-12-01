@@ -61,13 +61,25 @@ if [[ -n "$UV_PROJECT_ENVIRONMENT" ]]; then
     python="$(command -v "$python")"
     printf 'home = %s\\n' "${{FAKE_UV_HOME:-$(dirname "$python")}}" \\
         > "$UV_PROJECT_ENVIRONMENT/pyvenv.cfg"
-    # FAKE_VENV_PYTHON: give the venv a python that is a real interpreter.
-    if [[ -n "${{FAKE_VENV_PYTHON:-}}" ]]; then
-        printf '#!{BASH}\\nexec "$FAKE_VENV_PYTHON" "$@"\\n' \\
-            > "$UV_PROJECT_ENVIRONMENT/bin/python"
-        chmod +x "$UV_PROJECT_ENVIRONMENT/bin/python"
-    fi
+    cp "$FAKE_VENV_PYTHON_SCRIPT" "$UV_PROJECT_ENVIRONMENT/bin/python"
+    chmod +x "$UV_PROJECT_ENVIRONMENT/bin/python"
 fi
+"""
+
+# The venv python a fake sync leaves behind. Asked to build the Wayland ffi, it
+# records the call and the wlroots headers it was given (FAKE_FFI_FAIL makes the
+# build fail). Anything else runs FAKE_VENV_PYTHON, a real interpreter, when
+# set, and fails otherwise.
+FAKE_VENV_PYTHON = f"""#!{BASH}
+if [[ "$1" == */tools/build_wayland_ffi.py ]]; then
+    printf 'ffi\\n' >> "$FAKEBIN_LOG/order"
+    printf '%s\\n' "$1" >> "$FAKEBIN_LOG/ffi.args"
+    printf '%s\\n' "${{QTILE_WLROOTS_PATH-unset}}" >> "$FAKEBIN_LOG/ffi.env"
+    [[ -z "${{FAKE_FFI_FAIL:-}}" ]] || exit 1
+    exit 0
+fi
+[[ -n "${{FAKE_VENV_PYTHON:-}}" ]] && exec "$FAKE_VENV_PYTHON" "$@"
+exit 1
 """
 
 # Fake sudo: records the call and what was piped to it, never touches anything.
@@ -145,6 +157,8 @@ class Sandbox:
             "HOME": str(self.home),
             "FAKEBIN_LOG": str(self.log),
             "QTILE_XSESSION_FILE": str(self.xsession_file),
+            "QTILE_WLROOTS_PATH": str(self.wlroots),
+            "FAKE_VENV_PYTHON_SCRIPT": str(self.fakebin / ".venv-python"),
         }
         if not default_python:
             env["PYTHON"] = str(self.fakebin / "python3.14")
@@ -176,6 +190,14 @@ class Sandbox:
     def uv_states(self) -> list[str]:
         path = self.log / "uv.state"
         return path.read_text().splitlines() if path.exists() else []
+
+    def ffi_builds(self) -> list[str]:
+        path = self.log / "ffi.env"
+        return path.read_text().splitlines() if path.exists() else []
+
+    @property
+    def wlroots(self) -> Path:
+        return self.root / "wlroots-0.20"
 
     @property
     def xsession_file(self) -> Path:
@@ -224,6 +246,11 @@ def sandbox(tmp_path: Path) -> Sandbox:
         (fakebin / tool).symlink_to(found)
     _write_executable(fakebin / "python3.14", f"#!{BASH}\nexit 0\n")
     _write_executable(fakebin / "uv", FAKE_UV)
+    _write_executable(fakebin / ".venv-python", FAKE_VENV_PYTHON)
+    (tmp_path / "wlroots-0.20" / "wlr").mkdir(parents=True)
+    (tmp_path / "wlroots-0.20" / "wlr" / "config.h").write_text(
+        "#define WLR_HAS_XWAYLAND 1\n"
+    )
     _write_executable(fakebin / "curl", FAKE_CURL)  # must never be called
     _write_executable(fakebin / "sudo", FAKE_SUDO)
     _write_executable(fakebin / "apt-get", FAKE_APT_GET)
@@ -454,6 +481,134 @@ def test_fails_when_uv_sync_leaves_no_qtile_binary(sandbox: Sandbox) -> None:
     assert "qtile" in result.stderr
 
 
+# --- Wayland backend (ffi) -----------------------------------------------------
+
+DEFAULT_WLROOTS = "/usr/local/include/wlroots-0.20"
+
+
+def test_ffi_is_built_with_the_venv_python_after_the_sync(sandbox: Sandbox) -> None:
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert sandbox.order() == ["uv", "ffi"]
+    assert (sandbox.log / "ffi.args").read_text().splitlines() == [
+        str(sandbox.repo / "tools" / "build_wayland_ffi.py")
+    ]
+    assert sandbox.ffi_builds() == [str(sandbox.wlroots)]
+
+
+def test_ffi_defaults_to_the_wlroots_headers_installed_from_source(
+    sandbox: Sandbox,
+) -> None:
+    # An empty value keeps the default, like QTILE_XSESSION_FILE. Whether the
+    # build then runs depends on this host having wlroots 0.20 in /usr/local.
+    result = sandbox.run(env_extra={"QTILE_WLROOTS_PATH": ""})
+    if result.returncode == 0:
+        assert sandbox.ffi_builds() == [DEFAULT_WLROOTS]
+    else:
+        assert f"{DEFAULT_WLROOTS}/wlr/config.h" in result.stderr
+
+
+def test_missing_wlroots_headers_fail_before_writing_anything(
+    sandbox: Sandbox,
+) -> None:
+    missing = sandbox.root / "no-wlroots"
+    result = sandbox.run(xsession=True, env_extra={"QTILE_WLROOTS_PATH": str(missing)})
+    assert result.returncode != 0
+    assert f"{missing}/wlr/config.h" in result.stderr
+    assert "docs/setup/ubuntu.md" in result.stderr
+    assert sandbox.ffi_builds() == []
+    assert not (sandbox.repo / ".env").exists()
+    assert not sandbox.xsession_file.exists()
+
+
+def test_failed_ffi_build_stops_before_writing_anything(sandbox: Sandbox) -> None:
+    result = sandbox.run(xsession=True, env_extra={"FAKE_FFI_FAIL": "1"})
+    assert result.returncode != 0
+    assert "Wayland backend" in result.stderr
+    assert str(sandbox.repo / "tools" / "build_wayland_ffi.py") in result.stderr
+    assert not (sandbox.repo / ".env").exists()
+    assert not sandbox.xsession_file.exists()
+    assert not (sandbox.home / ".local").exists()
+
+
+@pytest.mark.parametrize("failure", ["FAKE_FFI_FAIL", "QTILE_WLROOTS_PATH"])
+def test_force_restores_the_old_venv_when_the_ffi_cannot_be_built(
+    sandbox: Sandbox, failure: str
+) -> None:
+    _old_venv(sandbox)
+    value = str(sandbox.root / "no-wlroots") if failure == "QTILE_WLROOTS_PATH" else "1"
+    result = sandbox.run("--force", env_extra={failure: value})
+    assert result.returncode != 0
+    assert "restored" in result.stderr
+    _assert_old_venv_restored(sandbox)
+
+
+def test_usage_documents_the_wlroots_headers(sandbox: Sandbox) -> None:
+    result = sandbox.run("--help")
+    assert result.returncode == 0
+    assert "QTILE_WLROOTS_PATH" in result.stdout
+    assert f"default: {DEFAULT_WLROOTS}" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "package",
+    [
+        # wlroots 0.20.2 from source: toolchain and the dependencies its meson
+        # build found with -Dbackends=drm,libinput,x11 -Dxwayland=enabled.
+        "build-essential",
+        "meson",
+        "ninja-build",
+        "pkg-config",
+        "glslang-tools",
+        "hwdata",
+        "libdisplay-info-dev",
+        "libdrm-dev",
+        "libegl-dev",
+        "libgbm-dev",
+        "libgles-dev",
+        "libinput-dev",
+        "liblcms2-dev",
+        "libliftoff-dev",
+        "libpixman-1-dev",
+        "libseat-dev",
+        "libudev-dev",
+        "libvulkan-dev",
+        "libwayland-dev",
+        "libxkbcommon-dev",
+        "wayland-protocols",
+        "xwayland",
+        "libxcb1-dev",
+        "libxcb-composite0-dev",
+        "libxcb-dri3-dev",
+        "libxcb-errors-dev",
+        "libxcb-ewmh-dev",
+        "libxcb-icccm4-dev",
+        "libxcb-present-dev",
+        "libxcb-render0-dev",
+        "libxcb-render-util0-dev",
+        "libxcb-res0-dev",
+        "libxcb-shm0-dev",
+        "libxcb-xfixes0-dev",
+        "libxcb-xinput-dev",
+        # The Qtile ffi: Python.h and cairo headers.
+        "python3.14-dev",
+        "libcairo2-dev",
+    ],
+)
+def test_shipped_package_list_has_the_wayland_build_dependencies(
+    package: str,
+) -> None:
+    assert package in _shipped_packages()
+
+
+def test_venv_has_setuptools_for_the_ffi_build() -> None:
+    # Qtile's build script imports setuptools, which a uv venv does not seed.
+    pyproject = (ROOT / "pyproject.toml").read_text()
+    dependencies = pyproject.split("dependencies = [", 1)[1].split("]", 1)[0]
+    assert re.search(r'^\s*"setuptools[^"]*",', dependencies, re.MULTILINE)
+    assert 'name = "setuptools"' in (ROOT / "uv.lock").read_text()
+
+
 # --- Behavior kept from the pip-based script ----------------------------------
 
 
@@ -609,7 +764,7 @@ def test_rofi_launchers_are_written_for_every_shipped_scratchpad(
 
 
 def test_rofi_launcher_failure_only_warns(sandbox: Sandbox) -> None:
-    # The default fake venv has no python, so the generator cannot run.
+    # Without FAKE_VENV_PYTHON the fake venv python fails to run the generator.
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
     assert "Could not write the rofi launchers" in result.stdout
@@ -646,6 +801,7 @@ def test_system_packages_installs_the_list_through_sudo_before_the_sync(
         "sudo apt-get update",
         f"sudo {APT_INSTALL}",
         "uv",
+        "ffi",
     ]
     assert "Installing 3 system packages" in result.stdout
     assert not (sandbox.log / "apt-get.called").exists()
