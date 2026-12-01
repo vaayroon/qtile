@@ -58,20 +58,20 @@ the packages it needs are in [`packages/apt.txt`](../../packages/apt.txt):
 ```bash
 git clone --branch 0.20.2 --depth 1 \
     https://gitlab.freedesktop.org/wlroots/wlroots.git ~/Source/wlroots-0.20.2
-cd ~/Source/wlroots-0.20.2
-test "$(git rev-parse HEAD)" = d783533489e1f75d6886c2ab5c5960090ef268f8 \
-    || echo "0.20.2 is not the expected commit: stop here"
-meson setup build --prefix=/usr/local --buildtype=release -Dexamples=false \
-    -Dbackends=drm,libinput,x11 -Dxwayland=enabled
-ninja -C build
-sudo ninja -C build install
-sudo ldconfig
+cd ~/Source/wlroots-0.20.2 &&
+    test "$(git rev-parse HEAD)" = d783533489e1f75d6886c2ab5c5960090ef268f8 &&
+    meson setup build --prefix=/usr/local --buildtype=release -Dexamples=false \
+        -Dbackends=drm,libinput,x11 -Dxwayland=enabled &&
+    ninja -C build &&
+    sudo ninja -C build install &&
+    sudo ldconfig
 ```
 
 The `test` line checks the commit the `0.20.2` tag pointed to when this guide
-was written: the build is installed with `sudo` and loaded by the session, so
-do not go on if the tag now points somewhere else. The `x11` backend lets you
-test Qtile nested in a window of an X session.
+was written. The build is installed with `sudo` and loaded by the session, so
+the `&&` chain stops before building anything if the tag now points somewhere
+else (nothing is printed: compare `git rev-parse HEAD` yourself). The `x11`
+backend lets you test Qtile nested in a window of an X session.
 Check the install:
 
 ```bash
