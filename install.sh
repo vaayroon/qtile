@@ -299,17 +299,28 @@ fi
 # --- 3b. Screen-sharing portal config -----------------------------------------
 # xdg-desktop-portal picks its backends from <desktop>-portals.conf, and the
 # wlr backend does not declare itself for qtile, so without this file apps get
-# no screen sharing. Per user, so no sudo. An existing file that differs is
-# the user's own edit: it is kept, and the run says how to compare them.
+# no screen sharing. Per user, so no sudo, and a failure only warns: the
+# session works without it, and the copy can be redone. Whatever already sits
+# at the target (the user's own edit, a symlink, a directory) is kept.
 PORTALS_SOURCE="${REPO_DIR}/src/assets/portals/qtile-portals.conf"
 PORTALS_TARGET="${XDG_CONFIG_HOME:-${HOME}/.config}/xdg-desktop-portal/qtile-portals.conf"
-if [[ ! -e "$PORTALS_TARGET" ]]; then
+# %q: the printed commands stay safe to paste when a path has spaces.
+portals_copy_hint="cp $(printf '%q' "$PORTALS_SOURCE") $(printf '%q' "$PORTALS_TARGET")"
+if [[ ! -e "$PORTALS_TARGET" && ! -L "$PORTALS_TARGET" ]]; then
     log "Installing the screen-sharing portal config at ${PORTALS_TARGET}"
-    # Only warns: the session works without it, and the copy can be redone.
-    { mkdir -p "$(dirname "$PORTALS_TARGET")" && cp "$PORTALS_SOURCE" "$PORTALS_TARGET"; } \
-        || warn "Could not write ${PORTALS_TARGET}; screen sharing needs it. Copy it yourself: cp ${PORTALS_SOURCE} ${PORTALS_TARGET}"
+    # Copied under a temporary name and renamed, so a failed copy never leaves
+    # a partial file that the next run would take for the user's own edit.
+    portals_tmp="${PORTALS_TARGET}.new.$$"
+    if ! { mkdir -p "$(dirname "$PORTALS_TARGET")" \
+            && cp "$PORTALS_SOURCE" "$portals_tmp" \
+            && mv "$portals_tmp" "$PORTALS_TARGET"; } 2>/dev/null; then
+        rm -f "$portals_tmp" 2>/dev/null || true
+        warn "Could not write ${PORTALS_TARGET}; screen sharing needs it. Copy it yourself: ${portals_copy_hint}"
+    fi
+elif [[ ! -f "$PORTALS_TARGET" || ! -r "$PORTALS_TARGET" ]]; then
+    warn "${PORTALS_TARGET} exists but is not a readable file; kept it. Screen sharing needs that file: ${portals_copy_hint}"
 elif [[ "$(<"$PORTALS_TARGET")" != "$(<"$PORTALS_SOURCE")" ]]; then
-    warn "${PORTALS_TARGET} differs from src/assets/portals/qtile-portals.conf; kept it. Compare them: diff ${PORTALS_SOURCE} ${PORTALS_TARGET}"
+    warn "${PORTALS_TARGET} differs from src/assets/portals/qtile-portals.conf; kept it. Compare them: diff $(printf '%q' "$PORTALS_SOURCE") $(printf '%q' "$PORTALS_TARGET")"
 fi
 
 # --- 4. Rofi launcher entries -------------------------------------------------

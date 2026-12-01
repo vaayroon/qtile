@@ -587,16 +587,82 @@ def test_portal_config_honours_xdg_config_home(sandbox: Sandbox) -> None:
 
 
 def test_an_unwritable_portal_config_dir_only_warns(sandbox: Sandbox) -> None:
-    config = sandbox.home / ".config"
-    config.mkdir()
-    config.chmod(0o555)
-    try:
-        result = sandbox.run()
-    finally:
-        config.chmod(0o755)
+    # A file where the config directory should be: mkdir fails even for root.
+    (sandbox.home / ".config").write_text("not a directory\n")
+    result = sandbox.run()
     assert result.returncode == 0, result.stderr
     assert "screen sharing needs it" in result.stdout
     assert not sandbox.sudo_called
+
+
+def _portal_target(sandbox: Sandbox) -> Path:
+    return sandbox.home / ".config" / "xdg-desktop-portal" / "qtile-portals.conf"
+
+
+def _hint(stdout: str, marker: str) -> list[str]:
+    line = next(line for line in stdout.splitlines() if marker in line)
+    return shlex.split(line.split(marker, 1)[1])
+
+
+def test_a_failed_portal_copy_leaves_no_partial_file(sandbox: Sandbox) -> None:
+    # This cp fails on the portal config after writing part of it, and stays
+    # the real cp for everything else (the fake uv copies with it too).
+    real_cp = shutil.which("cp")
+    (sandbox.fakebin / "cp").unlink()
+    _write_executable(
+        sandbox.fakebin / "cp",
+        f"""#!{BASH}
+case "$1" in
+    */qtile-portals.conf) printf partial > "${{@: -1}}"; exit 1 ;;
+esac
+exec {real_cp} "$@"
+""",
+    )
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert "screen sharing needs it" in result.stdout
+    assert list(_portal_target(sandbox).parent.iterdir()) == []
+
+
+def test_portal_hints_quote_paths_with_spaces(sandbox: Sandbox) -> None:
+    config_home = sandbox.root / "my config"
+    target = config_home / "xdg-desktop-portal" / "qtile-portals.conf"
+    target.parent.mkdir(parents=True)
+    target.write_text("[preferred]\ndefault=kde\n")
+    result = sandbox.run(env_extra={"XDG_CONFIG_HOME": str(config_home)})
+    assert result.returncode == 0, result.stderr
+    assert _hint(result.stdout, "Compare them: ") == [
+        "diff",
+        str(sandbox.repo / "src" / "assets" / "portals" / "qtile-portals.conf"),
+        str(target),
+    ]
+
+
+@pytest.mark.parametrize("kind", ["directory", "broken-symlink", "unreadable"])
+def test_a_portal_target_that_is_not_a_readable_file_is_kept_and_named(
+    sandbox: Sandbox, kind: str
+) -> None:
+    target = _portal_target(sandbox)
+    target.parent.mkdir(parents=True)
+    if kind == "directory":
+        target.mkdir()
+    elif kind == "broken-symlink":
+        target.symlink_to(sandbox.root / "nowhere.conf")
+    else:
+        target.write_text("[preferred]\n")
+        target.chmod(0o000)
+    try:
+        if kind == "unreadable" and os.access(target, os.R_OK):
+            pytest.skip("running as root: every file is readable")
+        result = sandbox.run()
+    finally:
+        if kind == "unreadable":
+            target.chmod(0o644)
+    assert result.returncode == 0, result.stderr
+    assert "is not a readable file" in result.stdout
+    assert "differs" not in result.stdout
+    assert "bash:" not in result.stderr
+    assert not (sandbox.root / "nowhere.conf").exists()
 
 
 def test_a_different_portal_config_is_kept_with_a_warning(sandbox: Sandbox) -> None:
@@ -617,6 +683,7 @@ def test_an_identical_portal_config_is_left_alone_quietly(sandbox: Sandbox) -> N
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
     assert "differs" not in result.stdout
+    assert "Installing the screen-sharing portal config" not in result.stdout
     assert installed.read_text() == PORTALS_CONF.read_text()
 
 
