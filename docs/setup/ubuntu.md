@@ -40,7 +40,7 @@ the shell and the terminal, see
 
 | Step | Where |
 |---|---|
-| Virtual environment, `.env`, X session entry, rofi launchers | `./install.sh` |
+| Virtual environment, `.env`, Wayland session entry, rofi launchers | `./install.sh` |
 | Qtile's Wayland backend, compiled into the venv on every run | `./install.sh` (needs [wlroots 0.20](#wayland-backend)) |
 | System packages: keybinding targets, bar tools, tray applets | `./install.sh --system-packages` ([`packages/apt.txt`](../../packages/apt.txt)) |
 | `CaskaydiaCove Nerd Font` for your user | `./install.sh --nerd-font` |
@@ -267,9 +267,12 @@ forces Kvantum but leaves the fonts, icons and colors to each app.
 
 ## Display manager
 
-Ubuntu 26.04 uses **GDM**. It lists every session in `/usr/share/xsessions/`,
-where `install.sh` registers `qtile-venv.desktop`. No GDM configuration is
-needed.
+Ubuntu 26.04 uses **GDM**. It lists every session in
+`/usr/share/wayland-sessions/`, where `install.sh` registers
+`qtile-venv.desktop` to run `qtile start -b wayland`. No GDM configuration is
+needed. An install from before the Wayland move also left an X11 entry in
+`/usr/share/xsessions/qtile-venv.desktop`; `install.sh` reports it with the
+`sudo rm` command that removes it, since this config no longer runs on X11.
 
 1. Log out.
 2. Click your user.
@@ -277,7 +280,7 @@ needed.
 4. Enter your password.
 
 GDM remembers the choice for the next login. If **Qtile (venv)** is missing,
-rerun `./install.sh` without `--skip-xsession`.
+rerun `./install.sh` without `--skip-session`.
 
 ## Laptop special keys
 

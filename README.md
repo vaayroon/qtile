@@ -36,7 +36,7 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for X11
 
   Other installation methods are listed in the [uv docs](https://docs.astral.sh/uv/getting-started/installation/).
 - A **Nerd Font** installed — the bar uses `CaskaydiaCove Nerd Font`. `./install.sh --nerd-font` installs it for your user, or grab it from [nerdfonts.com](https://www.nerdfonts.com/).
-- A display manager that reads `/usr/share/xsessions/` (LightDM, GDM, SDDM, etc.).
+- A display manager that reads `/usr/share/wayland-sessions/` (GDM, SDDM, etc.).
 - The **system packages** in [`packages/apt.txt`](packages/apt.txt): the native libraries the venv loads (cairo, pango, xcb), what the wlroots and Wayland backend builds need, the X utilities and the programs the keybindings, bar and autostart use. On Ubuntu 26.04, `./install.sh --system-packages` installs them.
 
 ---
@@ -52,7 +52,7 @@ cd ~/.config/qtile
 ```
 
 `install.sh` syncs the virtual environment from `uv.lock`, compiles Qtile's
-Wayland backend into it, sets up `.env` from the template, registers the X session entry (the X session step prompts for
+Wayland backend into it, sets up `.env` from the template, registers the Wayland session entry (that step prompts for
 `sudo`), and writes a rofi launcher per
 [scratchpad](#toggle-from-rofi-or-a-script). Then **log out and pick "Qtile (venv)"** from your display manager.
 
@@ -64,7 +64,7 @@ Useful flags:
 | `--nerd-font` | Install `CaskaydiaCove Nerd Font` into `~/.local/share/fonts` (no `sudo`). It downloads a pinned Nerd Fonts release, refuses it unless the SHA-256 matches, and is skipped when `fc-list` already finds the font. |
 | `--dev` | Also install the dev tools (`ruff`, `mypy`, `pytest`, `pytest-asyncio`, `pre-commit`). Without it they are removed. |
 | `--force` | Recreate the virtual environment. The old one is moved to `.venv.bak` while the new one is synced, restored if the sync or the Wayland backend build fails, and deleted once both succeed. |
-| `--skip-xsession` | Don't write the X session entry (no `sudo`). |
+| `--skip-session` | Don't write the Wayland session entry (no `sudo`). It replaces `--skip-xsession`, which now stops the run with a message naming the new flag. |
 
 Environment overrides (set them on the command line; `install.sh` does not read `.env`):
 
@@ -72,7 +72,7 @@ Environment overrides (set them on the command line; `install.sh` does not read 
 |---|---|---|
 | `PYTHON` | `/usr/bin/python3.14` | Interpreter uv builds the venv on. See [Requirements](#requirements). |
 | `QTILE_WLROOTS_PATH` | `/usr/local/include/wlroots-0.20` | The wlroots 0.20 headers the Wayland backend is compiled against. An empty value uses the default. The run stops before `.env` when `wlr/config.h` is missing there. |
-| `QTILE_XSESSION_FILE` | `/usr/share/xsessions/qtile-venv.desktop` | Where the X session entry is written. An empty value uses the default. The directory must already exist: the script does not create it, and a missing one fails the run after the venv is synced. When the existing entry (or, for a new one, the directory) is not writable, the entry is written with `sudo tee`. A relative path is resolved against the directory you run the script from. |
+| `QTILE_SESSION_FILE` | `/usr/share/wayland-sessions/qtile-venv.desktop` | Where the Wayland session entry is written. It replaces `QTILE_XSESSION_FILE`, which is ignored with a warning. An empty value uses the default. The directory must already exist: the script does not create it, and a missing one fails the run after the venv is synced. When the existing entry (or, for a new one, the directory) is not writable, the entry is written with `sudo tee`. A relative path is resolved against the directory you run the script from. |
 
 > The script is re-runnable. `.env` is never overwritten, and `.venv` is
 > converged to `uv.lock` on every run: missing packages are installed and
@@ -87,19 +87,21 @@ Prefer to do it by hand? The steps the script performs:
 
 ```bash
 uv sync --locked --no-dev                    # 1. .venv + runtime dependencies from uv.lock
-cp .env.example .env && $EDITOR .env         # 2. configure
+.venv/bin/python tools/build_wayland_ffi.py  # 2. Wayland backend (needs wlroots 0.20)
+cp .env.example .env && $EDITOR .env         # 3. configure
 ```
 
-Then register the session by creating `/usr/share/xsessions/qtile-venv.desktop`:
+Then register the session by creating `/usr/share/wayland-sessions/qtile-venv.desktop`:
 
 ```ini
 [Desktop Entry]
 Name=Qtile (venv)
-Comment=Qtile Session
+Comment=Qtile Wayland Session
 Type=Application
 Keywords=wm;tiling
+DesktopNames=qtile
 Path=/home/YOUR_USER/.config/qtile
-Exec=/home/YOUR_USER/.config/qtile/.venv/bin/qtile start -c /home/YOUR_USER/.config/qtile/src/config.py
+Exec=/home/YOUR_USER/.config/qtile/.venv/bin/qtile start -b wayland -c /home/YOUR_USER/.config/qtile/src/config.py
 ```
 
 > ⚠️ Replace `YOUR_USER` with your username. `Exec` and `Path` must be absolute —
@@ -145,7 +147,7 @@ session:
 
    ```bash
    mv .venv .venv.pip
-   ./install.sh --skip-xsession
+   ./install.sh --skip-session
    ```
 
 5. Check it: `.venv/bin/qtile --version` should print `0.37.1`, then validate the
@@ -871,7 +873,7 @@ pyproject.toml       # Project metadata + dependency declarations (source of tru
 uv.lock              # Generated uv lock file (exact versions of every package)
 .python-version      # Python minor version uv uses (3.14)
 .env.example         # Template for runtime configuration
-install.sh           # Bootstrap script (apt packages, uv sync, Wayland backend, .env, X session, rofi launchers)
+install.sh           # Bootstrap script (apt packages, uv sync, Wayland backend, .env, Wayland session, rofi launchers)
 autostart.sh         # Keyring and tray applets, run once per login (POSIX sh)
 screenshot.sh        # Screenshot keys: grim + slurp, opened in satty when installed (POSIX sh)
 packages/apt.txt     # System packages for Ubuntu 26.04 (install.sh --system-packages)

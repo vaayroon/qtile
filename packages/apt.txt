@@ -60,9 +60,6 @@ libxcb-xinput-dev
 python3.14-dev
 libcairo2-dev
 
-# X session (removed with the Wayland session entry)
-xserver-xorg
-
 # Monitor layout under Wayland (wlr-output-management)
 wlr-randr
 

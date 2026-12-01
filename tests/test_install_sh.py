@@ -23,7 +23,7 @@ INSTALL_SH = ROOT / "install.sh"
 BASH = "/bin/bash"
 UV_INSTALL_CMD = "curl -LsSf https://astral.sh/uv/install.sh | sh"
 
-# External tools install.sh needs besides bash builtins (--skip-xsession path).
+# External tools install.sh needs besides bash builtins (--skip-session path).
 TOOLS = ("dirname", "cat", "rm", "mv", "cp", "mkdir", "chmod", "readlink")
 # Real tools the --nerd-font step needs (curl and fontconfig are faked).
 FONT_TOOLS = ("mktemp", "tar", "xz", "sha256sum")
@@ -144,26 +144,26 @@ class Sandbox:
         *args: str,
         env_extra: dict[str, str] | None = None,
         default_python: bool = False,
-        xsession: bool = False,
+        session: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         """Run install.sh in the sandbox.
 
-        PYTHON points at a fake unless default_python is set. The X session
-        entry is skipped unless xsession is set, in which case it is written
-        to ``self.xsession_file`` (a temp path, so no sudo is involved).
+        PYTHON points at a fake unless default_python is set. The session
+        entry is skipped unless session is set, in which case it is written
+        to ``self.session_file`` (a temp path, so no sudo is involved).
         """
         env = {
             "PATH": str(self.fakebin),
             "HOME": str(self.home),
             "FAKEBIN_LOG": str(self.log),
-            "QTILE_XSESSION_FILE": str(self.xsession_file),
+            "QTILE_SESSION_FILE": str(self.session_file),
             "QTILE_WLROOTS_PATH": str(self.wlroots),
             "FAKE_VENV_PYTHON_SCRIPT": str(self.fakebin / ".venv-python"),
         }
         if not default_python:
             env["PYTHON"] = str(self.fakebin / "python3.14")
         env.update(env_extra or {})
-        flags = [] if xsession else ["--skip-xsession"]
+        flags = [] if session else ["--skip-session"]
         return subprocess.run(
             [BASH, str(self.repo / "install.sh"), *flags, *args],
             env=env,
@@ -200,7 +200,13 @@ class Sandbox:
         return self.root / "wlroots-0.20"
 
     @property
-    def xsession_file(self) -> Path:
+    def session_file(self) -> Path:
+        return self.root / "wayland-sessions" / "qtile-venv.desktop"
+
+    @property
+    def legacy_xsession_file(self) -> Path:
+        # Where the X11 entry of earlier installs sits, next to session_file's
+        # directory like /usr/share/xsessions next to /usr/share/wayland-sessions.
         return self.root / "xsessions" / "qtile-venv.desktop"
 
     @property
@@ -230,7 +236,7 @@ def sandbox(tmp_path: Path) -> Sandbox:
     fakebin = tmp_path / "fakebin"
     home = tmp_path / "home"
     log = tmp_path / "log"
-    for directory in (repo, fakebin, home, log, tmp_path / "xsessions"):
+    for directory in (repo, fakebin, home, log, tmp_path / "wayland-sessions"):
         directory.mkdir()
 
     shutil.copy(INSTALL_SH, repo / "install.sh")
@@ -457,11 +463,11 @@ def test_force_refuses_to_overwrite_an_existing_backup(sandbox: Sandbox) -> None
 def test_failed_sync_without_force_exits_before_writing_anything(
     sandbox: Sandbox,
 ) -> None:
-    result = sandbox.run(xsession=True, env_extra={"FAKE_UV_FAIL": "1"})
+    result = sandbox.run(session=True, env_extra={"FAKE_UV_FAIL": "1"})
     assert result.returncode != 0
     assert len(sandbox.uv_calls()) == 1
     assert not (sandbox.repo / ".env").exists()
-    assert not sandbox.xsession_file.exists()
+    assert not sandbox.session_file.exists()
     assert not (sandbox.home / ".local").exists()
 
 
@@ -499,7 +505,7 @@ def test_ffi_is_built_with_the_venv_python_after_the_sync(sandbox: Sandbox) -> N
 def test_ffi_defaults_to_the_wlroots_headers_installed_from_source(
     sandbox: Sandbox,
 ) -> None:
-    # An empty value keeps the default, like QTILE_XSESSION_FILE. install.sh
+    # An empty value keeps the default, like QTILE_SESSION_FILE. install.sh
     # never reads the headers itself (the builder checks them), so this holds
     # whether or not this host has wlroots 0.20 in /usr/local.
     result = sandbox.run(env_extra={"QTILE_WLROOTS_PATH": ""})
@@ -516,13 +522,13 @@ def test_ffi_build_receives_a_custom_headers_path_unchecked(sandbox: Sandbox) ->
 
 
 def test_failed_ffi_build_stops_before_writing_anything(sandbox: Sandbox) -> None:
-    result = sandbox.run(xsession=True, env_extra={"FAKE_FFI_FAIL": "1"})
+    result = sandbox.run(session=True, env_extra={"FAKE_FFI_FAIL": "1"})
     assert result.returncode != 0
     assert "Wayland backend" in result.stderr
     assert str(sandbox.repo / "tools" / "build_wayland_ffi.py") in result.stderr
     assert "docs/setup/ubuntu.md" in result.stderr
     assert not (sandbox.repo / ".env").exists()
-    assert not sandbox.xsession_file.exists()
+    assert not sandbox.session_file.exists()
     assert not (sandbox.home / ".local").exists()
 
 
@@ -534,6 +540,12 @@ def test_force_restores_the_old_venv_when_the_ffi_cannot_be_built(
     assert result.returncode != 0
     assert "restored" in result.stderr
     _assert_old_venv_restored(sandbox)
+
+
+def test_apt_list_drops_the_x_server_the_wayland_session_no_longer_needs() -> None:
+    packages = (ROOT / "packages" / "apt.txt").read_text().split()
+    assert "xserver-xorg" not in packages
+    assert "xwayland" in packages  # X11 apps still run, through Xwayland
 
 
 def test_usage_documents_the_wlroots_headers(sandbox: Sandbox) -> None:
@@ -618,35 +630,40 @@ def test_existing_env_file_is_left_untouched(sandbox: Sandbox) -> None:
     assert (sandbox.repo / ".env").read_text() == "MONITOR_ORDER=mine\n"
 
 
-def test_xsession_entry_launches_the_venv_binary_from_the_repo(
+def test_session_entry_starts_the_venv_qtile_on_wayland_from_the_repo(
     sandbox: Sandbox,
 ) -> None:
-    result = sandbox.run(xsession=True)
+    result = sandbox.run(session=True)
     assert result.returncode == 0, result.stderr
-    assert sandbox.xsession_file.read_text().splitlines() == [
+    assert f"Registering Wayland session entry at {sandbox.session_file}" in (
+        result.stdout
+    )
+    assert sandbox.session_file.read_text().splitlines() == [
         "[Desktop Entry]",
         "Name=Qtile (venv)",
-        "Comment=Qtile Session",
+        "Comment=Qtile Wayland Session",
         "Type=Application",
         "Keywords=wm;tiling",
+        "DesktopNames=qtile",
         f"Path={sandbox.repo}",
-        f"Exec={sandbox.venv}/bin/qtile start -c {sandbox.repo}/src/config.py",
+        f"Exec={sandbox.venv}/bin/qtile start -b wayland"
+        f" -c {sandbox.repo}/src/config.py",
     ]
     assert not sandbox.sudo_called  # the directory is writable
 
 
-def test_xsession_entry_uses_sudo_when_the_directory_is_not_writable(
+def test_session_entry_uses_sudo_when_the_directory_is_not_writable(
     sandbox: Sandbox,
 ) -> None:
-    sandbox.xsession_file.parent.chmod(0o555)
+    sandbox.session_file.parent.chmod(0o555)
     try:
-        result = sandbox.run(xsession=True)
+        result = sandbox.run(session=True)
     finally:
-        sandbox.xsession_file.parent.chmod(0o755)
+        sandbox.session_file.parent.chmod(0o755)
     assert result.returncode == 0, result.stderr
     assert (sandbox.log / "sudo.args").read_text().split() == [
         "tee",
-        str(sandbox.xsession_file),
+        str(sandbox.session_file),
     ]
     assert (
         f"Exec={sandbox.venv}/bin/qtile start"
@@ -654,67 +671,118 @@ def test_xsession_entry_uses_sudo_when_the_directory_is_not_writable(
     )
 
 
-def test_xsession_entry_uses_sudo_when_the_existing_file_is_not_writable(
+def test_session_entry_uses_sudo_when_the_existing_file_is_not_writable(
     sandbox: Sandbox,
 ) -> None:
     # A root-owned entry left by an earlier sudo run, in a writable directory:
     # truncating it needs write access to the file, not to the directory.
-    sandbox.xsession_file.write_text("stale\n")
-    sandbox.xsession_file.chmod(0o444)
+    sandbox.session_file.write_text("stale\n")
+    sandbox.session_file.chmod(0o444)
     try:
-        result = sandbox.run(xsession=True)
+        result = sandbox.run(session=True)
     finally:
-        sandbox.xsession_file.chmod(0o644)
+        sandbox.session_file.chmod(0o644)
     assert result.returncode == 0, result.stderr
     assert (sandbox.log / "sudo.args").read_text().split() == [
         "tee",
-        str(sandbox.xsession_file),
+        str(sandbox.session_file),
     ]
-    assert sandbox.xsession_file.read_text() == "stale\n"  # fake sudo writes nothing
+    assert sandbox.session_file.read_text() == "stale\n"  # fake sudo writes nothing
 
 
-def test_xsession_entry_skips_sudo_when_the_existing_file_is_writable(
+def test_session_entry_skips_sudo_when_the_existing_file_is_writable(
     sandbox: Sandbox,
 ) -> None:
     # Overwriting an existing file only needs write access to the file itself.
-    sandbox.xsession_file.write_text("stale\n")
-    sandbox.xsession_file.parent.chmod(0o555)
+    sandbox.session_file.write_text("stale\n")
+    sandbox.session_file.parent.chmod(0o555)
     try:
-        result = sandbox.run(xsession=True)
+        result = sandbox.run(session=True)
     finally:
-        sandbox.xsession_file.parent.chmod(0o755)
+        sandbox.session_file.parent.chmod(0o755)
     assert result.returncode == 0, result.stderr
     assert not sandbox.sudo_called
-    assert f"Exec={sandbox.venv}/bin/qtile start" in sandbox.xsession_file.read_text()
+    assert f"Exec={sandbox.venv}/bin/qtile start" in sandbox.session_file.read_text()
 
 
-DEFAULT_XSESSION_FILE = Path("/usr/share/xsessions/qtile-venv.desktop")
+DEFAULT_SESSION_FILE = Path("/usr/share/wayland-sessions/qtile-venv.desktop")
 
 
 @pytest.mark.skipif(
-    os.access(DEFAULT_XSESSION_FILE.parent, os.W_OK),
-    reason="the default xsessions dir is writable, so the real entry would be written",
+    os.access(DEFAULT_SESSION_FILE.parent, os.W_OK),
+    reason="the default sessions dir is writable, so the real entry would be written",
 )
-def test_empty_xsession_file_override_falls_back_to_the_default_path(
+def test_empty_session_file_override_falls_back_to_the_default_path(
     sandbox: Sandbox,
 ) -> None:
-    result = sandbox.run(xsession=True, env_extra={"QTILE_XSESSION_FILE": ""})
+    result = sandbox.run(session=True, env_extra={"QTILE_SESSION_FILE": ""})
     assert result.returncode == 0, result.stderr
-    assert f"Registering X session entry at {DEFAULT_XSESSION_FILE}" in result.stdout
+    assert (
+        f"Registering Wayland session entry at {DEFAULT_SESSION_FILE}" in result.stdout
+    )
     # The default dir is not writable here, so the fake sudo gets the write.
     assert (sandbox.log / "sudo.args").read_text().split() == [
         "tee",
-        str(DEFAULT_XSESSION_FILE),
+        str(DEFAULT_SESSION_FILE),
     ]
-    assert not sandbox.xsession_file.exists()
+    assert not sandbox.session_file.exists()
 
 
-def test_skip_xsession_writes_no_session_entry_and_never_calls_sudo(
+def test_old_skip_xsession_flag_fails_and_names_the_new_one(
+    sandbox: Sandbox,
+) -> None:
+    result = sandbox.run("--skip-xsession", session=True)
+    assert result.returncode != 0
+    assert "--skip-xsession was renamed to --skip-session" in result.stderr
+    assert sandbox.uv_calls() == []
+    assert not sandbox.session_file.exists()
+
+
+def test_old_xsession_file_variable_is_ignored_with_a_warning(
+    sandbox: Sandbox,
+) -> None:
+    old = sandbox.root / "xsessions" / "custom.desktop"
+    result = sandbox.run(session=True, env_extra={"QTILE_XSESSION_FILE": str(old)})
+    assert result.returncode == 0, result.stderr
+    assert "QTILE_XSESSION_FILE is no longer read" in result.stdout
+    assert "QTILE_SESSION_FILE" in result.stdout
+    assert not old.exists()
+    assert sandbox.session_file.exists()
+
+
+def test_leftover_x_session_entry_is_reported_and_kept(sandbox: Sandbox) -> None:
+    sandbox.legacy_xsession_file.parent.mkdir()
+    sandbox.legacy_xsession_file.write_text("[Desktop Entry]\n")
+    result = sandbox.run(session=True)
+    assert result.returncode == 0, result.stderr
+    assert str(sandbox.legacy_xsession_file) in result.stdout
+    assert f"sudo rm {sandbox.legacy_xsession_file}" in result.stdout
+    assert sandbox.legacy_xsession_file.read_text() == "[Desktop Entry]\n"
+    assert not sandbox.sudo_called
+
+
+def test_no_x_session_warning_without_a_leftover_entry(sandbox: Sandbox) -> None:
+    result = sandbox.run(session=True)
+    assert result.returncode == 0, result.stderr
+    assert "xsessions" not in result.stdout
+
+
+def test_next_steps_offer_a_nested_wayland_test_not_xephyr(sandbox: Sandbox) -> None:
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert (
+        f"{sandbox.venv}/bin/qtile start -b wayland -c {sandbox.repo}/src/config.py"
+        in result.stdout
+    )
+    assert "xephyr" not in result.stdout.lower()
+
+
+def test_skip_session_writes_no_session_entry_and_never_calls_sudo(
     sandbox: Sandbox,
 ) -> None:
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
-    assert not sandbox.xsession_file.exists()
+    assert not sandbox.session_file.exists()
     assert not sandbox.sudo_called
 
 
@@ -1077,8 +1145,10 @@ def test_usage_documents_uv_force_backup_and_the_default_interpreter(
     assert "uv" in result.stdout
     assert "--force" in result.stdout and ".venv.bak" in result.stdout
     assert f"default: {SYSTEM_PYTHON}" in result.stdout
-    assert "QTILE_XSESSION_FILE" in result.stdout
-    assert f"default: {DEFAULT_XSESSION_FILE}" in result.stdout
+    assert "QTILE_SESSION_FILE" in result.stdout
+    assert f"default: {DEFAULT_SESSION_FILE}" in result.stdout
+    assert "--skip-session" in result.stdout
+    assert "--skip-xsession" not in result.stdout
     assert "--system-packages" in result.stdout
     assert "--nerd-font" in result.stdout
     assert "pip" not in result.stdout.lower()

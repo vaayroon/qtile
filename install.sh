@@ -5,7 +5,7 @@
 # Syncs the virtual environment from uv.lock (it installs exactly what the lock
 # pins and prunes unlocked packages, except the seed tools uv leaves in place),
 # compiles Qtile's Wayland backend into it against the wlroots 0.20 headers,
-# sets up the .env file, and registers an X session entry so your display
+# sets up the .env file, and registers a Wayland session entry so your display
 # manager can launch Qtile from this repo's venv. With --system-packages it
 # first installs the apt packages listed in packages/apt.txt; with --nerd-font
 # it installs the bar's Nerd Font for the current user.
@@ -34,10 +34,13 @@ NERD_FONT_NAME="CaskaydiaCove Nerd Font"
 NERD_FONT_URL="https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/CascadiaCode.tar.xz"
 NERD_FONT_SHA256="ae598e9401e2846aa3ee364513715de0490b844a4b54f0768991f45f23aa8369"
 NERD_FONT_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/fonts/CaskaydiaCove-NerdFont"
-# Where the X session entry is written. QTILE_XSESSION_FILE overrides it (an
-# empty value keeps the default); the tests use it to write to a temp dir.
-DEFAULT_XSESSION_FILE="/usr/share/xsessions/qtile-venv.desktop"
-XSESSION_FILE="${QTILE_XSESSION_FILE:-$DEFAULT_XSESSION_FILE}"
+# Where the Wayland session entry is written. QTILE_SESSION_FILE overrides it
+# (an empty value keeps the default); the tests use it to write to a temp dir.
+DEFAULT_SESSION_FILE="/usr/share/wayland-sessions/qtile-venv.desktop"
+SESSION_FILE="${QTILE_SESSION_FILE:-$DEFAULT_SESSION_FILE}"
+# Earlier installs registered an X11 entry in the xsessions directory next to
+# that one; this config no longer runs on X11, so the run reports it if found.
+LEGACY_XSESSION_FILE="$(dirname "$(dirname "$SESSION_FILE")")/xsessions/qtile-venv.desktop"
 
 # The login session runs from this venv, so it must be built on the distro
 # interpreter. uv's python-preference = "only-system" still accepts ANY non-uv
@@ -56,7 +59,7 @@ FFI_BUILDER="${REPO_DIR}/tools/build_wayland_ffi.py"
 # --- Options ------------------------------------------------------------------
 INSTALL_DEV=false
 FORCE=false
-SKIP_XSESSION=false
+SKIP_SESSION=false
 SYSTEM_PACKAGES=false
 NERD_FONT=false
 
@@ -72,15 +75,15 @@ Options:
   --dev              Also install dev tools (ruff, mypy, pytest, pre-commit); without it they are removed
   --force            Recreate the virtual environment (the old one is kept as .venv.bak
                      during the sync and restored if it fails)
-  --skip-xsession    Do not write the X session entry (writing it may need sudo)
+  --skip-session     Do not write the Wayland session entry (writing it may need sudo)
   -h, --help         Show this help
 
 Environment:
   PYTHON               Python interpreter uv uses for the venv (default: ${DEFAULT_PYTHON})
   QTILE_WLROOTS_PATH   wlroots 0.20 headers the Wayland backend is compiled against;
                        empty uses the default (default: ${DEFAULT_WLROOTS_PATH})
-  QTILE_XSESSION_FILE  Path of the X session entry; empty uses the default
-                       (default: ${DEFAULT_XSESSION_FILE}).
+  QTILE_SESSION_FILE   Path of the Wayland session entry; empty uses the default
+                       (default: ${DEFAULT_SESSION_FILE}).
                        Its directory must already exist (the run fails otherwise);
                        sudo writes the entry when the existing file (or, for a
                        new entry, that directory) is not writable
@@ -93,7 +96,10 @@ while [[ $# -gt 0 ]]; do
         --nerd-font) NERD_FONT=true ;;
         --dev) INSTALL_DEV=true ;;
         --force) FORCE=true ;;
-        --skip-xsession) SKIP_XSESSION=true ;;
+        --skip-session) SKIP_SESSION=true ;;
+        --skip-xsession)
+            echo "--skip-xsession was renamed to --skip-session: the session entry is a Wayland one now." >&2
+            exit 1 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
     esac
@@ -236,11 +242,14 @@ else
     warn "Edit .env to set your monitor order and phone mirror paths."
 fi
 
-# --- 3. X session entry -------------------------------------------------------
-if [[ "$SKIP_XSESSION" == true ]]; then
-    log "Skipping X session entry (--skip-xsession)"
+# --- 3. Wayland session entry -------------------------------------------------
+if [[ -n "${QTILE_XSESSION_FILE:-}" ]]; then
+    warn "QTILE_XSESSION_FILE is no longer read; set QTILE_SESSION_FILE for the Wayland session entry."
+fi
+if [[ "$SKIP_SESSION" == true ]]; then
+    log "Skipping Wayland session entry (--skip-session)"
 else
-    log "Registering X session entry at ${XSESSION_FILE}"
+    log "Registering Wayland session entry at ${SESSION_FILE}"
 
     # Path= sets a sane working directory for the session (the display manager
     # would otherwise launch from $HOME). settings.py resolves .env from its own
@@ -248,25 +257,30 @@ else
     desktop_entry="$(cat <<EOF
 [Desktop Entry]
 Name=Qtile (venv)
-Comment=Qtile Session
+Comment=Qtile Wayland Session
 Type=Application
 Keywords=wm;tiling
+DesktopNames=qtile
 Path=${REPO_DIR}
-Exec=${QTILE_BIN} start -c ${CONFIG_PY}
+Exec=${QTILE_BIN} start -b wayland -c ${CONFIG_PY}
 EOF
 )"
 
     # Overwriting an existing entry truncates it in place, which needs write
     # access to the file (an earlier sudo run may have left it owned by root);
     # only a new entry needs write access to the directory.
-    xsession_target="$XSESSION_FILE"
-    [[ -e "$XSESSION_FILE" ]] || xsession_target="$(dirname "$XSESSION_FILE")"
-    if [[ -w "$xsession_target" ]]; then
-        printf '%s\n' "$desktop_entry" > "$XSESSION_FILE"
+    session_target="$SESSION_FILE"
+    [[ -e "$SESSION_FILE" ]] || session_target="$(dirname "$SESSION_FILE")"
+    if [[ -w "$session_target" ]]; then
+        printf '%s\n' "$desktop_entry" > "$SESSION_FILE"
     else
-        warn "Writing ${XSESSION_FILE} requires sudo."
-        printf '%s\n' "$desktop_entry" | sudo tee "$XSESSION_FILE" >/dev/null
+        warn "Writing ${SESSION_FILE} requires sudo."
+        printf '%s\n' "$desktop_entry" | sudo tee "$SESSION_FILE" >/dev/null
     fi
+fi
+# Reported, never removed: it is a system file, and deleting it needs sudo.
+if [[ -e "$LEGACY_XSESSION_FILE" ]]; then
+    warn "An X session entry from an earlier install is still at ${LEGACY_XSESSION_FILE}; this config no longer runs on X11. Remove it: sudo rm ${LEGACY_XSESSION_FILE}"
 fi
 
 # --- 4. Rofi launcher entries -------------------------------------------------
@@ -327,5 +341,5 @@ echo "Next steps:"
 echo "  1. Review your settings:  \$EDITOR ${REPO_DIR}/.env"
 echo "  2. Log out and pick 'Qtile (venv)' from your display manager."
 echo
-echo "Or test it now without logging out (requires xserver-xephyr):"
-echo "  ${REPO_DIR}/test-xephyr.sh"
+echo "Or test it now in a window of an X11 session (wlroots is built with its x11 backend):"
+echo "  ${QTILE_BIN} start -b wayland -c ${CONFIG_PY}"
