@@ -134,6 +134,45 @@ def test_screens_paint_a_black_background(screens_module):
     assert screen.background == "#000000"
 
 
+def test_regenerating_the_same_outputs_reuses_the_screens(screens_module):
+    # Qtile calls generate_screens on every screen reconfiguration (twice at
+    # startup on Wayland) and only finalizes screens whose output vanished, so a
+    # fresh Screen per call leaves the previous bar mapped and orphaned.
+    outputs = [_output("DP-1", serial="A"), _output("DP-2", serial="B")]
+
+    first = screens_module.generate_screens_module(outputs)
+    second = screens_module.generate_screens_module(
+        [_output("DP-1", serial="A"), _output("DP-2", serial="B")]
+    )
+
+    assert [a is b for a, b in zip(first, second, strict=True)] == [True, True]
+
+
+def test_an_output_that_changes_rank_gets_a_new_bar_and_the_old_one_closes(
+    screens_module, monkeypatch
+):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "A,B")
+    (screen_a, screen_b) = screens_module.generate_screens_module(
+        [_output("DP-1", serial="A"), _output("DP-2", serial="B")]
+    )
+    finalized = []
+    for name, screen in (("A", screen_a), ("B", screen_b)):
+        # Qtile configured both bars, so each owns a window.
+        monkeypatch.setattr(screen.top, "window", object())
+        monkeypatch.setattr(
+            screen.top, "finalize", lambda name=name: finalized.append(name)
+        )
+
+    # Unplugging A moves B from the second bar to the first one.
+    (new_b,) = screens_module.generate_screens_module([_output("DP-2", serial="B")])
+
+    assert (new_b is not screen_b, _bar_labels([new_b]), finalized) == (
+        True,
+        ["screen1"],
+        ["B"],
+    )
+
+
 def test_generating_screens_spawns_no_process(screens_module, monkeypatch):
     def boom(*_args, **_kwargs):
         raise AssertionError("screens.py must not start a process")
