@@ -16,6 +16,15 @@ start() {
     fi
 }
 
+# Run a program and wait for it, or report it as missing or failed.
+run() {
+    if command -v "$1" >/dev/null 2>&1; then
+        "$@" || echo "autostart: $1 failed with exit status $?"
+    else
+        echo "autostart: $1 not found, skipping"
+    fi
+}
+
 ##### Environment for D-Bus and systemd user services #####
 
 # The whole environment for D-Bus activated services such as the keyring.
@@ -23,8 +32,15 @@ start dbus-update-activation-environment --all
 # systemd user services only get what the screen-sharing portals need
 # (xdg-desktop-portal and xdg-desktop-portal-wlr): the compositor's socket and
 # the desktop name that selects qtile-portals.conf. Ubuntu's Xsession.d also
-# passes systemd only a minimal subset.
-start dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP
+# passes systemd only a minimal subset. It runs in the foreground so the
+# portals below restart with this session's values.
+run dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP
+# The portals are systemd user services that outlive a logout. After a new
+# login they are still bound to the previous compositor, so screen sharing
+# offers no monitor. Restart them on this one. --no-block queues the restarts
+# without waiting, so a portal stuck on the compositor does not hold up the
+# keyring and the tray applets below.
+run systemctl --user --no-block restart xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-desktop-portal
 start gnome-keyring-daemon --start --components=secrets
 
 ##### Tray applets (StatusNotifierItem) #####

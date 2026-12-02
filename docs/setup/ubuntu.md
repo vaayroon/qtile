@@ -281,13 +281,25 @@ the session:
   for qtile, so without this file no backend handles screen sharing. A copy
   you edited is kept.
 - `autostart.sh` passes `WAYLAND_DISPLAY`, `DISPLAY` and `XDG_CURRENT_DESKTOP`
-  to systemd user services, where the portals run.
+  to systemd user services, where the portals run, and then restarts the
+  portals. They outlive a logout, so after a new login they would still be
+  bound to the previous compositor and offer no monitor to share.
 
-If sharing offers nothing, check the portals after logging in:
+`xdg-desktop-portal-wlr` shares whole monitors only, not single windows.
+
+If sharing offers nothing, check the portals after logging in. The last
+command prints `u 0` when no backend offers a source to share:
 
 ```bash
 systemctl --user status 'xdg-desktop-portal*'
 systemctl --user show-environment | grep -E 'WAYLAND_DISPLAY|XDG_CURRENT_DESKTOP'
+busctl --user get-property org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.ScreenCast AvailableSourceTypes
+```
+
+Restarting the portals by hand fixes a stale one:
+
+```bash
+systemctl --user restart xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-desktop-portal
 ```
 
 ## Display manager

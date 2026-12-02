@@ -26,6 +26,14 @@ PROGRAMS = (
     "udiskie",
     "nm-applet",
     "blueman-applet",
+    "systemctl",
+)
+
+# --no-block: a portal stuck waiting on the compositor must not hold up the
+# keyring and the tray applets started after it.
+PORTAL_RESTART = (
+    "--user --no-block restart"
+    " xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-desktop-portal"
 )
 
 FAKE_PROGRAM = """#!/bin/sh
@@ -143,7 +151,34 @@ def test_every_program_starts_with_its_arguments(sandbox: Sandbox) -> None:
     assert sandbox.args("udiskie") == "-t --appindicator"
     assert sandbox.args("nm-applet") == ""
     assert sandbox.args("blueman-applet") == ""
+    assert sandbox.args("systemctl") == PORTAL_RESTART
     assert result.stdout == ""
+
+
+def test_portals_restart_only_after_systemd_has_the_new_display(
+    sandbox: Sandbox,
+) -> None:
+    # The portals are systemd user services and outlive a logout, still bound
+    # to the previous compositor, so screen sharing finds no monitor. They must
+    # restart after systemd learns this session's WAYLAND_DISPLAY, not before.
+    sequence_fake = """#!/bin/sh
+printf '%s %s\\n' "${0##*/}" "$*" >> "$FAKEBIN_LOG/sequence"
+"""
+    for program in ("dbus-update-activation-environment", "systemctl"):
+        (sandbox.fakebin / program).write_text(sequence_fake)
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    sequence = (sandbox.log / "sequence").read_text().splitlines()
+    export = (
+        "dbus-update-activation-environment"
+        " --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP"
+    )
+    restart = f"systemctl {PORTAL_RESTART}"
+    assert (
+        export in sequence
+        and restart in sequence
+        and sequence.index(export) < sequence.index(restart)
+    ), sequence
 
 
 def test_cbatticon_is_no_longer_started(sandbox: Sandbox) -> None:
@@ -168,7 +203,9 @@ def test_runtime_dependencies_are_declared_packages() -> None:
     assert "gir1.2-ayatanaappindicator3-0.1" in packages
 
 
-@pytest.mark.parametrize("missing", ["gnome-keyring-daemon", "pasystray", "udiskie"])
+@pytest.mark.parametrize(
+    "missing", ["gnome-keyring-daemon", "pasystray", "udiskie", "systemctl"]
+)
 def test_missing_program_is_reported_and_the_rest_still_start(
     sandbox: Sandbox, missing: str
 ) -> None:
@@ -179,3 +216,16 @@ def test_missing_program_is_reported_and_the_rest_still_start(
     for program in PROGRAMS:
         if program != missing:
             assert sandbox.args(program) is not None, program
+
+
+def test_a_failing_portal_restart_is_reported_and_the_rest_still_start(
+    sandbox: Sandbox,
+) -> None:
+    # systemctl exits non-zero when a portal unit is not installed.
+    failing = sandbox.fakebin / "systemctl"
+    failing.write_text(FAKE_PROGRAM + "exit 5\n")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "autostart: systemctl failed with exit status 5\n"
+    for program in PROGRAMS:
+        assert sandbox.args(program) is not None, program
