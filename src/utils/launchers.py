@@ -7,7 +7,7 @@ spawn it. The merge rules are the scratchpad registry's (see
 ``utils.toml_registry``): a local entry REPLACES the base entry of the same
 ``name`` in full, ``enabled = false`` removes it, and a new name is appended.
 
-The core launchers (terminal, dmenu, rofi) stay hard-coded in
+The core launchers (terminal, rofi runner, rofi menu) stay hard-coded in
 ``modules.keys`` so a broken registry never takes them away; an empty
 registry is therefore valid and has no built-in fallback.
 

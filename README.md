@@ -302,7 +302,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | Keys | Action |
 |---|---|
 | `mod + Return` | Launches My Terminal |
-| `mod + Shift + Return` | Dmenu Run Launcher |
+| `mod + Shift + Return` | Rofi Run Launcher |
 | `Menu` | Rofi App Launcher |
 | `XF86Favorites` | Rofi App Launcher |
 | `XF86HomePage` | Rofi App Launcher |
@@ -387,7 +387,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 
 App keys such as `mod + Alt + e` (Spotify) are declared in [`launchers.toml`](launchers.toml), one `[[launcher]]` table per app. Keep your changes in [`launchers.local.toml`](#local-launchers), then reload with `mod + Shift + r`.
 
-The core launchers stay in [`src/modules/keys.py`](src/modules/keys.py), so a broken registry never takes them away: the terminal (`mod + Return`), dmenu (`mod + Shift + Return`) and the rofi app menu (`Menu`, `XF86Favorites`, `XF86HomePage`).
+The core launchers stay in [`src/modules/keys.py`](src/modules/keys.py), so a broken registry never takes them away: the terminal (`mod + Return`), the rofi command runner (`mod + Shift + Return`) and the rofi app menu (`Menu`, `XF86Favorites`, `XF86HomePage`).
 
 ```toml
 [[launcher]]

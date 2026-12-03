@@ -179,8 +179,9 @@ key_sections: dict[str, list[Key]] = {
         Key(
             [mod, "shift"],
             "Return",
-            lazy.spawn("dmenu_run -p 'Run: '"),
-            desc="Dmenu Run Launcher",
+            # rofi is a native Wayland client; dmenu only runs through XWayland.
+            lazy.spawn("rofi -show run"),
+            desc="Rofi Run Launcher",
         ),
         Key([], "Menu", lazy.spawn("rofi -show drun"), desc="Rofi App Launcher"),
         Key(

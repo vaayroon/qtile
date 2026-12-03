@@ -7,7 +7,7 @@
 #            modifiers: mod (the config's mod key), alt, ctrl, shift
 #   desc     optional, shown in the README tables and the mod+F1 cheat sheet
 #
-# The terminal (mod+Return), dmenu (mod+Shift+Return) and the rofi app menu
+# The terminal (mod+Return), the rofi runner (mod+Shift+Return) and the rofi app menu
 # stay hard-coded in src/modules/keys.py, so a broken registry never takes
 # them away. A combo some other key already uses is skipped with a warning
 # in qtile.log, and so is the mod+s scratchpad chord leader.

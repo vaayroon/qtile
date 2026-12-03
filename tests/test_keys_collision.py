@@ -199,7 +199,8 @@ def test_core_launchers_stay_hard_coded(keys_module):
     core = keys_module.key_sections[keys_module.LAUNCHERS_SECTION]
     assert {_combo(k): _spawned(k) for k in core} == {
         (frozenset({"mod4"}), "Return"): "kitty",
-        (frozenset({"mod4", "shift"}), "Return"): "dmenu_run -p 'Run: '",
+        # rofi runs natively on Wayland; dmenu only through XWayland.
+        (frozenset({"mod4", "shift"}), "Return"): "rofi -show run",
         (frozenset(), "Menu"): "rofi -show drun",
         (frozenset(), "XF86Favorites"): "rofi -show drun",
         (frozenset(), "XF86HomePage"): "rofi -show drun",
