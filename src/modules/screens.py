@@ -108,7 +108,12 @@ def generate_screens_module(outputs: list[Output]) -> list[Screen]:
             if cached is not None and cached[1].top is not None:
                 old_bar = cached[1].top
                 if getattr(old_bar, "window", None) is not None:
-                    old_bar.finalize()
+                    # A widget failing to close must not leave Qtile without
+                    # the new screens; the old bar is dropped either way.
+                    try:
+                        old_bar.finalize()
+                    except Exception:
+                        logger.exception("Could not close the old bar of %s", key[0])
             factory = widget_factories[min(rank, len(widget_factories) - 1)]
             screen = _build_screen(factory)
         current[key] = (rank, screen)

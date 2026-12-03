@@ -24,9 +24,9 @@ def _layout_cmd(name: str) -> Any:
 
     Qtile logs "KB command error <name>: No such command" when a key sends a
     command the current layout lacks (shrink in RatioTile, rotate outside
-    Stack). Restricting it with `.when(layout=...)` keeps the log clean; in the
-    other layouts the key does nothing, as before, and is passed on to the
-    focused window.
+    Stack). Restricting it with `.when(layout=...)` keeps the log clean. In the
+    other layouts the key still does nothing in Qtile, but it is no longer
+    swallowed: the focused window receives it.
     """
     layouts = init_layouts()
     supported = [

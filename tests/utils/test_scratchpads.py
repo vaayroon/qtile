@@ -626,6 +626,67 @@ def test_profile_dir_with_preexisting_class_flag_is_skipped(tmp_path: Path) -> N
     assert apps == [BUILTIN_TERM]
 
 
+def test_profile_dir_warns_that_match_wm_class_is_ignored(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    registry = _write_registry(
+        tmp_path,
+        """
+        [[scratchpad]]
+        name = "private"
+        command = "brave-browser-stable --new-window"
+        match_wm_class = "brave-browser"
+        profile_dir = "~/.cache/qtile-scratchpad/brave-private"
+        """,
+    )
+
+    with caplog.at_level(logging.WARNING):
+        apps = load_scratchpads_from(registry, None)
+
+    assert apps[0].match == MatchSpec(wm_class="qtile-scratchpad-private")
+    assert any(
+        "match_wm_class" in message and "ignored" in message
+        for message in caplog.messages
+    )
+
+
+def test_profile_dir_accepts_a_url_that_contains_a_flag_name(tmp_path: Path) -> None:
+    # Only a real --class or --user-data-dir argument conflicts, not the text.
+    registry = _write_registry(
+        tmp_path,
+        """
+        [[scratchpad]]
+        name = "docs"
+        command = "brave-browser-stable https://example.com/?q=--class"
+        profile_dir = "~/.cache/qtile-scratchpad/docs"
+        """,
+    )
+
+    apps = load_scratchpads_from(registry, None)
+
+    assert [app.name for app in apps] == ["docs"]
+
+
+def test_profile_dir_with_unbalanced_quotes_is_skipped(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    registry = _write_registry(
+        tmp_path,
+        """
+        [[scratchpad]]
+        name = "broken"
+        command = "brave-browser-stable 'unclosed"
+        profile_dir = "~/.cache/qtile-scratchpad/broken"
+        """,
+    )
+
+    with caplog.at_level(logging.WARNING):
+        apps = load_scratchpads_from(registry, None)
+
+    assert apps == [BUILTIN_TERM]
+    assert any("unbalanced quotes" in message for message in caplog.messages)
+
+
 @pytest.mark.parametrize(
     ("name", "command"),
     [

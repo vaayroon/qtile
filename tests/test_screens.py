@@ -7,6 +7,7 @@ outputs it already knows, so nothing here spawns a process or reads a display.
 """
 
 import importlib.util
+import logging
 import subprocess
 import sys
 import types
@@ -171,6 +172,27 @@ def test_an_output_that_changes_rank_gets_a_new_bar_and_the_old_one_closes(
         ["screen1"],
         ["B"],
     )
+
+
+def test_a_bar_that_fails_to_close_does_not_stop_the_new_screens(
+    screens_module, monkeypatch, caplog
+):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "A,B")
+    (_screen_a, screen_b) = screens_module.generate_screens_module(
+        [_output("DP-1", serial="A"), _output("DP-2", serial="B")]
+    )
+    monkeypatch.setattr(screen_b.top, "window", object())
+
+    def broken_finalize():
+        raise RuntimeError("widget finalize failed")
+
+    monkeypatch.setattr(screen_b.top, "finalize", broken_finalize)
+
+    with caplog.at_level(logging.ERROR):
+        (new_b,) = screens_module.generate_screens_module([_output("DP-2", serial="B")])
+
+    assert _bar_labels([new_b]) == ["screen1"]
+    assert any("DP-2" in message for message in caplog.messages)
 
 
 def test_generating_screens_spawns_no_process(screens_module, monkeypatch):

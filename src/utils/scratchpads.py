@@ -22,6 +22,7 @@ import logging
 import math
 import os
 import re
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -398,8 +399,19 @@ def _apply_chromium_profile(
         )
         raise _SkipEntry
 
+    # Whole arguments only: a URL that merely contains "--class" is fine.
+    try:
+        arguments = shlex.split(command)
+    except ValueError as error:
+        logger.warning(
+            "scratchpad registry: entry %s has a command that cannot be split "
+            "into arguments (unbalanced quotes?): %r; skipping",
+            identity,
+            command,
+        )
+        raise _SkipEntry from error
     for flag in ("--user-data-dir", "--class"):
-        if flag in command:
+        if any(arg == flag or arg.startswith(f"{flag}=") for arg in arguments):
             logger.warning(
                 "scratchpad registry: entry %s sets profile_dir but command %r "
                 "already contains %s, skipping",
@@ -514,6 +526,15 @@ def _build_entry(
         match: MatchSpec | None
         if profile_dir is not None:
             # The browser gets a class of its own; match_wm_class is ignored.
+            if match_wm_class is not None:
+                logger.warning(
+                    "scratchpad registry: entry %s sets profile_dir, so its "
+                    "match_wm_class %r is ignored; the window is matched by "
+                    "qtile-scratchpad-%s",
+                    identity,
+                    match_wm_class,
+                    name,
+                )
             command, derived_wm_class = _apply_chromium_profile(
                 command, profile_dir, name, identity
             )
