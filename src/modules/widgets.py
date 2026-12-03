@@ -272,6 +272,13 @@ def _segments(enabled: dict[str, bool]) -> list[Segment]:
     return segments
 
 
+# Applets such as pasystray and nm-applet send an icon name, which the tray
+# looks up with pyxdg in this theme. gnome (gnome-icon-theme) has full-color
+# status icons; Yaru and Adwaita only ship them as symbolic, so the tray would
+# draw its "?" fallback.
+TRAY_ICON_THEME = "gnome"
+
+
 def init_widgets_list(*, include_tray: bool) -> list[Any]:
     widgets_list = [
         widget.Sep(linewidth=0, padding=6, foreground=colors[2], background=colors[0]),
@@ -307,7 +314,11 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
     if include_tray:
         # StatusNotifierItem tray: X11's Systray (XEmbed) does not exist under
         # Wayland, and Qtile drops it from the bar with a warning.
-        widgets_list.append(widget.StatusNotifier(background=colors[0], padding=5))
+        widgets_list.append(
+            widget.StatusNotifier(
+                background=colors[0], padding=5, icon_theme=TRAY_ICON_THEME
+            )
+        )
 
     return widgets_list
 

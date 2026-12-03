@@ -12,6 +12,7 @@ dependencies = [
     "aiohttp",        # qtile widgets extra: gen_poll_url (CryptoTicker)
     "psutil",         # qtile widgets extra: Memory/Net/Sensors
     "dbus-fast",      # qtile optional-core: notification server / D-Bus
+    "pyxdg",          # StatusNotifier: looks tray icons up by name in a theme
     "python-dotenv",  # src/settings.py loads .env
     "segno>=1.6.6",   # phone mirror: Wi-Fi pairing QR (pure Python, no deps)
     "setuptools",     # tools/build_wayland_ffi.py: Qtile's ffi build imports it

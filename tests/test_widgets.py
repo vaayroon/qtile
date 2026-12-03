@@ -128,6 +128,20 @@ def test_tray_only_when_requested(widgets_module):
     assert "StatusNotifier" not in _names(_bar(widgets_module, include_tray=False))
 
 
+def test_tray_finds_icons_that_applets_send_by_name(widgets_module):
+    # pasystray, nm-applet and others send an icon name, not a picture. Qtile
+    # looks the name up with pyxdg in icon_theme; without both it draws "?".
+    from libqtile.widget.helpers.status_notifier import has_xdg
+
+    assert has_xdg, "pyxdg is missing: the tray cannot look icons up by name"
+    tray = next(w for w in _bar(widgets_module) if type(w).__name__ == "StatusNotifier")
+    # gnome has full-color status icons (audio-volume-high, nm-device-wired),
+    # which Yaru and Adwaita only ship as symbolic.
+    assert tray.icon_theme == "gnome"
+    packages = (SRC.parent / "packages" / "apt.txt").read_text().split()
+    assert "gnome-icon-theme" in packages
+
+
 def test_no_x11_systray_on_any_screen(widgets_module):
     # Systray is X11-only; Qtile drops it under Wayland with a warning.
     for include_tray in (True, False):
