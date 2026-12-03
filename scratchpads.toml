@@ -52,7 +52,7 @@ key = "b"
 [[scratchpad]]
 name = "calc"
 command = "gnome-calculator"
-match_wm_class = "gnome-calculator"
+match_wm_class = "org.gnome.Calculator"
 label = "Scratchpad Calculator"
 icon = "org.gnome.Calculator"
 x = 0.375

@@ -1034,7 +1034,8 @@ def test_real_registry_ships_files_private_calc_with_chord_keys(
     calc = by_name["calc"]
     assert calc.key == "c"
     assert calc.command == "gnome-calculator"
-    assert calc.match == MatchSpec(wm_class="gnome-calculator")
+    # The Wayland app_id; gnome-calculator was the X11 WM_CLASS.
+    assert calc.match == MatchSpec(wm_class="org.gnome.Calculator")
     assert (calc.x, calc.y, calc.width, calc.height) == (0.375, 0.2, 0.25, 0.5)
 
 

@@ -495,7 +495,7 @@ Put machine-specific changes in `scratchpads.local.toml`, next to `scratchpads.t
 [[scratchpad]]
 name = "calc"
 command = "gnome-calculator"
-match_wm_class = "gnome-calculator"
+match_wm_class = "org.gnome.Calculator"
 key = "k"
 width = 0.3
 

@@ -209,6 +209,37 @@ def test_bar_popups_float_by_their_kitty_class(tmp_path):
     assert _output_lines(result) == ["virtual-shell True", "kitty False"]
 
 
+# Wayland app_ids measured live on Qtile 0.37 (Ubuntu 26.04). Native Wayland
+# apps report their app_id, not the X11 WM_CLASS the old rules used.
+MEASURED_FLOATING_APP_IDS = [
+    "org.gnome.Calculator",
+    "localsend_app",
+    "com.gabm.satty",  # screenshot editor
+    "blueman-manager",
+    "nm-connection-editor",
+    "xfce4-appfinder",
+    "org.pulseaudio.pavucontrol",
+    "org.gnome.Calendar",
+    "org.gnome.Nautilus",
+]
+
+
+def test_apps_that_float_are_matched_by_their_wayland_app_id(tmp_path):
+    result = subprocess.run(
+        [sys.executable, "-c", FLOAT_RULES_SCRIPT, *MEASURED_FLOATING_APP_IDS],
+        cwd=REPO_ROOT,
+        env=_headless_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _output_lines(result) == [
+        f"{app_id} True" for app_id in MEASURED_FLOATING_APP_IDS
+    ]
+
+
 def test_config_import_starts_no_display_client(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
