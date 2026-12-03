@@ -25,7 +25,19 @@ def load_keys(monkeypatch):
     monkeypatch.syspath_prepend(str(SRC))
     stub = types.ModuleType("settings")
     stub.mod = "mod4"
+    # keys.py restricts layout commands to the layouts that have them.
+    stub.layout_theme = {
+        "border_width": 1,
+        "margin": 0,
+        "border_focus": "#ffffff",
+        "border_normal": "#000000",
+    }
     monkeypatch.setitem(sys.modules, "settings", stub)
+    # An empty `modules` package: keys.py imports modules.layouts, and the
+    # real package __init__ would load every module (widgets, screens) too.
+    package = types.ModuleType("modules")
+    package.__path__ = [str(SRC / "modules")]
+    monkeypatch.setitem(sys.modules, "modules", package)
     before = set(sys.modules)
 
     def load(registry=None, launchers=None):
@@ -53,7 +65,7 @@ def load_keys(monkeypatch):
         yield load
     finally:
         for name in set(sys.modules) - before:
-            if name == "utils" or name.startswith("utils."):
+            if name == "utils" or name.startswith(("utils.", "modules.")):
                 del sys.modules[name]
 
 
@@ -393,3 +405,37 @@ def test_screenshot_tools_are_packaged_and_flameshot_is_gone():
     assert {"grim", "slurp", "wl-clipboard"} <= set(packages)
     assert "flameshot" not in packages
     assert "flameshot" not in (ROOT / "launchers.toml").read_text()
+
+
+def _all_keys(items):
+    for item in items:
+        if hasattr(item, "submappings"):
+            yield from _all_keys(item.submappings)
+        else:
+            yield item
+
+
+def test_layout_keys_only_send_commands_the_layout_has(init_keys):
+    """A layout command sent to a layout without it is logged as "KB command
+    error <name>: No such command". A key that sends one to several layouts
+    restricts it with .when(layout=...) to the ones that have it."""
+    spec = importlib.util.spec_from_file_location(
+        "_layouts_under_test", SRC / "modules" / "layouts.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    by_name = {layout.name: layout for layout in module.init_layouts()}
+
+    missing = []
+    for key in _all_keys(init_keys()):
+        for command in key.commands:
+            if command.selectors != [("layout", None)]:
+                continue
+            targets = command._layouts or set(by_name)
+            assert targets <= set(by_name), (command.name, targets)
+            missing += [
+                (str(key.key), command.name, name)
+                for name in sorted(targets)
+                if not callable(getattr(by_name[name], command.name, None))
+            ]
+    assert missing == []
