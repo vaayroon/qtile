@@ -266,13 +266,18 @@ else
     # Path= sets a sane working directory for the session (the display manager
     # would otherwise launch from $HOME). settings.py resolves .env from its own
     # location, so the working directory does not affect configuration loading.
+    # DesktopNames becomes XDG_CURRENT_DESKTOP (qtile:GNOME). qtile must come
+    # first: xdg-desktop-portal reads <desktop>-portals.conf in that order, and
+    # qtile-portals.conf has to win over gnome-portals.conf. GNOME follows
+    # because Chromium and Electron apps (VS Code) only recognize known
+    # desktops; without it they store passwords in plain text, not the keyring.
     desktop_entry="$(cat <<EOF
 [Desktop Entry]
 Name=Qtile (venv)
 Comment=Qtile Wayland Session
 Type=Application
 Keywords=wm;tiling
-DesktopNames=qtile
+DesktopNames=qtile;GNOME
 Path=${REPO_DIR}
 Exec=${QTILE_BIN} start -b wayland -c ${CONFIG_PY}
 EOF

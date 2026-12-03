@@ -269,8 +269,10 @@ the session:
 - `./install.sh` copies
   [`qtile-portals.conf`](../../src/assets/portals/qtile-portals.conf) to
   `~/.config/xdg-desktop-portal/`. The session entry sets
-  `XDG_CURRENT_DESKTOP=qtile`, and the wlr backend does not declare itself
-  for qtile, so without this file no backend handles screen sharing. A copy
+  `XDG_CURRENT_DESKTOP=qtile:GNOME`, and the wlr backend does not declare
+  itself for qtile, so without this file no backend handles screen sharing.
+  `qtile` comes first so this file wins over `gnome-portals.conf`; `GNOME`
+  lets Chromium and Electron apps such as VS Code find the keyring. A copy
   you edited is kept.
 - `autostart.sh` passes `WAYLAND_DISPLAY`, `DISPLAY` and `XDG_CURRENT_DESKTOP`
   to systemd user services, where the portals run, and then restarts the
