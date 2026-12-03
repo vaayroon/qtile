@@ -19,7 +19,7 @@
 
 [[launcher]]
 name = "virtual-shell"
-command = "kitty --title virtual-shell"
+command = "kitty --class virtual-shell --title virtual-shell"  # --class: floats (POPUP_WM_CLASS)
 keys = ["mod+alt+Return"]
 desc = "Launches Virtual Kitty"
 

@@ -440,3 +440,18 @@ def test_layout_keys_only_send_commands_the_layout_has(init_keys):
                 if not callable(getattr(by_name[name], command.name, None))
             ]
     assert missing == []
+
+
+def test_virtual_shell_launcher_opens_a_floating_kitty():
+    # kitty --class sets the Wayland app_id, which the POPUP_WM_CLASS floating
+    # rule matches; --title alone leaves the app_id "kitty", which tiles.
+    import shlex
+    import tomllib
+
+    with (ROOT / "launchers.toml").open("rb") as handle:
+        entries = tomllib.load(handle)["launcher"]
+    shell = next(entry for entry in entries if entry["name"] == "virtual-shell")
+    argv = shlex.split(shell["command"])
+    assert argv[0] == "kitty"
+    assert "--class" in argv
+    assert argv[argv.index("--class") + 1] == "virtual-shell"
