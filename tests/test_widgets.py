@@ -142,6 +142,14 @@ def test_tray_finds_icons_that_applets_send_by_name(widgets_module):
     assert "gnome-icon-theme" in packages
 
 
+def test_tray_opens_the_applet_menus_on_right_click(widgets_module):
+    # Qtile's own StatusNotifier has no menus, and most applets (nm-applet,
+    # pasystray, udiskie) only offer one. qtile-extras draws them.
+    tray = next(w for w in _bar(widgets_module) if type(w).__name__ == "StatusNotifier")
+    assert type(tray).__module__.startswith("qtile_extras.")
+    assert tray.mouse_callbacks["Button3"] == tray.show_menu
+
+
 def test_no_x11_systray_on_any_screen(widgets_module):
     # Systray is X11-only; Qtile drops it under Wayland with a warning.
     for include_tray in (True, False):

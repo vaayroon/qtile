@@ -5,6 +5,7 @@ from typing import Any
 
 from libqtile import qtile as _qtile_raw
 from libqtile import widget
+from qtile_extras.widget import StatusNotifier
 
 from settings import colors, colors2, popup_terminal
 from utils.env import env_flag
@@ -313,11 +314,10 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
 
     if include_tray:
         # StatusNotifierItem tray: X11's Systray (XEmbed) does not exist under
-        # Wayland, and Qtile drops it from the bar with a warning.
+        # Wayland, and Qtile drops it from the bar with a warning. qtile-extras'
+        # version, unlike Qtile's, shows the applet's menu on right click.
         widgets_list.append(
-            widget.StatusNotifier(
-                background=colors[0], padding=5, icon_theme=TRAY_ICON_THEME
-            )
+            StatusNotifier(background=colors[0], padding=5, icon_theme=TRAY_ICON_THEME)
         )
 
     return widgets_list

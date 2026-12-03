@@ -686,6 +686,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "pyxdg" },
     { name = "qtile" },
+    { name = "qtile-extras" },
     { name = "segno" },
     { name = "setuptools" },
     { name = "xcffib" },
@@ -709,6 +710,7 @@ requires-dist = [
     { name = "python-dotenv" },
     { name = "pyxdg" },
     { name = "qtile", specifier = "==0.37.1" },
+    { name = "qtile-extras", specifier = "==0.37.1" },
     { name = "segno", specifier = ">=1.6.6" },
     { name = "setuptools" },
     { name = "xcffib" },
@@ -721,6 +723,15 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
+]
+
+[[package]]
+name = "qtile-extras"
+version = "0.37.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/2a/c6/1d7b9cf75bd956102f44ed590fbec1476855fcbd1dc75cfe81d551b96e83/qtile_extras-0.37.1.tar.gz", hash = "sha256:d77cab71348410f4b56f2859a5907ca93d91ea7674ddd925d9f91f8fd510e505", size = 715854, upload-time = "2026-09-20T09:47:38.341Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/95/37/2f6d00f4ce963760bb941720ecb7b4a13da0756723eb20f0947be20763ba/qtile_extras-0.37.1-py3-none-any.whl", hash = "sha256:6df31f6af996ef14ac42ab2215095dce395358e61775662d98155cd7f7298428", size = 500036, upload-time = "2026-09-20T09:47:36.483Z" },
 ]
 
 [[package]]
