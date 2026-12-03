@@ -44,7 +44,6 @@ key = "n"
 [[scratchpad]]
 name = "private"
 command = "brave-browser-stable --new-window --incognito"
-match_wm_class = "brave-browser"
 profile_dir = "~/.local/share/qtile/scratchpad/brave-private"
 label = "Scratchpad Private Browser"
 icon = "brave-browser"

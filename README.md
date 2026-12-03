@@ -476,7 +476,7 @@ key = "t"
 | `warp_pointer` | `true` | Move the pointer to the dropdown when it appears. |
 | `match_wm_class` | _(empty)_ | Window class Qtile uses to identify the app's window. |
 | `match_title_regex` | _(empty)_ | Regex on the window title, to tell apart windows of one class. Must compile, and needs `match_wm_class` or `profile_dir`. |
-| `profile_dir` | _(empty)_ | Separate profile for a Chromium-family browser (`~` is expanded). Qtile appends `--user-data-dir=<dir>` to `command`, so `command` must not contain it, and `match_wm_class` is required. The class to match becomes `"<match_wm_class> (<dir>)"`. |
+| `profile_dir` | _(empty)_ | Separate profile for a Chromium-family browser (`~` is expanded). Qtile appends `--user-data-dir=<dir> --class=qtile-scratchpad-<name>` to `command`, so `command` must contain neither flag, and matches the window by that class; `match_wm_class` is ignored. Under Wayland the browser keeps its usual app ID with any profile, so only `--class` tells the scratchpad window apart from your main browser. |
 | `medium_width`, `medium_height`, `small_width`, `small_height` | _(derived)_ | Override the [size presets](#size-presets) (`0 < v <= 1`). An invalid value is ignored with a warning and the entry still loads. |
 | `label` | `name` | Name of the entry's [rofi launcher](#toggle-from-rofi-or-a-script). |
 | `icon` | `utilities-terminal` | Icon name of the rofi launcher (as in a `.desktop` file's `Icon=`). |

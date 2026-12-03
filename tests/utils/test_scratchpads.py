@@ -369,14 +369,9 @@ def test_duplicate_name_within_single_file_keeps_first(tmp_path: Path, caplog) -
     assert any("duplicate" in message.lower() for message in caplog.messages)
 
 
-def test_profile_dir_without_match_wm_class_is_skipped(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """`profile_dir` alone provides no base WM_CLASS to derive from — there
-    is no single Chromium-family literal base string (Chrome and Brave emit
-    different bases; see obs #927/measured xprop evidence), so
-    `match_wm_class` is REQUIRED input whenever `profile_dir` is set. The
-    entry must be skipped with a warning, never raise."""
+def test_profile_dir_needs_no_match_wm_class(tmp_path: Path) -> None:
+    """The class to match is the one Qtile gives the browser with --class,
+    so a profile_dir entry needs no match_wm_class."""
     registry = _write_registry(
         tmp_path,
         """
@@ -387,11 +382,11 @@ def test_profile_dir_without_match_wm_class_is_skipped(
         """,
     )
 
-    with caplog.at_level(logging.WARNING):
-        apps = load_scratchpads_from(registry, None)
+    apps = load_scratchpads_from(registry, None)
 
-    assert apps == [BUILTIN_TERM]
-    assert any("match_wm_class" in message for message in caplog.messages)
+    assert len(apps) == 1
+    assert apps[0].match == MatchSpec(wm_class="qtile-scratchpad-private")
+    assert apps[0].command.endswith(" --class=qtile-scratchpad-private")
 
 
 def test_bare_title_regex_without_wm_class_is_skipped(tmp_path: Path) -> None:
@@ -530,10 +525,9 @@ def test_profile_dir_derivation_does_not_resolve_symlinks(tmp_path: Path) -> Non
     app = apps[0]
     assert f"--user-data-dir={literal_path}" in app.command
     assert app.match is not None
-    assert app.match.wm_class == f"brave-browser ({literal_path})"
+    assert app.match.wm_class == "qtile-scratchpad-private"
     # The realpath must NOT leak in; only the literal symlink path is used.
     assert str(real_dir) not in app.command
-    assert str(real_dir) not in (app.match.wm_class or "")
 
 
 def test_profile_dir_expands_home_tilde(
@@ -557,7 +551,7 @@ def test_profile_dir_expands_home_tilde(
     expected = str(tmp_path / "brave-private")
     assert f"--user-data-dir={expected}" in apps[0].command
     assert apps[0].match is not None
-    assert apps[0].match.wm_class == f"brave-browser ({expected})"
+    assert apps[0].match.wm_class == "qtile-scratchpad-private"
 
 
 def test_profile_dir_does_not_create_directory(tmp_path: Path) -> None:
@@ -616,54 +610,56 @@ def test_profile_dir_with_preexisting_user_data_dir_flag_is_skipped(
     assert apps == [BUILTIN_TERM]
 
 
-def test_profile_dir_derives_brave_base_wm_class(tmp_path: Path) -> None:
-    """Brave-shaped entry: `match_wm_class = "brave-browser"` + `profile_dir`
-    derives `"brave-browser (<expanded>)"`. Measured via xprop on this
-    machine: `brave-browser-stable --user-data-dir=<P> --new-window` emits
-    `WM_CLASS = "brave-browser (<P>)", "Brave-browser"`."""
+def test_profile_dir_with_preexisting_class_flag_is_skipped(tmp_path: Path) -> None:
     registry = _write_registry(
         tmp_path,
         """
         [[scratchpad]]
-        name = "private"
-        command = "brave-browser-stable --incognito --new-window"
-        match_wm_class = "brave-browser"
-        profile_dir = "~/.cache/qtile-scratchpad/brave-private"
+        name = "double-class"
+        command = "brave-browser-stable --class=mine"
+        profile_dir = "~/.cache/qtile-scratchpad/whatever"
+        """,
+    )
+
+    apps = load_scratchpads_from(registry, None)
+
+    assert apps == [BUILTIN_TERM]
+
+
+@pytest.mark.parametrize(
+    ("name", "command"),
+    [
+        ("private", "brave-browser-stable --incognito --new-window"),
+        ("chrome-private", "google-chrome --incognito --new-window"),
+    ],
+)
+def test_profile_dir_gives_the_browser_a_class_of_its_own(
+    tmp_path: Path, name: str, command: str
+) -> None:
+    """Under Wayland a Chromium browser with --user-data-dir keeps its plain
+    app_id (brave-browser), the same as the main browser, so the scratchpad
+    could not tell its window apart. --class sets the app_id (measured with
+    Brave on Qtile Wayland; --wayland-app-id has no effect), and it sets
+    WM_CLASS under X11 too."""
+    registry = _write_registry(
+        tmp_path,
+        f"""
+        [[scratchpad]]
+        name = "{name}"
+        command = "{command}"
+        match_wm_class = "ignored-for-profile-entries"
+        profile_dir = "~/.cache/qtile-scratchpad/{name}"
         """,
     )
 
     apps = load_scratchpads_from(registry, None)
 
     assert len(apps) == 1
-    expected = os.path.expanduser("~/.cache/qtile-scratchpad/brave-private")
-    assert apps[0].match is not None
-    assert apps[0].match.wm_class == f"brave-browser ({expected})"
-
-
-def test_profile_dir_derives_chrome_base_wm_class(tmp_path: Path) -> None:
-    """Chrome-shaped entry: `match_wm_class = "google-chrome"` + `profile_dir`
-    derives `"google-chrome (<expanded>)"`. This is the regression test that
-    fails against a hardcoded `"brave-browser"` base: measured via xprop,
-    `google-chrome --user-data-dir=<P> --new-window` emits
-    `WM_CLASS = "google-chrome (<P>)", "Google-chrome"` — a DIFFERENT base
-    string than Brave's."""
-    registry = _write_registry(
-        tmp_path,
-        """
-        [[scratchpad]]
-        name = "chrome-private"
-        command = "google-chrome --incognito --new-window"
-        match_wm_class = "google-chrome"
-        profile_dir = "~/.cache/qtile-scratchpad/chrome-private"
-        """,
+    expected = os.path.expanduser(f"~/.cache/qtile-scratchpad/{name}")
+    assert apps[0].command == (
+        f"{command} --user-data-dir={expected} --class=qtile-scratchpad-{name}"
     )
-
-    apps = load_scratchpads_from(registry, None)
-
-    assert len(apps) == 1
-    expected = os.path.expanduser("~/.cache/qtile-scratchpad/chrome-private")
-    assert apps[0].match is not None
-    assert apps[0].match.wm_class == f"google-chrome ({expected})"
+    assert apps[0].match == MatchSpec(wm_class=f"qtile-scratchpad-{name}")
 
 
 # ---------------------------------------------------------------------------
@@ -970,9 +966,9 @@ def test_real_registry_ships_files_private_calc_with_chord_keys(
     )
     assert private.command == (
         "brave-browser-stable --new-window --incognito "
-        f"--user-data-dir={expected_profile}"
+        f"--user-data-dir={expected_profile} --class=qtile-scratchpad-private"
     )
-    assert private.match == MatchSpec(wm_class=f"brave-browser ({expected_profile})")
+    assert private.match == MatchSpec(wm_class="qtile-scratchpad-private")
 
     calc = by_name["calc"]
     assert calc.key == "c"

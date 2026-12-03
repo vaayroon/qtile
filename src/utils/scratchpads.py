@@ -367,28 +367,22 @@ def _coerce_bool(
 
 
 def _apply_chromium_profile(
-    command: str, profile_dir: str, base_wm_class: str, identity: str
+    command: str, profile_dir: str, name: str, identity: str
 ) -> tuple[str, str]:
     """Derive the final spawn command and match wm_class for a
     Chromium-family `profile_dir` entry.
 
-    `base_wm_class` is the entry's own `match_wm_class` value, used as the
-    base of the derivation `f"{base_wm_class} ({profile_dir})"`. It MUST be
-    supplied by the caller (required input, see `_build_entry`): the base
-    WM_CLASS string is NOT a single literal shared across the Chromium
-    family. Measured via xprop on this machine:
-      - `brave-browser-stable --user-data-dir=<P> --new-window` ->
-        `WM_CLASS = "brave-browser (<P>)", "Brave-browser"`
-      - `google-chrome --user-data-dir=<P> --new-window` ->
-        `WM_CLASS = "google-chrome (<P>)", "Google-chrome"`
-    Hardcoding a single base (e.g. always `"brave-browser"`) would make the
-    derived match silently never fire for any other Chromium-family binary.
+    The command gets `--user-data-dir=<profile_dir>` and
+    `--class=qtile-scratchpad-<name>`, and the entry matches that class.
+    Under Wayland a Chromium browser keeps its plain app_id (`brave-browser`)
+    with any `--user-data-dir`, the same as the main browser, so only
+    `--class` tells the scratchpad window apart. Measured with Brave on Qtile
+    Wayland: `--class=X` sets the app_id to `X`; `--wayland-app-id` has no
+    effect. Under X11 `--class` sets WM_CLASS too. `name` only holds letters,
+    digits, `.`, `_` and `-`, so the class needs no quoting.
 
-    IMPORTANT: `profile_dir` is expanded with `os.path.expanduser` ONLY.
-    `Path.resolve()` is deliberately NOT called: Chromium echoes the
-    `--user-data-dir` argument back verbatim in WM_CLASS and does NOT
-    resolve symlinks (verified empirically). Resolving the path here would
-    make the derived match silently never fire for a symlinked profile dir.
+    IMPORTANT: `profile_dir` is expanded with `os.path.expanduser` ONLY, never
+    resolved: the profile path stays what the user wrote, symlinks included.
 
     No filesystem write happens here either: Chromium creates the profile
     directory itself on first launch.
@@ -404,19 +398,21 @@ def _apply_chromium_profile(
         )
         raise _SkipEntry
 
-    if "--user-data-dir" in command:
-        logger.warning(
-            "scratchpad registry: entry %s sets profile_dir but command %r "
-            "already contains --user-data-dir, skipping",
-            identity,
-            command,
-        )
-        raise _SkipEntry
+    for flag in ("--user-data-dir", "--class"):
+        if flag in command:
+            logger.warning(
+                "scratchpad registry: entry %s sets profile_dir but command %r "
+                "already contains %s, skipping",
+                identity,
+                command,
+                flag,
+            )
+            raise _SkipEntry
 
     expanded = os.path.expanduser(profile_dir)
-    final_command = f"{command} --user-data-dir={expanded}"
-    derived_wm_class = f"{base_wm_class} ({expanded})"
-    return final_command, derived_wm_class
+    wm_class = f"qtile-scratchpad-{name}"
+    final_command = f"{command} --user-data-dir={expanded} --class={wm_class}"
+    return final_command, wm_class
 
 
 def _build_entry(
@@ -517,17 +513,9 @@ def _build_entry(
 
         match: MatchSpec | None
         if profile_dir is not None:
-            if match_wm_class is None:
-                logger.warning(
-                    "scratchpad registry: entry %s sets profile_dir without "
-                    "match_wm_class; match_wm_class is required as the base "
-                    "class to derive the profile-scoped match from, "
-                    "skipping",
-                    identity,
-                )
-                raise _SkipEntry
+            # The browser gets a class of its own; match_wm_class is ignored.
             command, derived_wm_class = _apply_chromium_profile(
-                command, profile_dir, match_wm_class, identity
+                command, profile_dir, name, identity
             )
             match = MatchSpec(wm_class=derived_wm_class, title_regex=match_title_regex)
         elif match_wm_class is not None or match_title_regex is not None:
