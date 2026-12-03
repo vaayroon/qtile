@@ -43,6 +43,12 @@ run dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CUR
 run systemctl --user --no-block restart xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-desktop-portal
 start gnome-keyring-daemon --start --components=secrets
 
+##### Notifications #####
+
+# Shows the pop-ups from notify-send and apps. notification-daemon crashes
+# under Wayland; mako is a native Wayland daemon.
+start mako
+
 ##### Tray applets (StatusNotifierItem) #####
 
 # The battery is the bar's Battery widget, not a tray applet.

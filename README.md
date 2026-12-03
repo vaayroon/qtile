@@ -204,7 +204,7 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 
 The script is started in the background; a missing or non-executable script only logs a warning. Its output is written to `$XDG_DATA_HOME/qtile/autostart.log` (default `~/.local/share/qtile/autostart.log`) and truncated each session.
 
-The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`.
+The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring, the `mako` notification daemon and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`.
 
 The battery is not a tray applet: on machines with one, the bar shows Qtile's `Battery` widget for the first power supply of type `Battery` under `/sys/class/power_supply` (peripherals such as wireless mice are skipped). It warns below 15 %. The critical action (for example hibernating) is UPower's own, set by `CriticalPowerAction` in `/etc/UPower/UPower.conf`. The battery is detected when the config loads, so a battery that appears later needs a reload (`mod + Shift + r`).
 

@@ -27,6 +27,7 @@ PROGRAMS = (
     "nm-applet",
     "blueman-applet",
     "systemctl",
+    "mako",
 )
 
 # --no-block: a portal stuck waiting on the compositor must not hold up the
@@ -152,6 +153,8 @@ def test_every_program_starts_with_its_arguments(sandbox: Sandbox) -> None:
     assert sandbox.args("nm-applet") == ""
     assert sandbox.args("blueman-applet") == ""
     assert sandbox.args("systemctl") == PORTAL_RESTART
+    # The notification daemon: notification-daemon crashes under Wayland.
+    assert sandbox.args("mako") == ""
     assert result.stdout == ""
 
 
@@ -201,10 +204,13 @@ def test_runtime_dependencies_are_declared_packages() -> None:
     assert "upower" in packages
     # udiskie --appindicator fails or shows no icon without this typelib.
     assert "gir1.2-ayatanaappindicator3-0.1" in packages
+    # autostart.sh starts mako; notify-send is how scripts and users test it.
+    assert "mako-notifier" in packages
+    assert "libnotify-bin" in packages
 
 
 @pytest.mark.parametrize(
-    "missing", ["gnome-keyring-daemon", "pasystray", "udiskie", "systemctl"]
+    "missing", ["gnome-keyring-daemon", "pasystray", "udiskie", "systemctl", "mako"]
 )
 def test_missing_program_is_reported_and_the_rest_still_start(
     sandbox: Sandbox, missing: str

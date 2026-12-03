@@ -27,13 +27,12 @@ the shell and the terminal, see
    does not list:
 
    ```bash
-   sudo apt install pavucontrol notification-daemon libnotify-bin \
+   sudo apt install pavucontrol \
        qt5ct qt5-style-kvantum qt5-style-kvantum-themes
    ```
 
-5. Register the notification daemon with D-Bus ([Notifications](#notifications)).
-6. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
-7. Log out, pick **Qtile (venv)** in GDM ([Display manager](#display-manager)),
+5. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
+6. Log out, pick **Qtile (venv)** in GDM ([Display manager](#display-manager)),
    and check the result with the [checklist](#checklist).
 
 ## What install.sh already does
@@ -182,28 +181,21 @@ steps with the newer release; to remove it, delete `~/.local/bin/satty`.
 
 ## Notifications
 
-`notification-daemon` shows the pop-ups that `notify-send` and other apps
-send. On Ubuntu 26.04 the package ships the binary but no D-Bus service file,
-so nothing starts it on demand. Register it for your user (no `sudo` needed):
-
-```bash
-mkdir -p ~/.local/share/dbus-1/services
-cat > ~/.local/share/dbus-1/services/org.freedesktop.Notifications.service <<'EOF'
-[D-BUS Service]
-Name=org.freedesktop.Notifications
-Exec=/usr/lib/notification-daemon/notification-daemon
-EOF
-```
-
-Log out and back in, then test it:
+`mako` shows the pop-ups that `notify-send` and other apps send.
+`./install.sh` installs it (`mako-notifier` in
+[`packages/apt.txt`](../../packages/apt.txt)) and `autostart.sh` starts it at
+every login. Its default look needs no configuration; to change it, see
+`man 5 mako`. Test it after logging in:
 
 ```bash
 notify-send "Notification test"
 ```
 
-> To register it for every user instead, write the same file to
-> `/usr/share/dbus-1/services/` with `sudo`. No package owns that path, so
-> apt never replaces it.
+Do not use `notification-daemon`: under Wayland it crashes (signal 11) as
+soon as D-Bus starts it. If you registered it with D-Bus for an older setup, remove its
+service file, `~/.local/share/dbus-1/services/org.freedesktop.Notifications.service`
+or the same name under `/usr/share/dbus-1/services/`. Otherwise D-Bus can
+start it when a notification arrives before `mako`.
 
 ## GTK theme
 
