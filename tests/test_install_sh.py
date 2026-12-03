@@ -799,10 +799,7 @@ def test_session_entry_starts_the_venv_qtile_on_wayland_from_the_repo(
         "Comment=Qtile Wayland Session",
         "Type=Application",
         "Keywords=wm;tiling",
-        # qtile first: xdg-desktop-portal picks qtile-portals.conf over
-        # gnome-portals.conf. GNOME after it: Chromium/Electron only recognize
-        # known desktops and need it to store passwords in the keyring.
-        "DesktopNames=qtile;GNOME",
+        "DesktopNames=qtile",
         f"Path={sandbox.repo}",
         f"Exec={sandbox.venv}/bin/qtile start -b wayland"
         f" -c {sandbox.repo}/src/config.py",

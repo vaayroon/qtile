@@ -99,14 +99,10 @@ Name=Qtile (venv)
 Comment=Qtile Wayland Session
 Type=Application
 Keywords=wm;tiling
-DesktopNames=qtile;GNOME
+DesktopNames=qtile
 Path=/home/YOUR_USER/.config/qtile
 Exec=/home/YOUR_USER/.config/qtile/.venv/bin/qtile start -b wayland -c /home/YOUR_USER/.config/qtile/src/config.py
 ```
-
-> `DesktopNames` becomes `XDG_CURRENT_DESKTOP`. Keep `qtile` first so the
-> screen-sharing portals use `qtile-portals.conf`; `GNOME` lets Chromium and
-> Electron apps such as VS Code find the keyring.
 
 > ⚠️ Replace `YOUR_USER` with your username. `Exec` and `Path` must be absolute —
 > the display manager does not expand `~`. `Path` sets the session's working
