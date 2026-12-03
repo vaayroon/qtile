@@ -285,7 +285,12 @@ the session:
   portals. They outlive a logout, so after a new login they would still be
   bound to the previous compositor and offer no monitor to share.
 
-`xdg-desktop-portal-wlr` shares whole monitors only, not single windows.
+Only whole monitors can be shared, not single windows. To pick the monitor,
+click it with the `slurp` crosshair that appears. `xdg-desktop-portal-wlr`
+can share a window, but only on compositors with the
+`ext-foreign-toplevel-list-v1` and `ext-image-copy-capture-v1` protocols, and
+Qtile 0.37 has neither. Apps that offer "Share a window" show an error
+instead.
 
 If sharing offers nothing, check the portals after logging in. The last
 command prints `u 0` when no backend offers a source to share:
