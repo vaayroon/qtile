@@ -39,11 +39,11 @@ the shell and the terminal, see
 
 | Step | Where |
 |---|---|
-| Virtual environment, `.env`, Wayland session entry, screen-sharing portal config, rofi launchers | `./install.sh` |
+| Virtual environment, `.env`, Wayland session entry, screen-sharing portal config, notification config, rofi launchers | `./install.sh` |
 | Qtile's Wayland backend, compiled into the venv on every run | `./install.sh` (needs [wlroots 0.20](#wayland-backend)) |
 | System packages: keybinding targets, bar tools, tray applets | `./install.sh --system-packages` ([`packages/apt.txt`](../../packages/apt.txt)) |
 | `CaskaydiaCove Nerd Font` for your user | `./install.sh --nerd-font` |
-| Keyring and tray applets at login | [`autostart.sh`](../../autostart.sh) |
+| Keyring, notifications and tray applets at login | [`autostart.sh`](../../autostart.sh) |
 | Monitor layout at login | `.env`, see [Monitors](../../README.md#monitors) |
 
 The sections below only cover what is left.
@@ -182,18 +182,23 @@ steps with the newer release; to remove it, delete `~/.local/bin/satty`.
 ## Notifications
 
 `mako` shows the pop-ups that `notify-send` and other apps send.
-`./install.sh` installs it (`mako-notifier` in
+`./install.sh --system-packages` installs it (`mako-notifier` in
 [`packages/apt.txt`](../../packages/apt.txt)) and `autostart.sh` starts it at
-every login. Its default look needs no configuration; to change it, see
-`man 5 mako`. Test it after logging in:
+every login. `./install.sh` also copies
+[`src/assets/mako/config`](../../src/assets/mako/config) to
+`~/.config/mako/config`: notifications close after 5 seconds, critical ones
+(a low battery) stay until clicked, and apps that set their own timeout keep
+it. Without that file mako keeps every notification until it is clicked. A
+copy you edited is kept; after editing it, apply it with `makoctl reload`.
+For the other options see `man 5 mako`. Test it after logging in:
 
 ```bash
 notify-send "Notification test"
 ```
 
 Do not use `notification-daemon`: under Wayland it crashes (signal 11) as
-soon as D-Bus starts it. If you registered it with D-Bus for an older setup, remove its
-service file, `~/.local/share/dbus-1/services/org.freedesktop.Notifications.service`
+soon as D-Bus starts it. If you registered it with D-Bus for an older setup,
+remove its service file, `~/.local/share/dbus-1/services/org.freedesktop.Notifications.service`
 or the same name under `/usr/share/dbus-1/services/`. Otherwise D-Bus can
 start it when a notification arrives before `mako`.
 

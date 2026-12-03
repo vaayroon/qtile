@@ -22,6 +22,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 INSTALL_SH = ROOT / "install.sh"
 PORTALS_CONF = ROOT / "src" / "assets" / "portals" / "qtile-portals.conf"
+MAKO_CONF = ROOT / "src" / "assets" / "mako" / "config"
 BASH = "/bin/bash"
 UV_INSTALL_CMD = "curl -LsSf https://astral.sh/uv/install.sh | sh"
 
@@ -249,6 +250,8 @@ def sandbox(tmp_path: Path) -> Sandbox:
     (repo / "src" / "assets" / "scratchpad" / "scratchpad-toggle.sh").write_text("")
     (repo / "src" / "assets" / "portals").mkdir()
     shutil.copy(PORTALS_CONF, repo / "src" / "assets" / "portals")
+    (repo / "src" / "assets" / "mako").mkdir()
+    shutil.copy(MAKO_CONF, repo / "src" / "assets" / "mako")
 
     for tool in TOOLS:
         found = shutil.which(tool)
@@ -669,6 +672,10 @@ def test_a_portal_target_that_is_not_a_readable_file_is_kept_and_named(
     # an unreadable file), so the hint is to move it away and re-run.
     line = next(x for x in result.stdout.splitlines() if "is not a readable file" in x)
     assert "re-run ./install.sh" in line
+    assert line.endswith(
+        "Screen sharing needs a readable file there:"
+        " move it away, then re-run ./install.sh."
+    )
     assert " cp " not in line
     assert "differs" not in result.stdout
     assert "bash:" not in result.stderr
@@ -695,6 +702,50 @@ def test_an_identical_portal_config_is_left_alone_quietly(sandbox: Sandbox) -> N
     assert "differs" not in result.stdout
     assert "Installing the screen-sharing portal config" not in result.stdout
     assert installed.read_text() == PORTALS_CONF.read_text()
+
+
+def test_mako_config_times_out_normal_notifications_but_keeps_critical_ones() -> None:
+    # mako's own default-timeout is 0: notifications stay until clicked.
+    sections: dict[str, dict[str, str]] = {"": {}}
+    current = ""
+    for raw in MAKO_CONF.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("["):
+            current = line
+            sections[current] = {}
+        else:
+            key, value = line.split("=", 1)
+            sections[current][key] = value
+    assert sections == {
+        "": {"default-timeout": "5000"},
+        "[urgency=critical]": {"default-timeout": "0"},
+    }
+
+
+def test_mako_config_is_installed_for_the_user_without_sudo(
+    sandbox: Sandbox,
+) -> None:
+    config_home = sandbox.root / "xdg-config"
+    result = sandbox.run(env_extra={"XDG_CONFIG_HOME": str(config_home)})
+    assert result.returncode == 0, result.stderr
+    assert "Installing the notification config" in result.stdout
+    assert (config_home / "mako" / "config").read_text() == MAKO_CONF.read_text()
+    assert not sandbox.sudo_called
+
+
+def test_a_different_mako_config_is_kept_with_a_warning(sandbox: Sandbox) -> None:
+    installed = sandbox.home / ".config" / "mako" / "config"
+    installed.parent.mkdir(parents=True)
+    installed.write_text("default-timeout=10000\n")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert installed.read_text() == "default-timeout=10000\n"
+    line = next(x for x in result.stdout.splitlines() if str(installed) in x)
+    assert "differs from src/assets/mako/config; kept it" in line
+    # The portal config was installed fresh, so it has no warning of its own.
+    assert "qtile-portals.conf differs" not in result.stdout
 
 
 def test_apt_list_drops_the_x_server_the_wayland_session_no_longer_needs() -> None:

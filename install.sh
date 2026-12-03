@@ -7,7 +7,7 @@
 # compiles Qtile's Wayland backend into it against the wlroots 0.20 headers,
 # sets up the .env file, registers a Wayland session entry so your display
 # manager can launch Qtile from this repo's venv, and installs the portal config
-# apps need for screen sharing. With --system-packages it
+# apps need for screen sharing and the notification timeouts. With --system-packages it
 # first installs the apt packages listed in packages/apt.txt; with --nerd-font
 # it installs the bar's Nerd Font for the current user.
 #
@@ -299,34 +299,54 @@ if [[ -n "$LEGACY_XSESSION_FILE" && -e "$LEGACY_XSESSION_FILE" ]]; then
     warn "An X session entry from an earlier install is still at ${LEGACY_XSESSION_FILE}; this config no longer runs on X11. Remove it: sudo rm $(printf '%q' "$LEGACY_XSESSION_FILE")"
 fi
 
-# --- 3b. Screen-sharing portal config -----------------------------------------
+# --- 3b. Per-user config files -----------------------------------------------
+# Copies a config file from the repo to the user's config directory. Per user,
+# so no sudo, and a failure only warns: the session works without it, and the
+# copy can be redone. Whatever already sits at the target (the user's own edit,
+# a symlink, a directory) is kept.
+#   $1 source file   $2 target path   $3 what it is (for the log)
+#   $4 who needs it, as the start of a sentence ("Screen sharing needs")
+install_user_config() {
+    local source="$1" target="$2" what="$3" need="$4" tmp
+    local relative="${source#"${REPO_DIR}/"}"
+    # %q: the printed commands stay safe to paste when a path has spaces.
+    local copy_hint
+    copy_hint="cp $(printf '%q' "$source") $(printf '%q' "$target")"
+    if [[ ! -e "$target" && ! -L "$target" ]]; then
+        log "Installing the ${what} at ${target}"
+        # Copied under a temporary name and renamed, so a failed copy never
+        # leaves a partial file that the next run would take for the user's
+        # own edit. The tools' own errors stay on stderr, so the reason shows
+        # next to the warning. mv -T: never move into a directory that
+        # appeared there meanwhile.
+        tmp="${target}.new.$$"
+        if ! { mkdir -p "$(dirname "$target")" \
+                && cp "$source" "$tmp" \
+                && mv -T "$tmp" "$target"; }; then
+            rm -f "$tmp" 2>/dev/null || true
+            warn "Could not write ${target}; ${need,} it. Copy it yourself: ${copy_hint}"
+        fi
+    elif [[ ! -f "$target" || ! -r "$target" ]]; then
+        warn "${target} exists but is not a readable file; kept it. ${need} a readable file there: move it away, then re-run ./install.sh."
+    elif [[ "$(<"$target")" != "$(<"$source")" ]]; then
+        warn "${target} differs from ${relative}; kept it. Compare them: diff $(printf '%q' "$source") $(printf '%q' "$target")"
+    fi
+}
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
+
 # xdg-desktop-portal picks its backends from <desktop>-portals.conf, and the
 # wlr backend does not declare itself for qtile, so without this file apps get
-# no screen sharing. Per user, so no sudo, and a failure only warns: the
-# session works without it, and the copy can be redone. Whatever already sits
-# at the target (the user's own edit, a symlink, a directory) is kept.
-PORTALS_SOURCE="${REPO_DIR}/src/assets/portals/qtile-portals.conf"
-PORTALS_TARGET="${XDG_CONFIG_HOME:-${HOME}/.config}/xdg-desktop-portal/qtile-portals.conf"
-# %q: the printed commands stay safe to paste when a path has spaces.
-portals_copy_hint="cp $(printf '%q' "$PORTALS_SOURCE") $(printf '%q' "$PORTALS_TARGET")"
-if [[ ! -e "$PORTALS_TARGET" && ! -L "$PORTALS_TARGET" ]]; then
-    log "Installing the screen-sharing portal config at ${PORTALS_TARGET}"
-    # Copied under a temporary name and renamed, so a failed copy never leaves
-    # a partial file that the next run would take for the user's own edit. The
-    # tools' own errors stay on stderr, so the reason shows next to the warning.
-    # mv -T: never move into a directory that appeared there meanwhile.
-    portals_tmp="${PORTALS_TARGET}.new.$$"
-    if ! { mkdir -p "$(dirname "$PORTALS_TARGET")" \
-            && cp "$PORTALS_SOURCE" "$portals_tmp" \
-            && mv -T "$portals_tmp" "$PORTALS_TARGET"; }; then
-        rm -f "$portals_tmp" 2>/dev/null || true
-        warn "Could not write ${PORTALS_TARGET}; screen sharing needs it. Copy it yourself: ${portals_copy_hint}"
-    fi
-elif [[ ! -f "$PORTALS_TARGET" || ! -r "$PORTALS_TARGET" ]]; then
-    warn "${PORTALS_TARGET} exists but is not a readable file; kept it. Screen sharing needs a readable file there: move it away, then re-run ./install.sh."
-elif [[ "$(<"$PORTALS_TARGET")" != "$(<"$PORTALS_SOURCE")" ]]; then
-    warn "${PORTALS_TARGET} differs from src/assets/portals/qtile-portals.conf; kept it. Compare them: diff $(printf '%q' "$PORTALS_SOURCE") $(printf '%q' "$PORTALS_TARGET")"
-fi
+# no screen sharing.
+install_user_config "${REPO_DIR}/src/assets/portals/qtile-portals.conf" \
+    "${CONFIG_HOME}/xdg-desktop-portal/qtile-portals.conf" \
+    "screen-sharing portal config" "Screen sharing needs"
+
+# mako, started by autostart.sh, keeps every notification until it is clicked
+# unless this file gives it a timeout.
+install_user_config "${REPO_DIR}/src/assets/mako/config" \
+    "${CONFIG_HOME}/mako/config" \
+    "notification config" "Notification timeouts need"
 
 # --- 4. Rofi launcher entries -------------------------------------------------
 # One .desktop file per scratchpad entry with desktop_entry = true, so each can
