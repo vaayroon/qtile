@@ -338,3 +338,31 @@ def test_reload_keeps_every_binding_including_group_keys(tmp_path):
         "reloaded": True,
         "dupes": [],
     }
+
+
+PATH_SCRIPT = """
+import dotenv
+dotenv.dotenv_values = lambda *a, **k: {}
+
+import os
+import sys
+sys.path.insert(0, "src")
+
+import config
+
+print(os.environ["PATH"].split(os.pathsep)[0])
+"""
+
+
+def test_config_puts_the_user_bin_first_on_path(tmp_path):
+    # GDM starts Qtile without ~/.local/bin on PATH, where `uv tool install`
+    # puts rofi-rbw; the keys spawn their commands with Qtile's PATH.
+    (tmp_path / ".local" / "bin").mkdir(parents=True)
+    env = _headless_env(tmp_path)
+    entries = env["PATH"].split(os.pathsep)
+    env["PATH"] = os.pathsep.join(e for e in entries if not e.endswith("/.local/bin"))
+
+    result = _run(PATH_SCRIPT, tmp_path, env)
+
+    assert result.returncode == 0, result.stderr
+    assert _output_lines(result) == [str(tmp_path / ".local" / "bin")]

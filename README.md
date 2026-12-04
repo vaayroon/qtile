@@ -308,6 +308,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `XF86HomePage` | Rofi App Launcher |
 | `mod + Shift + 0xc9` | Rofi App Launcher (Copilot key) |
 | `mod + Alt + Return` | Launches Virtual Kitty |
+| `Ctrl + Alt + p` | Bitwarden Passwords |
 | `XF86Explorer` | Private Brave window |
 | `Ctrl + Alt + t` | Open Trash |
 | `mod + Alt + n` | Take Notes |

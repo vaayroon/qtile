@@ -24,6 +24,12 @@ keys = ["mod+alt+Return"]
 desc = "Launches Virtual Kitty"
 
 [[launcher]]
+name = "passwords"
+command = "rofi-rbw"  # Bitwarden vault through rbw; docs/setup/ubuntu.md > Passwords
+keys = ["ctrl+alt+p"]
+desc = "Bitwarden Passwords"
+
+[[launcher]]
 name = "private-browser"
 command = "brave-browser-stable --new-window --incognito"
 keys = ["XF86Explorer"]

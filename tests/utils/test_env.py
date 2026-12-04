@@ -84,3 +84,41 @@ def test_known_values_do_not_warn(
         env_flag(NAME, True)
 
     assert caplog.records == []
+
+
+def test_user_bin_is_prepended_when_it_exists(tmp_path: Path) -> None:
+    # GDM starts Qtile without the login shell's PATH, so tools installed with
+    # `uv tool install` (rofi-rbw) are not found by the keys that spawn them.
+    (tmp_path / ".local" / "bin").mkdir(parents=True)
+    environ = {"PATH": "/usr/bin:/bin"}
+
+    env.prepend_user_bin(environ, tmp_path)
+
+    assert environ["PATH"] == f"{tmp_path}/.local/bin:/usr/bin:/bin"
+
+
+def test_user_bin_already_on_path_is_left_alone(tmp_path: Path) -> None:
+    user_bin = tmp_path / ".local" / "bin"
+    user_bin.mkdir(parents=True)
+    environ = {"PATH": f"/usr/bin:{user_bin}"}
+
+    env.prepend_user_bin(environ, tmp_path)
+
+    assert environ["PATH"] == f"/usr/bin:{user_bin}"
+
+
+def test_missing_user_bin_leaves_path_alone(tmp_path: Path) -> None:
+    environ = {"PATH": "/usr/bin:/bin"}
+
+    env.prepend_user_bin(environ, tmp_path)
+
+    assert environ["PATH"] == "/usr/bin:/bin"
+
+
+def test_user_bin_becomes_the_whole_path_when_path_is_unset(tmp_path: Path) -> None:
+    (tmp_path / ".local" / "bin").mkdir(parents=True)
+    environ: dict[str, str] = {}
+
+    env.prepend_user_bin(environ, tmp_path)
+
+    assert environ["PATH"] == f"{tmp_path}/.local/bin"

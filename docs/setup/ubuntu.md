@@ -1,8 +1,8 @@
 # Ubuntu 26.04 desktop setup
 
 This guide covers the desktop around Qtile on Ubuntu 26.04: the wlroots
-library its Wayland backend needs, audio, screens, notifications, GTK and Qt
-themes, and the display manager. Steps 1 to 3 of the quick path install Qtile
+library its Wayland backend needs, audio, screens, notifications, passwords,
+GTK and Qt themes, and the display manager. Steps 1 to 3 of the quick path install Qtile
 itself; the rest of the guide is what comes after it. For
 the shell and the terminal, see
 [shell.md](shell.md).
@@ -202,6 +202,44 @@ remove its service file, `~/.local/share/dbus-1/services/org.freedesktop.Notific
 or the same name under `/usr/share/dbus-1/services/`. Otherwise D-Bus can
 start it when a notification arrives before `mako`.
 
+## Passwords
+
+`Ctrl + Alt + p` runs [rofi-rbw](https://github.com/fdw/rofi-rbw): a rofi menu
+over your Bitwarden vault that types the chosen entry into the focused window.
+It reads the vault through [rbw](https://github.com/doy/rbw), an unofficial
+Bitwarden client whose agent keeps the vault unlocked for a while.
+`./install.sh --system-packages` installs `rbw` and `wtype`, the typer
+rofi-rbw uses under Wayland ([`packages/apt.txt`](../../packages/apt.txt)).
+rofi-rbw itself is not packaged for Ubuntu; install it for your user:
+
+```bash
+uv tool install rofi-rbw
+```
+
+uv puts it in `~/.local/bin`. GDM starts Qtile without that directory on
+PATH, so `src/config.py` adds it when it exists. Then log in to your vault
+once:
+
+```bash
+rbw config set email you@example.com   # the official bitwarden.com server is the default
+rbw login                               # master password, then your two-step code
+rbw list | head -3                      # names of a few entries: it works
+```
+
+rbw supports email, authenticator-app and Yubico OTP two-step login, not
+passkeys or Duo. If `rbw login` fails with `api request returned error: 400`,
+register this device with your personal API key first, then log in again:
+
+```bash
+rbw register   # asks for client_id and client_secret
+```
+
+The key is in the Bitwarden web vault under **Settings → Security → Keys →
+View API key**. An account without two-step login also gets an emailed
+verification code on every new device, and rbw has nowhere to enter it:
+turn on two-step login (an authenticator app), or log in through
+`rbw register`, which Bitwarden exempts from that check.
+
 ## GTK theme
 
 The reference desktop uses the **Orchis-Light** GTK theme and the
@@ -330,6 +368,7 @@ Qtile, see [laptop-keys.md](laptop-keys.md).
 
 - [ ] `pactl info` reports `PulseAudio (on PipeWire ...)`, and the volume keys work.
 - [ ] `notify-send "Notification test"` shows a pop-up.
+- [ ] `Ctrl + Alt + p` opens the Bitwarden menu ([Passwords](#passwords)).
 - [ ] GTK apps (such as Nautilus) use Orchis-Light and the Tela icons.
 - [ ] Qt apps (such as `qt5ct` itself) use the Kvantum theme.
 - [ ] The tray shows the volume, network and, on a laptop, battery icons.

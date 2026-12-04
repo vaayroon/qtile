@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 from libqtile import layout
 from libqtile.config import Match, Rule
 
@@ -10,6 +13,10 @@ from modules import (
 from modules.inputs import init_input_rules
 from modules.screens import generate_screens_module
 from settings import POPUP_WM_CLASS, extension_defaults, widget_defaults
+from utils.env import prepend_user_bin
+
+# Keys spawn their commands with Qtile's PATH, and GDM leaves ~/.local/bin out.
+prepend_user_bin(os.environ, Path.home())
 
 # Initialize all components
 keys = init_keys()

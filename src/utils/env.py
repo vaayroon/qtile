@@ -9,6 +9,8 @@ This module MUST NOT import ``libqtile``, so it stays testable without it.
 
 import logging
 import os
+from collections.abc import MutableMapping
+from pathlib import Path
 
 # Same logger object qtile configures, without importing libqtile.
 logger = logging.getLogger("libqtile")
@@ -40,3 +42,21 @@ def env_flag(name: str, default: bool) -> bool:
         "true" if default else "false",
     )
     return default
+
+
+def prepend_user_bin(environ: MutableMapping[str, str], home: Path) -> None:
+    """Put ``home/.local/bin`` first on ``environ["PATH"]`` when it exists.
+
+    GDM starts Qtile with the system PATH, not the login shell's, so the
+    commands its keys spawn would miss tools installed there (``uv tool
+    install``, ``pipx``). A directory already on PATH, or a missing one,
+    leaves PATH as it is.
+    """
+    user_bin = home / ".local" / "bin"
+    if not user_bin.is_dir():
+        return
+    current = environ.get("PATH", "")
+    entries = current.split(os.pathsep) if current else []
+    if str(user_bin) in entries:
+        return
+    environ["PATH"] = os.pathsep.join([str(user_bin), *entries])

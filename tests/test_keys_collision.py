@@ -465,3 +465,14 @@ def test_no_launcher_runs_passmenu():
     with (ROOT / "launchers.toml").open("rb") as handle:
         entries = tomllib.load(handle)["launcher"]
     assert [e["name"] for e in entries if "passmenu" in e["command"]] == []
+
+
+def test_password_launcher_runs_rofi_rbw():
+    # rofi-rbw replaces passmenu: it reads the Bitwarden vault through rbw.
+    import tomllib
+
+    with (ROOT / "launchers.toml").open("rb") as handle:
+        entries = tomllib.load(handle)["launcher"]
+    password = next(entry for entry in entries if entry["name"] == "passwords")
+    assert password["command"] == "rofi-rbw"
+    assert password["keys"] == ["ctrl+alt+p"]
