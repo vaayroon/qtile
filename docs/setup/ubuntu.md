@@ -299,6 +299,27 @@ With one profile, `Ctrl + Alt + p` opens it straight away. With several, it
 first asks which one, listing each profile with its email (the default one
 as `default`); `Esc` closes the menu.
 
+An account on the EU server (`vault.bitwarden.eu`) needs one more setting,
+written exactly like this: rbw derives every EU address (identity, vault,
+notifications) only from this value, and adds `/api` to any other URL.
+
+```bash
+RBW_PROFILE=work rbw config set base_url https://api.bitwarden.eu
+```
+
+As of rbw 1.15.0 the EU server refuses the login with
+`invalid_client_version` ("Please update your app"), logged in
+`~/.local/share/rbw-work/agent.err` while `rbw login` only reports a 400; see
+[rbw issue #400](https://github.com/doy/rbw/issues/400). Until a fixed
+release, hide that profile from the menu without losing its setup:
+
+```bash
+mv ~/.config/rbw-work/config.json ~/.config/rbw-work/config.json.off
+```
+
+Undo the `mv` to bring it back. Renaming the directory instead would not
+hide it: `rbw-work.off` is a profile named `work.off`.
+
 ## GTK theme
 
 The reference desktop uses the **Orchis-Light** GTK theme and the

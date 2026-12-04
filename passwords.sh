@@ -40,6 +40,11 @@ if [ "$count" -eq 0 ]; then
 	exit 1
 fi
 
+if ! command -v rofi-rbw >/dev/null 2>&1; then
+	notify-send "Bitwarden" "rofi-rbw is not installed: run uv tool install rofi-rbw."
+	exit 1
+fi
+
 choice=0
 if [ "$count" -gt 1 ]; then
 	# -format i prints the line number, so the email never has to be parsed back.

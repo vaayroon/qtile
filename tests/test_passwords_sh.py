@@ -190,3 +190,36 @@ def test_profiles_are_read_from_xdg_config_home(
 
     assert result.returncode == 0, result.stderr
     assert sandbox.read("rofi-rbw.profile") == "personal"
+
+
+@pytest.mark.parametrize("choice", ["2", "-1", "work", ""])
+def test_a_choice_outside_the_menu_opens_nothing(sandbox: Sandbox, choice: str) -> None:
+    sandbox.add_profile("", "me@example.com")
+    sandbox.add_profile("work", "me@work.example")
+
+    result = sandbox.run(FAKE_ROFI_CHOICE=choice)
+
+    assert result.returncode == 0, result.stderr
+    assert sandbox.read("rofi-rbw.args") is None
+
+
+def test_a_relative_xdg_config_home_falls_back_to_home_config(
+    sandbox: Sandbox,
+) -> None:
+    # rbw ignores a relative XDG_CONFIG_HOME, as the XDG spec says.
+    sandbox.add_profile("personal", "me@example.com")
+
+    result = sandbox.run(XDG_CONFIG_HOME="relative/config")
+
+    assert result.returncode == 0, result.stderr
+    assert sandbox.read("rofi-rbw.profile") == "personal"
+
+
+def test_a_missing_rofi_rbw_notifies(sandbox: Sandbox) -> None:
+    sandbox.add_profile("", "me@example.com")
+    (sandbox.fakebin / "rofi-rbw").unlink()
+
+    result = sandbox.run()
+
+    assert result.returncode == 1
+    assert "rofi-rbw" in (sandbox.read("notify-send.args") or "")
