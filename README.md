@@ -309,7 +309,6 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + Shift + 0xc9` | Rofi App Launcher (Copilot key) |
 | `mod + Alt + Return` | Launches Virtual Kitty |
 | `XF86Explorer` | Private Brave window |
-| `Ctrl + Alt + p` | Passmenu |
 | `Ctrl + Alt + t` | Open Trash |
 | `mod + Alt + n` | Take Notes |
 | `mod + Alt + a` | AnyDesk Remote Desktop |

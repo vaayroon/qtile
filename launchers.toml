@@ -30,12 +30,6 @@ keys = ["XF86Explorer"]
 desc = "Private Brave window"
 
 [[launcher]]
-name = "passmenu"
-command = "passmenu"
-keys = ["ctrl+alt+p"]
-desc = "Passmenu"
-
-[[launcher]]
 name = "trash"
 command = "nautilus trash:///"
 keys = ["ctrl+alt+t"]

@@ -455,3 +455,13 @@ def test_virtual_shell_launcher_opens_a_floating_kitty():
     assert argv[0] == "kitty"
     assert "--class" in argv
     assert argv[argv.index("--class") + 1] == "virtual-shell"
+
+
+def test_no_launcher_runs_passmenu():
+    # Ubuntu's pass package ships passmenu only as an example under
+    # /usr/share/doc, never on PATH, so the key would do nothing.
+    import tomllib
+
+    with (ROOT / "launchers.toml").open("rb") as handle:
+        entries = tomllib.load(handle)["launcher"]
+    assert [e["name"] for e in entries if "passmenu" in e["command"]] == []
