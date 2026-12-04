@@ -223,3 +223,4 @@ def test_a_missing_rofi_rbw_notifies(sandbox: Sandbox) -> None:
 
     assert result.returncode == 1
     assert "rofi-rbw" in (sandbox.read("notify-send.args") or "")
+    assert sandbox.read("rofi.args") is None
