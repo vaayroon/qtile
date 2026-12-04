@@ -307,8 +307,8 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `XF86Favorites` | Rofi App Launcher |
 | `XF86HomePage` | Rofi App Launcher |
 | `mod + Shift + 0xc9` | Rofi App Launcher (Copilot key) |
-| `mod + Alt + Return` | Launches Virtual Kitty |
 | `Ctrl + Alt + p` | Bitwarden Passwords |
+| `mod + Alt + Return` | Launches Virtual Kitty |
 | `XF86Explorer` | Private Brave window |
 | `Ctrl + Alt + t` | Open Trash |
 | `mod + Alt + n` | Take Notes |
@@ -387,7 +387,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 
 App keys such as `mod + Alt + e` (Spotify) are declared in [`launchers.toml`](launchers.toml), one `[[launcher]]` table per app. Keep your changes in [`launchers.local.toml`](#local-launchers), then reload with `mod + Shift + r`.
 
-The core launchers stay in [`src/modules/keys.py`](src/modules/keys.py), so a broken registry never takes them away: the terminal (`mod + Return`), the rofi command runner (`mod + Shift + Return`) and the rofi app menu (`Menu`, `XF86Favorites`, `XF86HomePage`).
+The core launchers stay in [`src/modules/keys.py`](src/modules/keys.py), so a broken registry never takes them away: the terminal (`mod + Return`), the rofi command runner (`mod + Shift + Return`), the rofi app menu (`Menu`, `XF86Favorites`, `XF86HomePage`) and the Bitwarden passwords menu (`Ctrl + Alt + p`).
 
 ```toml
 [[launcher]]
@@ -874,6 +874,7 @@ uv.lock              # Generated uv lock file (exact versions of every package)
 install.sh           # Bootstrap script (apt packages, uv sync, Wayland backend, .env, Wayland session, rofi launchers)
 autostart.sh         # Keyring and tray applets, run once per login (POSIX sh)
 screenshot.sh        # Screenshot keys: grim + slurp, opened in satty when installed (POSIX sh)
+passwords.sh         # Passwords key: pick an rbw profile, then rofi-rbw (POSIX sh)
 packages/apt.txt     # System packages for Ubuntu 26.04 (install.sh --system-packages)
 test-nested.sh       # Validate the config and run it as a nested Wayland compositor
 docs/setup/          # Per-distro desktop guides, plus shell.md (zsh, Powerlevel10k, kitty)

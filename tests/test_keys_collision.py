@@ -205,6 +205,7 @@ def test_core_launchers_stay_hard_coded(keys_module):
         (frozenset(), "XF86Favorites"): "rofi -show drun",
         (frozenset(), "XF86HomePage"): "rofi -show drun",
         (frozenset({"mod4", "shift"}), "201"): "rofi -show drun",
+        (frozenset({"control", "mod1"}), "p"): (str(ROOT / "passwords.sh"),),
     }
 
 
@@ -467,12 +468,11 @@ def test_no_launcher_runs_passmenu():
     assert [e["name"] for e in entries if "passmenu" in e["command"]] == []
 
 
-def test_password_launcher_runs_rofi_rbw():
-    # rofi-rbw replaces passmenu: it reads the Bitwarden vault through rbw.
-    import tomllib
-
-    with (ROOT / "launchers.toml").open("rb") as handle:
-        entries = tomllib.load(handle)["launcher"]
-    password = next(entry for entry in entries if entry["name"] == "passwords")
-    assert password["command"] == "rofi-rbw"
-    assert password["keys"] == ["ctrl+alt+p"]
+def test_password_key_runs_the_profile_picker(init_keys):
+    # passwords.sh asks for the rbw profile when there are several, then runs
+    # rofi-rbw; launchers.toml cannot point at a script in the repo.
+    (binding,) = [k for k in init_keys() if _combo(k) == ({"control", "mod1"}, "p")]
+    (command,) = binding.commands
+    assert command.name == "spawn"
+    assert command.args[0] == [str(ROOT / "passwords.sh")]
+    assert "rofi-rbw" not in (ROOT / "launchers.toml").read_text()

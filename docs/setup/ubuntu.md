@@ -204,9 +204,9 @@ start it when a notification arrives before `mako`.
 
 ## Passwords
 
-`Ctrl + Alt + p` runs [rofi-rbw](https://github.com/fdw/rofi-rbw): a rofi menu
-over your Bitwarden vault that types the chosen entry into the focused window,
-or copies it. It reads the vault through [rbw](https://github.com/doy/rbw), an
+`Ctrl + Alt + p` runs [`passwords.sh`](../../passwords.sh), which opens
+[rofi-rbw](https://github.com/fdw/rofi-rbw): a rofi menu over your Bitwarden
+vault that types the chosen entry into the focused window, or copies it. It reads the vault through [rbw](https://github.com/doy/rbw), an
 unofficial Bitwarden client whose agent keeps the vault unlocked for a while.
 `./install.sh --system-packages` installs `wtype`, the typer rofi-rbw uses
 under Wayland ([`packages/apt.txt`](../../packages/apt.txt)). The rest is
@@ -282,6 +282,22 @@ View API key**. An account without two-step login also gets an emailed
 verification code on every new device, and rbw has nowhere to enter it:
 turn on two-step login (an authenticator app), or log in through
 `rbw register`, which Bitwarden exempts from that check.
+
+### Several accounts
+
+Each rbw profile is a separate account, with its own config, vault and
+agent. The default profile lives in `~/.config/rbw`; a profile named `work`
+lives in `~/.config/rbw-work` and is selected with `RBW_PROFILE=work`. Set one
+up the same way as the default one:
+
+```bash
+RBW_PROFILE=work rbw config set email you@work.example
+RBW_PROFILE=work rbw login
+```
+
+With one profile, `Ctrl + Alt + p` opens it straight away. With several, it
+first asks which one, listing each profile with its email (the default one
+as `default`); `Esc` closes the menu.
 
 ## GTK theme
 

@@ -7,9 +7,9 @@
 #            modifiers: mod (the config's mod key), alt, ctrl, shift
 #   desc     optional, shown in the README tables and the mod+F1 cheat sheet
 #
-# The terminal (mod+Return), the rofi runner (mod+Shift+Return) and the rofi app menu
-# stay hard-coded in src/modules/keys.py, so a broken registry never takes
-# them away. A combo some other key already uses is skipped with a warning
+# The terminal (mod+Return), the rofi runner (mod+Shift+Return), the rofi app
+# menu and the passwords menu (ctrl+alt+p) stay hard-coded in
+# src/modules/keys.py, so a broken registry never takes them away. A combo some other key already uses is skipped with a warning
 # in qtile.log, and so is the mod+s scratchpad chord leader.
 #
 # Add your own launchers in `launchers.local.toml` (gitignored) instead of
@@ -22,12 +22,6 @@ name = "virtual-shell"
 command = "kitty --class virtual-shell --title virtual-shell"  # --class: floats (POPUP_WM_CLASS)
 keys = ["mod+alt+Return"]
 desc = "Launches Virtual Kitty"
-
-[[launcher]]
-name = "passwords"
-command = "rofi-rbw"  # Bitwarden vault through rbw; docs/setup/ubuntu.md > Passwords
-keys = ["ctrl+alt+p"]
-desc = "Bitwarden Passwords"
 
 [[launcher]]
 name = "private-browser"

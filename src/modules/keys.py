@@ -40,6 +40,8 @@ def _layout_cmd(name: str) -> Any:
 
 # grim + slurp, with the optional satty editor: see the script.
 SCREENSHOT_SCRIPT = Path(__file__).resolve().parents[2] / "screenshot.sh"
+# rofi-rbw on the Bitwarden vault, after picking the rbw profile: see the script.
+PASSWORDS_SCRIPT = Path(__file__).resolve().parents[2] / "passwords.sh"
 
 
 def _dropdown_key(modifiers: list[str], key: str, name: str, desc: str) -> list[Key]:
@@ -197,6 +199,12 @@ key_sections: dict[str, list[Key]] = {
             201,
             lazy.spawn("rofi -show drun"),
             desc="Rofi App Launcher (Copilot key)",
+        ),
+        Key(
+            ["control", "mod1"],
+            "p",
+            lazy.spawn([str(PASSWORDS_SCRIPT)]),
+            desc="Bitwarden Passwords",
         ),
     ],
     SCRATCHPADS_SECTION: [
