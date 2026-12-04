@@ -6,37 +6,44 @@ Lenovo Ideapad, but the steps work on any distro with systemd.
 
 ## Find out what the key sends
 
-Check two levels, X11 first:
+Check two levels, the compositor first. `wev` (`sudo apt install wev`) opens a
+window and prints every key it receives, the way Qtile receives it:
 
 ```bash
-xev -event keyboard
+wev -f wl_keyboard:key
 ```
 
-Press the key. If `xev` prints a `keycode`, X sees the key and Qtile can bind
-it. If `xev` prints nothing, check the kernel level (on Ubuntu,
-`sudo apt install libinput-tools` first):
+Press the key with the `wev` window focused. If `wev` prints a `key` event with
+a keysym, Qtile sees the key and can bind it. If `wev` prints nothing, check
+the kernel level (on Ubuntu, `sudo apt install libinput-tools` first):
 
 ```bash
 sudo libinput debug-events --show-keycodes
 ```
 
-| `libinput` | `xev` | Meaning | Fix |
+| `libinput` | `wev` | Meaning | Fix |
 |---|---|---|---|
 | nothing | nothing | The firmware handles the key itself | None |
-| `KEY_XXX (N)` | nothing | The kernel code `N` is above 247, and X11 drops keycodes above 255 (`N + 8`) | [Remap it with hwdb](#remap-a-key-x11-cannot-see) |
-| `KEY_XXX (N)` | a keycode | X sees the key | [Bind it in Qtile](#bind-a-key-x11-can-see) |
+| `KEY_XXX (N)` | nothing, or no keysym | The kernel sends the key, but the keymap gives it no keysym | [Remap it with hwdb](#remap-a-key-qtile-cannot-see) |
+| `KEY_XXX (N)` | a keysym | Qtile sees the key | [Bind it in Qtile](#bind-a-key-qtile-can-see) |
 
-## Bind a key X11 can see
+The keymap numbers keys as kernel code + 8 (`N + 8`). Under X11 a kernel code
+above 247 is lost, because X11 keycodes stop at 255. XWayland apps still have
+that limit, so a remapped low code is the safe choice for every app.
 
-Use the keysym `xev` prints, as in any other `Key`. If Qtile's keysym table
+## Bind a key Qtile can see
+
+Use the keysym `wev` prints, as in any other `Key`. If Qtile's keysym table
 does not know the name, reloading fails with `Unknown keysym` and **every**
-binding stops working. In that case, pass the keycode as an integer instead.
+binding stops working. In that case, pass the keycode (kernel code + 8) as an
+integer instead.
 
 ### The Copilot key
 
 The Copilot key has no code of its own. The firmware sends **Super + Shift +
-F23**. X11 maps F23 to keycode 201, whose Shift level is `XF86Assistant`, so
-`screenkey` shows `Super + XF86Assistant` and hides the Shift.
+F23**. The keymap gives F23 keycode 201 (kernel code 193 + 8), whose Shift
+level is `XF86Assistant`, so key viewers show `Super + XF86Assistant` and hide
+the Shift.
 
 Qtile has no `XF86Assistant` keysym, and Shift is really held, so the binding
 needs both modifiers and the raw keycode:
@@ -47,7 +54,7 @@ Key([mod, "shift"], 201, lazy.spawn("rofi -show drun"), desc="Rofi App Launcher 
 
 [`src/modules/keys.py`](../../src/modules/keys.py) ships this binding.
 
-## Remap a key X11 cannot see
+## Remap a key Qtile cannot see
 
 Tell the kernel to send a key with a low code instead, using a udev hwdb rule.
 
@@ -64,10 +71,15 @@ Tell the kernel to send a key with a low code instead, using a udev hwdb rule.
    keyboard. `grep -B5 "eventN " /proc/bus/input/devices` prints the name of
    `/dev/input/eventN`.
 
-2. Pick a kernel key whose X11 keysym you want. X11 keycode = kernel code + 8,
-   and `xmodmap -pke` lists every X11 keycode with its keysyms. For example,
-   `XF86Favorites` is X11 keycode 164, which is kernel code 156,
-   `KEY_BOOKMARKS`.
+2. Pick a kernel key whose keysym you want. Keymap keycode = kernel code + 8.
+   `/usr/share/X11/xkb/keycodes/evdev` names each keycode and its kernel key,
+   and `/usr/share/X11/xkb/symbols/inet` gives the keysyms of the special
+   keys. For example, `XF86Favorites` is keycode 164 (`<I164>`), which is
+   kernel code 156, `KEY_BOOKMARKS`:
+
+   ```bash
+   grep -w '<I164>' /usr/share/X11/xkb/keycodes/evdev /usr/share/X11/xkb/symbols/inet
+   ```
 
 3. Write the rule. The second line must start with a space, and the key name is
    the lowercase kernel name without `KEY_`:
@@ -89,9 +101,8 @@ Tell the kernel to send a key with a low code instead, using a udev hwdb rule.
    sudo udevadm trigger --sysname-match="event*"
    ```
 
-5. Press the key in `xev -event keyboard`. It now prints
-   `keycode 164 (keysym 0x1008ff30, XF86Favorites)`. If it does not, reboot and
-   try again.
+5. Press the key in `wev -f wl_keyboard:key`. It now prints keycode 164 with
+   the keysym `XF86Favorites`. If it does not, reboot and try again.
 
 This config already binds `XF86Favorites` to the rofi app menu, so on that
 Ideapad `Fn + F9` opens rofi with no Qtile change.

@@ -5,6 +5,10 @@
 > Qtile install, follow the [README](../../README.md#quick-start). The current
 > guides are [ubuntu.md](ubuntu.md) for the desktop and [shell.md](shell.md)
 > for the shell and the terminal.
+>
+> It describes an **X11** session (Xorg, lightdm, i3lock, xrandr, an XEmbed
+> systray). This config now runs Qtile on Wayland; the X11 version of the
+> config lives in the `x11` branch.
 
 # Table of Contents
 - [Kali Installation](#kali-installation)
