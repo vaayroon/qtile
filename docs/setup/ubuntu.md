@@ -205,12 +205,55 @@ start it when a notification arrives before `mako`.
 ## Passwords
 
 `Ctrl + Alt + p` runs [rofi-rbw](https://github.com/fdw/rofi-rbw): a rofi menu
-over your Bitwarden vault that types the chosen entry into the focused window.
-It reads the vault through [rbw](https://github.com/doy/rbw), an unofficial
-Bitwarden client whose agent keeps the vault unlocked for a while.
-`./install.sh --system-packages` installs `rbw` and `wtype`, the typer
-rofi-rbw uses under Wayland ([`packages/apt.txt`](../../packages/apt.txt)).
-rofi-rbw itself is not packaged for Ubuntu; install it for your user:
+over your Bitwarden vault that types the chosen entry into the focused window,
+or copies it. It reads the vault through [rbw](https://github.com/doy/rbw), an
+unofficial Bitwarden client whose agent keeps the vault unlocked for a while.
+`./install.sh --system-packages` installs `wtype`, the typer rofi-rbw uses
+under Wayland ([`packages/apt.txt`](../../packages/apt.txt)). The rest is
+newer than Ubuntu 26.04 packages:
+
+| Piece | Needs | Ubuntu has |
+|---|---|---|
+| rbw | 1.14 or later (rofi-rbw runs `rbw list --raw`) | 1.13.2 |
+| wl-clipboard | 2.3 or later (rofi-rbw copies with `wl-copy --sensitive`) | 2.2.1 |
+| rofi-rbw | not packaged | none |
+
+With the older versions the menu never opens (rbw), or copying does
+nothing while typing still works (wl-clipboard), and nothing is logged.
+
+Install the rbw 1.15.0 release binaries into `/usr/local/bin`, which comes
+before `/usr/bin` on PATH. The `test` line checks the checksum the tarball
+had when this guide was written:
+
+```bash
+cd "$(mktemp -d)" &&
+    curl -fsSLO https://github.com/doy/rbw/releases/download/1.15.0/rbw_1.15.0_linux_amd64.tar.gz &&
+    test "$(sha256sum < rbw_1.15.0_linux_amd64.tar.gz)" = \
+        "d8174b0aeaccbcd80322ca41fb48bf2dbad8fc4d5d9c509c42bbb46d5e195395  -" &&
+    tar -xzf rbw_1.15.0_linux_amd64.tar.gz &&
+    sudo install -m 755 rbw rbw-agent /usr/local/bin/ &&
+    sudo install -m 644 completion/zsh /usr/local/share/zsh/site-functions/_rbw
+```
+
+After replacing rbw, stop the agent that is still running the old version
+(`rbw stop-agent`, or `pkill rbw-agent` if that hangs): a new client talking
+to an old agent waits forever.
+
+Build wl-clipboard 2.3.0 into `/usr/local` (meson and the Wayland headers are
+already in `packages/apt.txt`); the `test` line checks the tag's commit:
+
+```bash
+git clone --branch v2.3.0 --depth 1 \
+    https://github.com/bugaevc/wl-clipboard.git ~/Source/wl-clipboard-2.3.0
+cd ~/Source/wl-clipboard-2.3.0 &&
+    test "$(git rev-parse HEAD)" = 67a7b937895bceec1ae5ccebb10216f63f70ca1b &&
+    meson setup build --prefix=/usr/local &&
+    ninja -C build &&
+    sudo meson install -C build
+wl-copy --version   # wl-clipboard 2.3.0
+```
+
+Install rofi-rbw for your user:
 
 ```bash
 uv tool install rofi-rbw

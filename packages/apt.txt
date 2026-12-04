@@ -101,8 +101,8 @@ blueman
 # Notification daemon autostart.sh starts, and notify-send to test it
 mako-notifier
 libnotify-bin
-# Bitwarden client rofi-rbw reads (ctrl+alt+p), and the typer it uses under Wayland
-rbw
+# Typer rofi-rbw uses under Wayland (ctrl+alt+p). Its rbw and wl-copy must be
+# newer than Ubuntu's: docs/setup/ubuntu.md > Passwords
 wtype
 
 # install.sh --nerd-font: download, verify, unpack and register the font
