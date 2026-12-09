@@ -89,6 +89,9 @@ floating_layout = layout.Floating(
         Match(wm_class="Boomer"),
         Match(wm_class="Psensor"),
         Match(wm_class="Lxappearance"),
+        # Browser open/save dialogs come from the portal process, with no
+        # parent window: Qtile has no xdg-foreign to link them to the browser.
+        Match(wm_class="xdg-desktop-portal-gtk"),
     ]
 )
 
