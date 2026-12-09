@@ -109,6 +109,8 @@ def _shown(qtile: FakeQtile, ports: list[str]) -> list[str]:
         ("3", [2, 0, 1, 3]),
         # Unknown, out-of-range and repeated numbers are skipped.
         ("x, 9, 0, 2, 2", [1, 0, 2, 3]),
+        # "²" passes str.isdigit() but int() rejects it.
+        ("², 2", [1, 0, 2, 3]),
     ],
 )
 def test_startup_group_order_reads_workspace_numbers_left_to_right(spec, expected):

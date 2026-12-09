@@ -40,9 +40,12 @@ def startup_group_order(spec: str, count: int) -> list[int]:
     """
     order: list[int] = []
     for item in spec.split(","):
-        item = item.strip()
-        if item.isdigit() and 1 <= int(item) <= count and int(item) - 1 not in order:
-            order.append(int(item) - 1)
+        try:
+            index = int(item) - 1
+        except ValueError:
+            continue
+        if 0 <= index < count and index not in order:
+            order.append(index)
     order.extend(index for index in range(count) if index not in order)
     return order
 
