@@ -2,17 +2,17 @@
 
 The module is loaded from disk under a throwaway package (bypassing
 ``modules/__init__``) with only its sibling ``widgets`` module stubbed, so the
-tests never import the real widget stack. ``effective_monitor_count`` is patched
-where ``screens`` looks it up.
+tests never import the real widget stack. Qtile hands ``generate_screens`` the
+outputs it already knows, so nothing here spawns a process or reads a display.
 """
 
 import importlib.util
+import logging
 import subprocess
 import sys
 import types
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -30,6 +30,13 @@ def _factory(name: str):
 
 @pytest.fixture
 def screens_module(monkeypatch):
+    for name in (
+        "QTILE_INTERNAL_OUTPUTS",
+        "QTILE_PRIMARY_MONITOR",
+        "QTILE_SCREEN_SERIAL_ORDER",
+        "QTILE_SCREEN_PORT_ORDER",
+    ):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.syspath_prepend(str(SRC))
 
     package = types.ModuleType(PACKAGE)
@@ -59,67 +66,104 @@ def _bar_labels(screens) -> list[str]:
     return [screen.top.widgets[0].text for screen in screens]
 
 
-def _output(port: str, *, connected: bool = True):
-    return SimpleNamespace(
-        port=port, make="make", model="model", serial="1", connected=connected
-    )
+def _output(port: str | None, serial: str | None = None):
+    return SimpleNamespace(port=port, make="make", model="model", serial=serial)
 
 
-def test_backend_outputs_are_used_without_fallback(screens_module, monkeypatch):
-    fallback = MagicMock(return_value=(3, "mock"))
-    monkeypatch.setattr(screens_module, "effective_monitor_count", fallback)
-
+def test_one_screen_per_output_in_port_order(screens_module):
     screens = screens_module.generate_screens_module(
         [_output("DP-0"), _output("HDMI-0")]
     )
 
     assert _bar_labels(screens) == ["screen1", "screen2"]
-    fallback.assert_not_called()
 
 
-def test_disconnected_backend_outputs_are_not_counted(screens_module, monkeypatch):
-    monkeypatch.setattr(
-        screens_module, "effective_monitor_count", MagicMock(return_value=(3, "mock"))
-    )
+def test_bars_follow_the_monitor_order_not_the_output_order(
+    screens_module, monkeypatch
+):
+    # Qtile pairs the returned screens with its outputs by index, so screen i
+    # must carry the bar of output i's rank in the configured order.
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "LEFT,MIDDLE,RIGHT")
+    outputs = [
+        _output("DP-1", serial="RIGHT"),
+        _output("DP-2", serial="LEFT"),
+        _output("HDMI-A-1", serial="MIDDLE"),
+    ]
+
+    screens = screens_module.generate_screens_module(outputs)
+
+    assert _bar_labels(screens) == ["screen3", "screen1", "screen2"]
+
+
+def test_port_order_ranks_outputs_without_known_serials(screens_module, monkeypatch):
+    monkeypatch.setenv("QTILE_SCREEN_PORT_ORDER", "HDMI-A-1,DP-1")
 
     screens = screens_module.generate_screens_module(
-        [_output("DP-0"), _output("HDMI-0"), _output("DP-2", connected=False)]
+        [_output("DP-1"), _output("HDMI-A-1")]
     )
 
-    assert len(screens) == 2
+    assert _bar_labels(screens) == ["screen2", "screen1"]
 
 
-@pytest.mark.parametrize("count", [1, 2, 3])
-def test_fallback_count_builds_that_many_screens(screens_module, monkeypatch, count):
-    monkeypatch.setattr(
-        screens_module,
-        "effective_monitor_count",
-        MagicMock(return_value=(count, "mock")),
-    )
+def test_the_primary_monitor_gets_the_main_bar_wherever_it_sits(
+    screens_module, monkeypatch
+):
+    # Position and primary are separate: the right monitor can carry the tray.
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "LEFT,RIGHT")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "RIGHT")
+    outputs = [_output("DP-1", serial="RIGHT"), _output("DP-2", serial="LEFT")]
 
-    screens = screens_module.generate_screens_module([])
+    screens = screens_module.generate_screens_module(outputs)
 
-    assert _bar_labels(screens) == ["screen1", "screen2", "screen3"][:count]
-
-
-def test_zero_fallback_count_builds_exactly_one_screen(screens_module, monkeypatch):
-    monkeypatch.setattr(
-        screens_module,
-        "effective_monitor_count",
-        MagicMock(return_value=(0, "xrandr --props")),
-    )
-
-    screens = screens_module.generate_screens_module([])
-
-    assert _bar_labels(screens) == ["screen1"]
+    assert _bar_labels(screens) == ["screen1", "screen2"]
 
 
-def test_extra_screens_reuse_the_screen3_widgets(screens_module, monkeypatch):
-    monkeypatch.setattr(
-        screens_module, "effective_monitor_count", MagicMock(return_value=(5, "mock"))
-    )
+def test_a_primary_in_the_middle_keeps_the_others_in_position_order(
+    screens_module, monkeypatch
+):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "LEFT,MIDDLE,RIGHT")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "MIDDLE")
+    outputs = [
+        _output("HDMI-A-1", serial="LEFT"),
+        _output("DP-1", serial="MIDDLE"),
+        _output("eDP-1", serial="RIGHT"),
+    ]
 
-    screens = screens_module.generate_screens_module([])
+    screens = screens_module.generate_screens_module(outputs)
+
+    assert _bar_labels(screens) == ["screen2", "screen1", "screen3"]
+
+
+def test_the_primary_monitor_can_be_named_by_port(screens_module, monkeypatch):
+    monkeypatch.setenv("QTILE_SCREEN_PORT_ORDER", "DP-1,DP-2")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "DP-2")
+
+    screens = screens_module.generate_screens_module([_output("DP-1"), _output("DP-2")])
+
+    assert _bar_labels(screens) == ["screen2", "screen1"]
+
+
+def test_an_unknown_primary_monitor_keeps_the_leftmost_as_primary(
+    screens_module, monkeypatch
+):
+    # An X11 port name such as HDMI-0 matches no Wayland output.
+    monkeypatch.setenv("QTILE_SCREEN_PORT_ORDER", "DP-1,DP-2")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "HDMI-0")
+
+    screens = screens_module.generate_screens_module([_output("DP-1"), _output("DP-2")])
+
+    assert _bar_labels(screens) == ["screen1", "screen2"]
+
+
+def test_no_outputs_builds_exactly_one_screen(screens_module):
+    assert _bar_labels(screens_module.generate_screens_module([])) == ["screen1"]
+
+
+def test_extra_outputs_reuse_the_screen3_widgets(screens_module):
+    # No configured order, so only the name tie-break ranks.
+    outputs = [_output(f"HDMI-A-{n}") for n in range(1, 6)]
+
+    screens = screens_module.generate_screens_module(outputs)
 
     assert _bar_labels(screens) == [
         "screen1",
@@ -130,13 +174,82 @@ def test_extra_screens_reuse_the_screen3_widgets(screens_module, monkeypatch):
     ]
 
 
-def test_fallback_never_shells_out_to_xrandr_itself(screens_module, monkeypatch):
-    def boom(*_args, **_kwargs):
-        raise AssertionError("screens.py must not call xrandr directly")
+def test_output_without_port_still_gets_a_screen(screens_module):
+    screens = screens_module.generate_screens_module([_output(None)])
 
-    monkeypatch.setattr(subprocess, "check_output", boom)
-    monkeypatch.setattr(
-        screens_module, "effective_monitor_count", MagicMock(return_value=(0, "mock"))
+    assert _bar_labels(screens) == ["screen1"]
+
+
+def test_screens_paint_a_black_background(screens_module):
+    (screen,) = screens_module.generate_screens_module([_output("DP-1")])
+
+    assert screen.background == "#000000"
+
+
+def test_regenerating_the_same_outputs_reuses_the_screens(screens_module):
+    # Qtile calls generate_screens on every screen reconfiguration (twice at
+    # startup on Wayland) and only finalizes screens whose output vanished, so a
+    # fresh Screen per call leaves the previous bar mapped and orphaned.
+    outputs = [_output("DP-1", serial="A"), _output("DP-2", serial="B")]
+
+    first = screens_module.generate_screens_module(outputs)
+    second = screens_module.generate_screens_module(
+        [_output("DP-1", serial="A"), _output("DP-2", serial="B")]
     )
 
-    assert len(screens_module.generate_screens_module([])) == 1
+    assert [a is b for a, b in zip(first, second, strict=True)] == [True, True]
+
+
+def test_an_output_that_changes_rank_gets_a_new_bar_and_the_old_one_closes(
+    screens_module, monkeypatch
+):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "A,B")
+    (screen_a, screen_b) = screens_module.generate_screens_module(
+        [_output("DP-1", serial="A"), _output("DP-2", serial="B")]
+    )
+    finalized = []
+    for name, screen in (("A", screen_a), ("B", screen_b)):
+        # Qtile configured both bars, so each owns a window.
+        monkeypatch.setattr(screen.top, "window", object())
+        monkeypatch.setattr(
+            screen.top, "finalize", lambda name=name: finalized.append(name)
+        )
+
+    # Unplugging A moves B from the second bar to the first one.
+    (new_b,) = screens_module.generate_screens_module([_output("DP-2", serial="B")])
+
+    assert (new_b is not screen_b, _bar_labels([new_b]), finalized) == (
+        True,
+        ["screen1"],
+        ["B"],
+    )
+
+
+def test_a_bar_that_fails_to_close_does_not_stop_the_new_screens(
+    screens_module, monkeypatch, caplog
+):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "A,B")
+    (_screen_a, screen_b) = screens_module.generate_screens_module(
+        [_output("DP-1", serial="A"), _output("DP-2", serial="B")]
+    )
+    monkeypatch.setattr(screen_b.top, "window", object())
+
+    def broken_finalize():
+        raise RuntimeError("widget finalize failed")
+
+    monkeypatch.setattr(screen_b.top, "finalize", broken_finalize)
+
+    with caplog.at_level(logging.ERROR):
+        (new_b,) = screens_module.generate_screens_module([_output("DP-2", serial="B")])
+
+    assert _bar_labels([new_b]) == ["screen1"]
+    assert any("DP-2" in message for message in caplog.messages)
+
+
+def test_generating_screens_spawns_no_process(screens_module, monkeypatch):
+    def boom(*_args, **_kwargs):
+        raise AssertionError("screens.py must not start a process")
+
+    monkeypatch.setattr(subprocess, "Popen", boom)
+
+    assert len(screens_module.generate_screens_module([_output("DP-1")])) == 1

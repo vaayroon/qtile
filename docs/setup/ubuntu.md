@@ -1,43 +1,98 @@
 # Ubuntu 26.04 desktop setup
 
-This guide covers the desktop around Qtile on Ubuntu 26.04: audio, screens,
-notifications, GTK and Qt themes, and the display manager. Step 1 of the quick
-path installs Qtile itself; the rest of the guide is what comes after it. For
+This guide covers the desktop around Qtile on Ubuntu 26.04: the wlroots
+library its Wayland backend needs, audio, screens, notifications, passwords,
+GTK and Qt themes, and the display manager. Steps 1 to 3 of the quick path install Qtile
+itself; the rest of the guide is what comes after it. For
 the shell and the terminal, see
 [shell.md](shell.md).
 
 ## Quick path
 
-1. Install Qtile with the [README quick start](../../README.md#quick-start):
+1. Install the system packages in [`packages/apt.txt`](../../packages/apt.txt),
+   which include what the wlroots build needs:
 
    ```bash
-   ./install.sh --system-packages --nerd-font
+   sudo apt-get install $(sed 's/#.*//' packages/apt.txt)
    ```
 
-2. Install the desktop extras that [`packages/apt.txt`](../../packages/apt.txt)
+2. Build wlroots 0.20.2 into `/usr/local` ([Wayland backend](#wayland-backend)).
+3. Install Qtile with the [README quick start](../../README.md#quick-start):
+
+   ```bash
+   ./install.sh --nerd-font
+   ```
+
+4. Install the desktop extras that [`packages/apt.txt`](../../packages/apt.txt)
    does not list:
 
    ```bash
-   sudo apt install pavucontrol arandr notification-daemon libnotify-bin \
-       qt5ct qt5-style-kvantum qt5-style-kvantum-themes xserver-xephyr
+   sudo apt install pavucontrol \
+       qt5ct qt5-style-kvantum qt5-style-kvantum-themes
    ```
 
-3. Register the notification daemon with D-Bus ([Notifications](#notifications)).
-4. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
-5. Log out, pick **Qtile (venv)** in GDM ([Display manager](#display-manager)),
+5. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
+6. Log out, pick **Qtile (venv)** in GDM ([Display manager](#display-manager)),
    and check the result with the [checklist](#checklist).
 
 ## What install.sh already does
 
 | Step | Where |
 |---|---|
-| Virtual environment, `.env`, X session entry, rofi launchers | `./install.sh` |
+| Virtual environment, `.env`, Wayland session entry, screen-sharing portal config, notification config, rofi launchers | `./install.sh` |
+| Qtile's Wayland backend, compiled into the venv on every run | `./install.sh` (needs [wlroots 0.20](#wayland-backend)) |
 | System packages: keybinding targets, bar tools, tray applets | `./install.sh --system-packages` ([`packages/apt.txt`](../../packages/apt.txt)) |
 | `CaskaydiaCove Nerd Font` for your user | `./install.sh --nerd-font` |
-| Keyring and tray applets at login | [`autostart.sh`](../../autostart.sh) |
-| Monitor layout at login | `.env`, see [Monitors](../../README.md#monitors) |
+| Keyring, notifications and tray applets at login | [`autostart.sh`](../../autostart.sh) |
+| Monitor layout | `.env`, see [Monitors](../../README.md#monitors) |
 
 The sections below only cover what is left.
+
+## Wayland backend
+
+Qtile 0.37 runs on wlroots 0.20, and Ubuntu 26.04 only packages
+`libwlroots-0.19`. Build wlroots 0.20.2 from source into `/usr/local` once;
+the packages it needs are in [`packages/apt.txt`](../../packages/apt.txt):
+
+```bash
+git clone --branch 0.20.2 --depth 1 \
+    https://gitlab.freedesktop.org/wlroots/wlroots.git ~/Source/wlroots-0.20.2
+cd ~/Source/wlroots-0.20.2 &&
+    test "$(git rev-parse HEAD)" = d783533489e1f75d6886c2ab5c5960090ef268f8 &&
+    meson setup build --prefix=/usr/local --buildtype=release -Dexamples=false \
+        -Dbackends=drm,libinput,x11 -Dxwayland=enabled &&
+    ninja -C build &&
+    sudo ninja -C build install &&
+    sudo ldconfig
+```
+
+The `test` line checks the commit the `0.20.2` tag pointed to when this guide
+was written. The build is installed with `sudo` and loaded by the session, so
+the `&&` chain stops before building anything if the tag now points somewhere
+else (nothing is printed: compare `git rev-parse HEAD` yourself). The `x11`
+backend lets you test Qtile nested in a window of an X session.
+Check the install:
+
+```bash
+ls /usr/local/include/wlroots-0.20/wlr/config.h
+ldconfig -p | grep libwlroots-0.20
+```
+
+The PyPI wheel of Qtile ships its Wayland backend as C sources only.
+`./install.sh` compiles it into the venv after every sync with
+[`tools/build_wayland_ffi.py`](../../tools/build_wayland_ffi.py), against the
+headers in `/usr/local/include/wlroots-0.20` (set `QTILE_WLROOTS_PATH` for
+another location). If wlroots is missing, or the build fails, `install.sh`
+stops before `.env` and the session entry. To rebuild the backend by hand:
+
+```bash
+QTILE_WLROOTS_PATH=/usr/local/include/wlroots-0.20 \
+    .venv/bin/python tools/build_wayland_ffi.py
+```
+
+To update wlroots, check out the new tag, put its commit in the `test` line
+above once you have checked it, rebuild and reinstall it, then run
+`./install.sh` again.
 
 ## Audio
 
@@ -63,43 +118,212 @@ pactl info | grep "Server Name"
 
 ## Screens
 
-Qtile sets the monitor layout once per login with `xrandr`, from the variables
-in `.env` (see [Monitors](../../README.md#monitors)). Make lasting changes
-there.
+Qtile sets the monitor layout with `wlr-randr` at login and again whenever a
+monitor is plugged in or out, from the variables in `.env` (see
+[Monitors](../../README.md#monitors)). Make lasting changes there. Qtile
+places up to three monitors left to right and turns the others off; with the
+lid closed and an external monitor connected, the laptop
+panel stays off. Wayland has no primary output: `QTILE_PRIMARY_MONITOR` only
+chooses which monitor gets the main bar and the focus at login, wherever it
+sits. `mod + w`, `mod + e` and `mod + r` focus the monitors from left to
+right, and `mod + q` the primary one. At login the monitors show workspaces
+1, 2, 3... from left to right; `QTILE_SCREEN_GROUPS` changes which.
 
-Use `arandr` to inspect the outputs or to try a layout during a session. A
-layout saved from `arandr` is not applied at the next login unless you run its
-script yourself.
+To see the output names and serials the variables use, or to try a layout
+during a session:
 
 ```bash
-xrandr --query     # connected outputs and their names, such as DP-0 or eDP-1
-arandr
+wlr-randr          # connected outputs, such as DP-1, HDMI-A-1 or eDP-1
+wlr-randr --json   # the same, with the "serial" field
 ```
+
+## Keyboard layout
+
+Qtile reads the keyboard layout from `/etc/default/keyboard` (`XKBLAYOUT`,
+`XKBVARIANT` and `XKBOPTIONS`) at every start and config reload. Wayland does
+not take it from anywhere else, so a missing layout means `us`. To change it
+for the whole system, then reload Qtile (`mod + Shift + r`):
+
+```bash
+sudo dpkg-reconfigure keyboard-configuration
+```
+
+## Screenshots
+
+`mod + Shift + s` captures a region you select and `mod + Alt + f` captures
+every monitor, with `grim` and `slurp` (installed from `packages/apt.txt`).
+Captures go to `~/Pictures/Screenshots` (your XDG Pictures folder) and are
+copied to the clipboard.
+
+To annotate them before saving, install [satty](https://github.com/Satty-org/Satty)
+(optional). It is not packaged for Ubuntu 26.04, so take the prebuilt x86-64
+binary from its releases page. With satty installed, every capture opens in its
+editor instead: save to the same folder with `Ctrl + s`, copy with `Ctrl + c`.
+
+1. Download `satty-x86_64-unknown-linux-gnu.tar.gz` from the
+   [latest release](https://github.com/Satty-org/Satty/releases/latest) and
+   check it against the SHA-256 digest shown next to the file:
+
+   ```bash
+   sha256sum ~/Downloads/satty-x86_64-unknown-linux-gnu.tar.gz
+   ```
+
+2. Unpack it and install the binary into `~/.local/bin`, which Ubuntu puts on
+   `PATH` at login when the folder exists:
+
+   ```bash
+   tmp=$(mktemp -d)
+   tar -xzf ~/Downloads/satty-x86_64-unknown-linux-gnu.tar.gz -C "$tmp"
+   mkdir -p ~/.local/bin
+   install -m 755 "$(find "$tmp" -type f -name satty)" ~/.local/bin/satty
+   rm -rf "$tmp"
+   satty --version
+   ```
+
+satty needs GTK 4 and libadwaita (`libgtk-4-1`, `libadwaita-1-0`,
+`libepoxy0`), which an Ubuntu desktop already has. To update it, repeat both
+steps with the newer release; to remove it, delete `~/.local/bin/satty`.
 
 ## Notifications
 
-`notification-daemon` shows the pop-ups that `notify-send` and other apps
-send. On Ubuntu 26.04 the package ships the binary but no D-Bus service file,
-so nothing starts it on demand. Register it for your user (no `sudo` needed):
-
-```bash
-mkdir -p ~/.local/share/dbus-1/services
-cat > ~/.local/share/dbus-1/services/org.freedesktop.Notifications.service <<'EOF'
-[D-BUS Service]
-Name=org.freedesktop.Notifications
-Exec=/usr/lib/notification-daemon/notification-daemon
-EOF
-```
-
-Log out and back in, then test it:
+`mako` shows the pop-ups that `notify-send` and other apps send.
+`./install.sh --system-packages` installs it (`mako-notifier` in
+[`packages/apt.txt`](../../packages/apt.txt)) and `autostart.sh` starts it at
+every login. `./install.sh` also copies
+[`src/assets/mako/config`](../../src/assets/mako/config) to
+`~/.config/mako/config`: notifications close after 5 seconds, critical ones
+(a low battery) stay until clicked, and apps that set their own timeout keep
+it. Without that file mako keeps every notification until it is clicked. A
+copy you edited is kept; after editing it, apply it with `makoctl reload`.
+For the other options see `man 5 mako`. Test it after logging in:
 
 ```bash
 notify-send "Notification test"
 ```
 
-> To register it for every user instead, write the same file to
-> `/usr/share/dbus-1/services/` with `sudo`. No package owns that path, so
-> apt never replaces it.
+Do not use `notification-daemon`: under Wayland it crashes (signal 11) as
+soon as D-Bus starts it. If you registered it with D-Bus for an older setup,
+remove its service file, `~/.local/share/dbus-1/services/org.freedesktop.Notifications.service`
+or the same name under `/usr/share/dbus-1/services/`. Otherwise D-Bus can
+start it when a notification arrives before `mako`.
+
+## Passwords
+
+`Ctrl + Alt + p` runs [`passwords.sh`](../../passwords.sh), which opens
+[rofi-rbw](https://github.com/fdw/rofi-rbw): a rofi menu over your Bitwarden
+vault that types the chosen entry into the focused window, or copies it. It reads the vault through [rbw](https://github.com/doy/rbw), an
+unofficial Bitwarden client whose agent keeps the vault unlocked for a while.
+`./install.sh --system-packages` installs `wtype`, the typer rofi-rbw uses
+under Wayland ([`packages/apt.txt`](../../packages/apt.txt)). The rest is
+newer than Ubuntu 26.04 packages:
+
+| Piece | Needs | Ubuntu has |
+|---|---|---|
+| rbw | 1.14 or later (rofi-rbw runs `rbw list --raw`) | 1.13.2 |
+| wl-clipboard | 2.3 or later (rofi-rbw copies with `wl-copy --sensitive`) | 2.2.1 |
+| rofi-rbw | not packaged | none |
+
+With the older versions the menu never opens (rbw), or copying does
+nothing while typing still works (wl-clipboard), and nothing is logged.
+
+Install the rbw 1.15.0 release binaries into `/usr/local/bin`, which comes
+before `/usr/bin` on PATH. The `test` line checks the checksum the tarball
+had when this guide was written:
+
+```bash
+cd "$(mktemp -d)" &&
+    curl -fsSLO https://github.com/doy/rbw/releases/download/1.15.0/rbw_1.15.0_linux_amd64.tar.gz &&
+    test "$(sha256sum < rbw_1.15.0_linux_amd64.tar.gz)" = \
+        "d8174b0aeaccbcd80322ca41fb48bf2dbad8fc4d5d9c509c42bbb46d5e195395  -" &&
+    tar -xzf rbw_1.15.0_linux_amd64.tar.gz &&
+    sudo install -m 755 rbw rbw-agent /usr/local/bin/ &&
+    sudo install -m 644 completion/zsh /usr/local/share/zsh/site-functions/_rbw
+```
+
+After replacing rbw, stop the agent that is still running the old version
+(`rbw stop-agent`, or `pkill rbw-agent` if that hangs): a new client talking
+to an old agent waits forever.
+
+Build wl-clipboard 2.3.0 into `/usr/local` (meson and the Wayland headers are
+already in `packages/apt.txt`); the `test` line checks the tag's commit:
+
+```bash
+git clone --branch v2.3.0 --depth 1 \
+    https://github.com/bugaevc/wl-clipboard.git ~/Source/wl-clipboard-2.3.0
+cd ~/Source/wl-clipboard-2.3.0 &&
+    test "$(git rev-parse HEAD)" = 67a7b937895bceec1ae5ccebb10216f63f70ca1b &&
+    meson setup build --prefix=/usr/local &&
+    ninja -C build &&
+    sudo meson install -C build
+wl-copy --version   # wl-clipboard 2.3.0
+```
+
+Install rofi-rbw for your user:
+
+```bash
+uv tool install rofi-rbw
+```
+
+uv puts it in `~/.local/bin`. GDM starts Qtile without that directory on
+PATH, so `src/config.py` adds it when it exists. Then log in to your vault
+once:
+
+```bash
+rbw config set email you@example.com   # the official bitwarden.com server is the default
+rbw login                               # master password, then your two-step code
+rbw list | head -3                      # names of a few entries: it works
+```
+
+rbw supports email, authenticator-app and Yubico OTP two-step login, not
+passkeys or Duo. If `rbw login` fails with `api request returned error: 400`,
+register this device with your personal API key first, then log in again:
+
+```bash
+rbw register   # asks for client_id and client_secret
+```
+
+The key is in the Bitwarden web vault under **Settings → Security → Keys →
+View API key**. An account without two-step login also gets an emailed
+verification code on every new device, and rbw has nowhere to enter it:
+turn on two-step login (an authenticator app), or log in through
+`rbw register`, which Bitwarden exempts from that check.
+
+### Several accounts
+
+Each rbw profile is a separate account, with its own config, vault and
+agent. The default profile lives in `~/.config/rbw`; a profile named `work`
+lives in `~/.config/rbw-work` and is selected with `RBW_PROFILE=work`. Set one
+up the same way as the default one:
+
+```bash
+RBW_PROFILE=work rbw config set email you@work.example
+RBW_PROFILE=work rbw login
+```
+
+With one profile, `Ctrl + Alt + p` opens it straight away. With several, it
+first asks which one, listing each profile with its email (the default one
+as `default`); `Esc` closes the menu.
+
+An account on the EU server (`vault.bitwarden.eu`) needs one more setting,
+written exactly like this: rbw derives every EU address (identity, vault,
+notifications) only from this value, and adds `/api` to any other URL.
+
+```bash
+RBW_PROFILE=work rbw config set base_url https://api.bitwarden.eu
+```
+
+As of rbw 1.15.0 the EU server refuses the login with
+`invalid_client_version` ("Please update your app"), logged in
+`~/.local/share/rbw-work/agent.err` while `rbw login` only reports a 400; see
+[rbw issue #400](https://github.com/doy/rbw/issues/400). Until a fixed
+release, hide that profile from the menu without losing its setup:
+
+```bash
+mv ~/.config/rbw-work/config.json ~/.config/rbw-work/config.json.off
+```
+
+Undo the `mv` to bring it back. Renaming the directory instead would not
+hide it: `rbw-work.off` is a profile named `work.off`.
 
 ## GTK theme
 
@@ -161,11 +385,56 @@ Use either `qt5ct` or `QT_STYLE_OVERRIDE=kvantum`, not both. The
 [legacy Kali guide](kali.md#qt-tuned-to-kde-and-lxqt) uses the override; it
 forces Kvantum but leaves the fonts, icons and colors to each app.
 
+## Screen sharing
+
+On Wayland, apps share the screen and take screenshots through
+xdg-desktop-portal. On wlroots compositors such as Qtile the
+ScreenCast backend is `xdg-desktop-portal-wlr`, and `xdg-desktop-portal-gtk`
+covers the rest (file pickers). Both are in
+[`packages/apt.txt`](../../packages/apt.txt). Two more pieces connect them to
+the session:
+
+- `./install.sh` copies
+  [`qtile-portals.conf`](../../src/assets/portals/qtile-portals.conf) to
+  `~/.config/xdg-desktop-portal/`. The session entry sets
+  `XDG_CURRENT_DESKTOP=qtile`, and the wlr backend does not declare itself
+  for qtile, so without this file no backend handles screen sharing. A copy
+  you edited is kept.
+- `autostart.sh` passes `WAYLAND_DISPLAY`, `DISPLAY` and `XDG_CURRENT_DESKTOP`
+  to systemd user services, where the portals run, and then restarts the
+  portals. They outlive a logout, so after a new login they would still be
+  bound to the previous compositor and offer no monitor to share.
+
+Only whole monitors can be shared, not single windows. To pick the monitor,
+click it with the `slurp` crosshair that appears. `xdg-desktop-portal-wlr`
+can share a window, but only on compositors with the
+`ext-foreign-toplevel-list-v1` and `ext-image-copy-capture-v1` protocols, and
+Qtile 0.37 has neither. Apps that offer "Share a window" show an error
+instead.
+
+If sharing offers nothing, check the portals after logging in. The last
+command prints `u 0` when no backend offers a source to share:
+
+```bash
+systemctl --user status 'xdg-desktop-portal*'
+systemctl --user show-environment | grep -E 'WAYLAND_DISPLAY|XDG_CURRENT_DESKTOP'
+busctl --user get-property org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.ScreenCast AvailableSourceTypes
+```
+
+Restarting the portals by hand fixes a stale one:
+
+```bash
+systemctl --user restart xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-desktop-portal
+```
+
 ## Display manager
 
-Ubuntu 26.04 uses **GDM**. It lists every session in `/usr/share/xsessions/`,
-where `install.sh` registers `qtile-venv.desktop`. No GDM configuration is
-needed.
+Ubuntu 26.04 uses **GDM**. It lists every session in
+`/usr/share/wayland-sessions/`, where `install.sh` registers
+`qtile-venv.desktop` to run `qtile start -b wayland`. No GDM configuration is
+needed. An install from before the Wayland move also left an X11 entry in
+`/usr/share/xsessions/qtile-venv.desktop`; `install.sh` reports it with the
+`sudo rm` command that removes it, since this config no longer runs on X11.
 
 1. Log out.
 2. Click your user.
@@ -173,7 +442,7 @@ needed.
 4. Enter your password.
 
 GDM remembers the choice for the next login. If **Qtile (venv)** is missing,
-rerun `./install.sh` without `--skip-xsession`.
+rerun `./install.sh` without `--skip-session`.
 
 ## Laptop special keys
 
@@ -184,10 +453,15 @@ Qtile, see [laptop-keys.md](laptop-keys.md).
 
 - [ ] `pactl info` reports `PulseAudio (on PipeWire ...)`, and the volume keys work.
 - [ ] `notify-send "Notification test"` shows a pop-up.
+- [ ] `Ctrl + Alt + p` opens the Bitwarden menu ([Passwords](#passwords)).
 - [ ] GTK apps (such as Nautilus) use Orchis-Light and the Tela icons.
 - [ ] Qt apps (such as `qt5ct` itself) use the Kvantum theme.
 - [ ] The tray shows the volume, network and, on a laptop, battery icons.
-- [ ] To test config changes without logging out, run `./test-xephyr.sh` ([Try it without logging out](../../README.md#try-it-without-logging-out)).
+- [ ] `mod + Shift + s` lets you select a region and saves it to `~/Pictures/Screenshots` (or opens it in satty).
+- [ ] Screen sharing works in a call (for example in rusty-teams): the app
+      asks which output to share. If nothing is offered, see
+      [Screen sharing](#screen-sharing).
+- [ ] To test config changes without logging out, run `./test-nested.sh` from an X11 session ([Try it without logging out](../../README.md#try-it-without-logging-out)).
 
 ## Next step
 

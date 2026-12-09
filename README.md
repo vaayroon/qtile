@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/vaayroon/qtile/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vaayroon/qtile/actions/workflows/ci.yml)
 
-A complete, batteries-included [Qtile](https://qtile.org/) configuration for X11: multi-monitor aware, Nerd Font powerline bar, media/brightness keys, and a custom widget to mirror and control an Android phone over wireless ADB + scrcpy.
+A complete, batteries-included [Qtile](https://qtile.org/) configuration for Wayland: multi-monitor aware, Nerd Font powerline bar, media/brightness keys, and a custom widget to mirror and control an Android phone over wireless ADB + scrcpy.
 
 > Built and tested on Ubuntu 26.04.1 LTS with Python 3.14 and Qtile 0.37.1.
 
@@ -13,7 +13,7 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for X11
 ## Features
 
 - **Modular config** — keys, groups, layouts, screens, hooks, and widgets live in separate files under `src/modules/`.
-- **Dynamic multi-monitor** — screens are detected at startup via `xrandr`; monitor order is configurable by serial or port.
+- **Dynamic multi-monitor** — one bar per output Qtile reports; after startup and on every hotplug `wlr-randr` places them left to right, in an order configurable by serial or port, and turns the laptop panel off when the lid is closed.
 - **11 layouts** — MonadTall, MonadWide, Max, Tile, Stack, TreeTab, Matrix, and more.
 - **Powerline status bar** — system updates, crypto ticker, CPU/GPU temps, memory, network, clock, and a system tray.
 - **Phone mirroring widget** — start/stop scrcpy, reconnect or switch device, and control phone volume straight from the bar.
@@ -26,7 +26,7 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for X11
 
 ## Requirements
 
-- An **X11** session (this config targets the X backend, not Wayland).
+- **wlroots 0.20**, built from source into `/usr/local`: Qtile's Wayland backend needs it and Ubuntu 26.04 does not package it. See [Wayland backend](docs/setup/ubuntu.md#wayland-backend).
 - **Python 3.14+** from your distro (`/usr/bin/python3.14`). The venv backs your login session, so `install.sh` builds it on that exact interpreter (override with `PYTHON=/path/to/python3.14 ./install.sh`) and fails if `.venv/pyvenv.cfg` says otherwise; uv never downloads a Python. Merely having a Homebrew or pyenv Python earlier on your `PATH` does not change this.
 - **[uv](https://docs.astral.sh/uv/)** — manages the virtual environment and dependencies. `install.sh` requires it but never installs it for you:
 
@@ -36,8 +36,8 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for X11
 
   Other installation methods are listed in the [uv docs](https://docs.astral.sh/uv/getting-started/installation/).
 - A **Nerd Font** installed — the bar uses `CaskaydiaCove Nerd Font`. `./install.sh --nerd-font` installs it for your user, or grab it from [nerdfonts.com](https://www.nerdfonts.com/).
-- A display manager that reads `/usr/share/xsessions/` (LightDM, GDM, SDDM, etc.).
-- The **system packages** in [`packages/apt.txt`](packages/apt.txt): the native libraries the venv loads (cairo, pango, xcb), the X utilities and the programs the keybindings, bar and autostart use. On Ubuntu 26.04, `./install.sh --system-packages` installs them.
+- A display manager that reads `/usr/share/wayland-sessions/` (GDM, SDDM, etc.).
+- The **system packages** in [`packages/apt.txt`](packages/apt.txt): the native libraries the venv loads (cairo, pango, xcb), what the wlroots and Wayland backend builds need, the X utilities and the programs the keybindings, bar and autostart use. On Ubuntu 26.04, `./install.sh --system-packages` installs them.
 
 ---
 
@@ -51,9 +51,9 @@ cd ~/.config/qtile
 ./install.sh
 ```
 
-`install.sh` syncs the virtual environment from `uv.lock`, sets up `.env` from
-the template, registers the X session entry (the X session step prompts for
-`sudo`), and writes a rofi launcher per
+`install.sh` syncs the virtual environment from `uv.lock`, compiles Qtile's
+Wayland backend into it, sets up `.env` from the template, registers the Wayland session entry (that step prompts for
+`sudo`), installs the [screen-sharing portal config](docs/setup/ubuntu.md#screen-sharing), and writes a rofi launcher per
 [scratchpad](#toggle-from-rofi-or-a-script). Then **log out and pick "Qtile (venv)"** from your display manager.
 
 Useful flags:
@@ -63,15 +63,16 @@ Useful flags:
 | `--system-packages` | First run `sudo apt-get update` and `sudo apt-get install` with every package in [`packages/apt.txt`](packages/apt.txt). The names target Ubuntu 26.04, and apt asks before it installs. It fails without `apt-get`. Without the flag, apt is never touched. |
 | `--nerd-font` | Install `CaskaydiaCove Nerd Font` into `~/.local/share/fonts` (no `sudo`). It downloads a pinned Nerd Fonts release, refuses it unless the SHA-256 matches, and is skipped when `fc-list` already finds the font. |
 | `--dev` | Also install the dev tools (`ruff`, `mypy`, `pytest`, `pytest-asyncio`, `pre-commit`). Without it they are removed. |
-| `--force` | Recreate the virtual environment. The old one is moved to `.venv.bak` while the new one is synced, restored if the sync fails, and deleted once it succeeds. |
-| `--skip-xsession` | Don't write the X session entry (no `sudo`). |
+| `--force` | Recreate the virtual environment. The old one is moved to `.venv.bak` while the new one is synced, restored if the sync or the Wayland backend build fails, and deleted once both succeed. |
+| `--skip-session` | Don't write the Wayland session entry (no `sudo`). It replaces `--skip-xsession`, which now stops the run with a message naming the new flag. |
 
 Environment overrides (set them on the command line; `install.sh` does not read `.env`):
 
 | Variable | Default | Effect |
 |---|---|---|
 | `PYTHON` | `/usr/bin/python3.14` | Interpreter uv builds the venv on. See [Requirements](#requirements). |
-| `QTILE_XSESSION_FILE` | `/usr/share/xsessions/qtile-venv.desktop` | Where the X session entry is written. An empty value uses the default. The directory must already exist: the script does not create it, and a missing one fails the run after the venv is synced. When the existing entry (or, for a new one, the directory) is not writable, the entry is written with `sudo tee`. A relative path is resolved against the directory you run the script from. |
+| `QTILE_WLROOTS_PATH` | `/usr/local/include/wlroots-0.20` | The wlroots 0.20 headers the Wayland backend is compiled against. An empty value uses the default. The run stops before `.env` when `wlr/config.h` is missing there. |
+| `QTILE_SESSION_FILE` | `/usr/share/wayland-sessions/qtile-venv.desktop` | Where the Wayland session entry is written. It replaces `QTILE_XSESSION_FILE`; a non-empty value of the old variable stops the run before any work, with a message naming the new one. An empty value uses the default. The directory must already exist: the script does not create it, and a missing one fails the run after the venv is synced. When the existing entry (or, for a new one, the directory) is not writable, the entry is written with `sudo tee`. A relative path is resolved against the directory you run the script from. |
 
 > The script is re-runnable. `.env` is never overwritten, and `.venv` is
 > converged to `uv.lock` on every run: missing packages are installed and
@@ -86,19 +87,21 @@ Prefer to do it by hand? The steps the script performs:
 
 ```bash
 uv sync --locked --no-dev                    # 1. .venv + runtime dependencies from uv.lock
-cp .env.example .env && $EDITOR .env         # 2. configure
+.venv/bin/python tools/build_wayland_ffi.py  # 2. Wayland backend (needs wlroots 0.20)
+cp .env.example .env && $EDITOR .env         # 3. configure
 ```
 
-Then register the session by creating `/usr/share/xsessions/qtile-venv.desktop`:
+Then register the session by creating `/usr/share/wayland-sessions/qtile-venv.desktop`:
 
 ```ini
 [Desktop Entry]
 Name=Qtile (venv)
-Comment=Qtile Session
+Comment=Qtile Wayland Session
 Type=Application
 Keywords=wm;tiling
+DesktopNames=qtile
 Path=/home/YOUR_USER/.config/qtile
-Exec=/home/YOUR_USER/.config/qtile/.venv/bin/qtile start -c /home/YOUR_USER/.config/qtile/src/config.py
+Exec=/home/YOUR_USER/.config/qtile/.venv/bin/qtile start -b wayland -c /home/YOUR_USER/.config/qtile/src/config.py
 ```
 
 > ⚠️ Replace `YOUR_USER` with your username. `Exec` and `Path` must be absolute —
@@ -108,21 +111,19 @@ Exec=/home/YOUR_USER/.config/qtile/.venv/bin/qtile start -c /home/YOUR_USER/.con
 
 ### Try it without logging out
 
-Run `./test-xephyr.sh` to test the config in a nested X server ([Xephyr](https://wiki.archlinux.org/title/Xephyr)). It validates the config with `qtile check` first, so a typo never costs you a black screen, then starts Xephyr and Qtile inside it.
+Run `./test-nested.sh` from an X11 session to run the config as a nested Wayland compositor, each output in its own window. It validates the config with `qtile check` first, so a typo never costs you a black screen, then starts Qtile with the wlroots x11 backend (`WLR_BACKENDS=x11`), the only nested backend the [wlroots build](docs/setup/ubuntu.md#wayland-backend) includes.
 
 ```bash
-sudo apt install xserver-xephyr        # one-time prerequisite
-./test-xephyr.sh                       # display :2, 1920x720
-./test-xephyr.sh :3 2560x1080          # custom display and resolution
-CHECK_ONLY=1 ./test-xephyr.sh          # validate only, do not launch
+./test-nested.sh                       # one output
+./test-nested.sh 2                     # two outputs, to check the bar on each screen
+CHECK_ONLY=1 ./test-nested.sh          # validate only, do not launch (no X needed)
 ```
 
 | Argument | Default | Purpose |
 |---|---|---|
-| `$1` | `:2` | X display number for Xephyr. |
-| `$2` | `1920x720` | Xephyr screen resolution. |
+| `$1` | `1` | Number of nested outputs (`WLR_X11_OUTPUTS`). |
 
-The script needs `.venv/bin/qtile` (run `./install.sh` first) and stops Xephyr when it exits.
+The script needs `.venv/bin/qtile` with the Wayland backend (run `./install.sh` first) and an X display (`DISPLAY`). It unsets `WAYLAND_DISPLAY`, so wlroots never looks for its wayland backend. Super shortcuts may not reach the nested session while the host window manager grabs Super.
 
 ### Upgrading from a pip-based install
 
@@ -144,7 +145,7 @@ session:
 
    ```bash
    mv .venv .venv.pip
-   ./install.sh --skip-xsession
+   ./install.sh --skip-session
    ```
 
 5. Check it: `.venv/bin/qtile --version` should print `0.37.1`, then validate the
@@ -173,10 +174,11 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `QTILE_SCREEN_SERIAL_ORDER` | _(empty)_ | Comma-separated monitor serials, highest priority for ordering. |
-| `QTILE_SCREEN_PORT_ORDER` | `DP-0,HDMI-0,DP-2` | Port-name fallback order when serials are missing. |
+| `QTILE_SCREEN_SERIAL_ORDER` | _(empty)_ | Comma-separated monitor serials, highest priority for ordering. Use the `serial` that `wlr-randr --json` prints. |
+| `QTILE_SCREEN_PORT_ORDER` | _(empty: alphabetical)_ | Port-name fallback order when serials are missing. Use the `name` that `wlr-randr` prints, such as `DP-1` or `HDMI-A-1`. |
+| `QTILE_PRIMARY_MONITOR` | _(empty: the leftmost)_ | Monitor that gets the main bar (tray) and the focus at login, by serial or port name. Position does not change: the order variables still place it. |
+| `QTILE_SCREEN_GROUPS` | _(empty: 1, 2, 3...)_ | Workspace numbers shown at login on the monitors from left to right, such as `2,1`. Unlisted workspaces follow in order; plugging a monitor in later never moves them. |
 | `QTILE_INTERNAL_OUTPUTS` | `eDP-1` | Outputs treated as the internal laptop panel. |
-| `QTILE_PRIMARY_MONITOR` | _(empty)_ | Force a specific output to be `--primary`. |
 
 ### Phone mirroring
 
@@ -204,13 +206,13 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 
 The script is started in the background; a missing or non-executable script only logs a warning. Its output is written to `$XDG_DATA_HOME/qtile/autostart.log` (default `~/.local/share/qtile/autostart.log`) and truncated each session.
 
-The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring and the tray applets (`cbatticon`, `pasystray`, `udiskie`, `nm-applet`, `blueman-applet`). A program that is not installed is logged and skipped. `cbatticon` gets the first power supply of type `Battery` under `/sys/class/power_supply`, and is skipped on machines without one.
+The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring, the `mako` notification daemon and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`. Applets that send an icon name (`pasystray`, `nm-applet`) get it from the `gnome` icon theme (`gnome-icon-theme`, set as `TRAY_ICON_THEME` in `src/modules/widgets.py`) through `pyxdg`; without them the tray draws a `?`.
+
+The battery is not a tray applet: on machines with one, the bar shows Qtile's `Battery` widget for the first power supply of type `Battery` under `/sys/class/power_supply` (peripherals such as wireless mice are skipped). It warns below 15 %. The critical action (for example hibernating) is UPower's own, set by `CriticalPowerAction` in `/etc/UPower/UPower.conf`. The battery is detected when the config loads, so a battery that appears later needs a reload (`mod + Shift + r`).
 
 ### Terminal
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `QTILE_TERMINAL` | `/usr/bin/qterminal` | Terminal emulator spawned by the bar widgets' click actions (empty = default). `mod + Return` always opens `kitty`. |
+`mod + Return` and the bar widgets' click actions open `kitty`. The widgets run their tool (`htop`, `glances`, `cointop`, `khal`, `apt`) with `kitty --class virtual-shell`, and a floating rule matches that class, so the popup floats. The terminal is not configurable: under Wayland only the app's own option can set the class the rule needs, and `qterminal` has none.
 
 ### Bar widgets
 
@@ -291,9 +293,10 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 
 | Keys | Action |
 |---|---|
-| `mod + w` | Keyboard focus to primary monitor |
-| `mod + e` | Keyboard focus to secondary monitor |
-| `mod + r` | Keyboard focus to tertiary monitor |
+| `mod + q` | Keyboard focus to primary monitor |
+| `mod + w` | Keyboard focus to left monitor |
+| `mod + e` | Keyboard focus to second monitor from the left |
+| `mod + r` | Keyboard focus to third monitor from the left |
 | `mod + period` | Move focus to next monitor |
 | `mod + comma` | Move focus to previous monitor |
 
@@ -302,14 +305,14 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | Keys | Action |
 |---|---|
 | `mod + Return` | Launches My Terminal |
-| `mod + Shift + Return` | Dmenu Run Launcher |
+| `mod + Shift + Return` | Rofi Run Launcher |
 | `Menu` | Rofi App Launcher |
 | `XF86Favorites` | Rofi App Launcher |
 | `XF86HomePage` | Rofi App Launcher |
 | `mod + Shift + 0xc9` | Rofi App Launcher (Copilot key) |
+| `Ctrl + Alt + p` | Bitwarden Passwords |
 | `mod + Alt + Return` | Launches Virtual Kitty |
 | `XF86Explorer` | Private Brave window |
-| `Ctrl + Alt + p` | Passmenu |
 | `Ctrl + Alt + t` | Open Trash |
 | `mod + Alt + n` | Take Notes |
 | `mod + Alt + a` | AnyDesk Remote Desktop |
@@ -317,12 +320,10 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + Alt + t` | RustDesk Remote Desktop |
 | `mod + Alt + e` | Spotify Music Player |
 | `mod + Alt + m` | Microsoft Edge Developer |
-| `mod + Alt + f` | Flameshot Screenshot Tool |
 | `mod + Alt + p` | Volume Control Utility |
 | `mod + Alt + s` | Visual Studio Code Insiders |
 | `mod + Alt + v` | VMware Workstation Player |
 | `mod + Alt + w` | WPS Office Suite |
-| `mod + Shift + s` | Flameshot GUI |
 | `Ctrl + 1` | Zoom |
 
 ### Scratchpad keys
@@ -359,6 +360,13 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + p` | Toggle phone mirroring |
 | `mod + Shift + p` | Pair phone over Wi-Fi |
 
+### Screenshots
+
+| Keys | Action |
+|---|---|
+| `mod + Shift + s` | Screenshot of a selected region |
+| `mod + Alt + f` | Screenshot of every monitor |
+
 ### Session
 
 | Keys | Action |
@@ -382,7 +390,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 
 App keys such as `mod + Alt + e` (Spotify) are declared in [`launchers.toml`](launchers.toml), one `[[launcher]]` table per app. Keep your changes in [`launchers.local.toml`](#local-launchers), then reload with `mod + Shift + r`.
 
-The core launchers stay in [`src/modules/keys.py`](src/modules/keys.py), so a broken registry never takes them away: the terminal (`mod + Return`), dmenu (`mod + Shift + Return`) and the rofi app menu (`Menu`, `XF86Favorites`, `XF86HomePage`).
+The core launchers stay in [`src/modules/keys.py`](src/modules/keys.py), so a broken registry never takes them away: the terminal (`mod + Return`), the rofi command runner (`mod + Shift + Return`), the rofi app menu (`Menu`, `XF86Favorites`, `XF86HomePage`) and the Bitwarden passwords menu (`Ctrl + Alt + p`).
 
 ```toml
 [[launcher]]
@@ -457,7 +465,7 @@ match_wm_class = "org.gnome.TextEditor"
 key = "t"
 ```
 
-`match_wm_class` is optional. It is the window class Qtile uses to identify the app's window; find it with `xprop WM_CLASS` (click the app's window).
+`match_wm_class` is optional. It is the window class Qtile uses to identify the app's window; find it by focusing the app's window and running `qtile cmd-obj -o window -f get_wm_class`. For a native Wayland app this is its `app_id`; an XWayland app keeps its X11 class.
 
 | Field | Default | Notes |
 |---|---|---|
@@ -471,7 +479,7 @@ key = "t"
 | `warp_pointer` | `true` | Move the pointer to the dropdown when it appears. |
 | `match_wm_class` | _(empty)_ | Window class Qtile uses to identify the app's window. |
 | `match_title_regex` | _(empty)_ | Regex on the window title, to tell apart windows of one class. Must compile, and needs `match_wm_class` or `profile_dir`. |
-| `profile_dir` | _(empty)_ | Separate profile for a Chromium-family browser (`~` is expanded). Qtile appends `--user-data-dir=<dir>` to `command`, so `command` must not contain it, and `match_wm_class` is required. The class to match becomes `"<match_wm_class> (<dir>)"`. |
+| `profile_dir` | _(empty)_ | Separate profile for a Chromium-family browser (`~` is expanded). Qtile appends `--user-data-dir=<dir> --class=qtile-scratchpad-<name>` to `command`, so `command` must contain neither flag, and matches the window by that class; `match_wm_class` is ignored. Under Wayland the browser keeps its usual app ID with any profile, so only `--class` tells the scratchpad window apart from your main browser. |
 | `medium_width`, `medium_height`, `small_width`, `small_height` | _(derived)_ | Override the [size presets](#size-presets) (`0 < v <= 1`). An invalid value is ignored with a warning and the entry still loads. |
 | `label` | `name` | Name of the entry's [rofi launcher](#toggle-from-rofi-or-a-script). |
 | `icon` | `utilities-terminal` | Icon name of the rofi launcher (as in a `.desktop` file's `Icon=`). |
@@ -490,7 +498,7 @@ Put machine-specific changes in `scratchpads.local.toml`, next to `scratchpads.t
 [[scratchpad]]
 name = "calc"
 command = "gnome-calculator"
-match_wm_class = "gnome-calculator"
+match_wm_class = "org.gnome.Calculator"
 key = "k"
 width = 0.3
 
@@ -538,7 +546,7 @@ Any entry can be toggled from outside Qtile through its IPC interface:
 
 `./install.sh` also writes one rofi launcher per entry with `desktop_entry = true`, so `rofi -show drun` can toggle every scratchpad by its `label` (for example "Scratchpad Calculator"). Each one is `qtile-scratchpad-<name>.desktop` in `$XDG_DATA_HOME/applications` (default `~/.local/share/applications`) and runs [`src/assets/scratchpad/scratchpad-toggle.sh`](src/assets/scratchpad/scratchpad-toggle.sh) `<name>`, which uses the repository's `.venv/bin/qtile` and falls back to `qtile` on your `PATH`.
 
-Qtile refreshes them on every start and config reload (`mod + Shift + r`), so an edit to either registry file reaches rofi after a reload. It only does this when the config runs from the runtime clone, `$XDG_CONFIG_HOME/qtile` (default `~/.config/qtile`): any other clone, such as a dev clone under `./test-xephyr.sh`, would point every launcher at itself, so it leaves them alone and logs why at INFO level. To refresh them without Qtile, run:
+Qtile refreshes them on every start and config reload (`mod + Shift + r`), so an edit to either registry file reaches rofi after a reload. It only does this when the config runs from the runtime clone, `$XDG_CONFIG_HOME/qtile` (default `~/.config/qtile`): any other clone, such as a dev clone under `./test-nested.sh`, would point every launcher at itself, so it leaves them alone and logs why at INFO level. To refresh them without Qtile, run:
 
 ```bash
 .venv/bin/python tools/generate_scratchpad_desktops.py
@@ -647,7 +655,7 @@ The sections above cover Qtile itself. To reproduce the rest of the desktop (aud
 | Distro | Guide | Status |
 |--------|-------|--------|
 | Ubuntu 26.04 | [docs/setup/ubuntu.md](docs/setup/ubuntu.md) | Current |
-| Kali Linux | [docs/setup/kali.md](docs/setup/kali.md) | Legacy (2022), may be outdated |
+| Kali Linux | [docs/setup/kali.md](docs/setup/kali.md) | Legacy (2022), X11 only, may be outdated |
 
 ---
 
@@ -860,16 +868,18 @@ src/
 scratchpads.toml     # Scratchpad registry (personal overrides go in scratchpads.local.toml, gitignored)
 launchers.toml       # App launcher registry (personal launchers go in launchers.local.toml, gitignored)
 .github/             # CI workflow (workflows/ci.yml) and Dependabot config
-tools/               # check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers)
+tools/               # build_wayland_ffi.py (Qtile Wayland backend, run by install.sh) · check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers)
 .pre-commit-config.yaml  # Local hooks (ruff, uv lock --check, mypy)
 pyproject.toml       # Project metadata + dependency declarations (source of truth)
 uv.lock              # Generated uv lock file (exact versions of every package)
 .python-version      # Python minor version uv uses (3.14)
 .env.example         # Template for runtime configuration
-install.sh           # Bootstrap script (apt packages, uv sync, .env, X session, rofi launchers)
+install.sh           # Bootstrap script (apt packages, uv sync, Wayland backend, .env, Wayland session, rofi launchers)
 autostart.sh         # Keyring and tray applets, run once per login (POSIX sh)
+screenshot.sh        # Screenshot keys: grim + slurp, opened in satty when installed (POSIX sh)
+passwords.sh         # Passwords key: pick an rbw profile, then rofi-rbw (POSIX sh)
 packages/apt.txt     # System packages for Ubuntu 26.04 (install.sh --system-packages)
-test-xephyr.sh       # Validate the config and run it in a nested Xephyr window
+test-nested.sh       # Validate the config and run it as a nested Wayland compositor
 docs/setup/          # Per-distro desktop guides, plus shell.md (zsh, Powerlevel10k, kitty)
 .screenshots/        # README assets
 ```

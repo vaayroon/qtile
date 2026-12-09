@@ -22,15 +22,23 @@ SH = shutil.which("dash")
 PROGRAMS = (
     "dbus-update-activation-environment",
     "gnome-keyring-daemon",
-    "cbatticon",
     "pasystray",
     "udiskie",
     "nm-applet",
     "blueman-applet",
+    "systemctl",
+    "mako",
+)
+
+# --no-block: a portal stuck waiting on the compositor must not hold up the
+# keyring and the tray applets started after it.
+PORTAL_RESTART = (
+    "--user --no-block restart"
+    " xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-desktop-portal"
 )
 
 FAKE_PROGRAM = """#!/bin/sh
-printf '%s\\n' "$*" > "$FAKEBIN_LOG/${0##*/}.args"
+printf '%s\\n' "$*" >> "$FAKEBIN_LOG/${0##*/}.args"
 """
 
 
@@ -90,10 +98,6 @@ def sandbox(tmp_path: Path) -> Sandbox:
     return Sandbox(fakebin, power, log)
 
 
-def _cbatticon_args(battery: str) -> str:
-    return f"-d -u 5 -r 3 -c poweroff -l 15 -o brightnessctl set 20% {battery}"
-
-
 # --- Script text --------------------------------------------------------------
 
 
@@ -131,89 +135,86 @@ def test_script_has_no_machine_specific_values(machine_specific: str) -> None:
 
 
 def test_every_program_starts_with_its_arguments(sandbox: Sandbox) -> None:
-    sandbox.add_supply("BAT0", "Battery")
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
-    assert sandbox.args("dbus-update-activation-environment") == "--all"
+    # Two calls, run in the background in either order: the whole environment
+    # for D-Bus activation (gnome-keyring), and only what the portals need
+    # for systemd user services, as Ubuntu's Xsession.d does for X sessions.
+    dbus_calls = sandbox.args("dbus-update-activation-environment")
+    assert dbus_calls is not None
+    assert sorted(dbus_calls.splitlines()) == [
+        "--all",
+        "--systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP",
+    ]
     assert sandbox.args("gnome-keyring-daemon") == "--start --components=secrets"
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT0")
     assert sandbox.args("pasystray") == "--notify=none --notify=new"
-    assert sandbox.args("udiskie") == "-t"
+    # --appindicator: its default GtkStatusIcon (XEmbed) cannot show on Wayland.
+    assert sandbox.args("udiskie") == "-t --appindicator"
     assert sandbox.args("nm-applet") == ""
     assert sandbox.args("blueman-applet") == ""
+    assert sandbox.args("systemctl") == PORTAL_RESTART
+    # The notification daemon: notification-daemon crashes under Wayland.
+    assert sandbox.args("mako") == ""
     assert result.stdout == ""
 
 
-def test_battery_is_the_first_supply_of_type_battery(sandbox: Sandbox) -> None:
-    sandbox.add_supply("ACAD", "Mains")
-    sandbox.add_supply("BAT1", "Battery")
-    sandbox.add_supply("BAT2", "Battery")
-    sandbox.add_supply("ucsi-source-psy-USBC000:001", "USB")
-    result = sandbox.run()
-    assert result.returncode == 0, result.stderr
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT1")
-
-
-@pytest.mark.parametrize("scope", ["System", "Unknown"])
-def test_system_battery_scope_is_accepted(sandbox: Sandbox, scope: str) -> None:
-    sandbox.add_supply("BAT0", "Battery", scope=scope)
-    sandbox.run()
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT0")
-
-
-def test_peripheral_battery_is_skipped(sandbox: Sandbox) -> None:
-    # A wireless mouse sorts before BAT0 but must not be picked.
-    sandbox.add_supply("hidpp_battery_0", "Battery", scope="Device")
-    sandbox.add_supply("BAT0", "Battery")
-    sandbox.run()
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT0")
-
-
-def test_only_a_peripheral_battery_skips_cbatticon(sandbox: Sandbox) -> None:
-    sandbox.add_supply("hidpp_battery_0", "Battery", scope="Device")
-    result = sandbox.run()
-    assert sandbox.args("cbatticon") is None
-    assert "no battery" in result.stdout
-
-
-def test_battery_type_without_a_trailing_newline_is_still_read(
+def test_portals_restart_only_after_systemd_has_the_new_display(
     sandbox: Sandbox,
 ) -> None:
-    sandbox.add_supply("BAT0", "Battery", newline=False)
-    sandbox.run()
-    assert sandbox.args("cbatticon") == _cbatticon_args("BAT0")
+    # The portals are systemd user services and outlive a logout, still bound
+    # to the previous compositor, so screen sharing finds no monitor. They must
+    # restart after systemd learns this session's WAYLAND_DISPLAY, not before.
+    sequence_fake = """#!/bin/sh
+printf '%s %s\\n' "${0##*/}" "$*" >> "$FAKEBIN_LOG/sequence"
+"""
+    for program in ("dbus-update-activation-environment", "systemctl"):
+        (sandbox.fakebin / program).write_text(sequence_fake)
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    sequence = (sandbox.log / "sequence").read_text().splitlines()
+    export = (
+        "dbus-update-activation-environment"
+        " --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP"
+    )
+    restart = f"systemctl {PORTAL_RESTART}"
+    assert (
+        export in sequence
+        and restart in sequence
+        and sequence.index(export) < sequence.index(restart)
+    ), sequence
+
+
+def test_cbatticon_is_no_longer_started(sandbox: Sandbox) -> None:
+    # Its XEmbed icon cannot show under Wayland; the bar's Battery widget
+    # replaced it. A fake cbatticon and a real-looking battery prove it.
+    fake = sandbox.fakebin / "cbatticon"
+    fake.write_text(FAKE_PROGRAM)
+    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+    sandbox.add_supply("BAT0", "Battery")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert sandbox.args("cbatticon") is None
+    assert "cbatticon" not in AUTOSTART_SH.read_text()
+
+
+def test_runtime_dependencies_are_declared_packages() -> None:
+    packages = (ROOT / "packages" / "apt.txt").read_text().split()
+    # With cbatticon gone, UPower's CriticalPowerAction is what shuts down or
+    # hibernates a laptop on a critical battery, so it must be installed.
+    assert "upower" in packages
+    # udiskie --appindicator fails or shows no icon without this typelib.
+    assert "gir1.2-ayatanaappindicator3-0.1" in packages
+    # autostart.sh starts mako; notify-send is how scripts and users test it.
+    assert "mako-notifier" in packages
+    assert "libnotify-bin" in packages
 
 
 @pytest.mark.parametrize(
-    "supplies",
-    [[], [("AC", "Mains")], [("AC", "Mains"), ("usb", "USB")]],
-    ids=["no-supplies", "mains-only", "mains-and-usb"],
+    "missing", ["gnome-keyring-daemon", "pasystray", "udiskie", "systemctl", "mako"]
 )
-def test_no_battery_skips_cbatticon_and_starts_the_rest(
-    sandbox: Sandbox, supplies: list[tuple[str, str]]
-) -> None:
-    for name, supply_type in supplies:
-        sandbox.add_supply(name, supply_type)
-    result = sandbox.run()
-    assert result.returncode == 0, result.stderr
-    assert sandbox.args("cbatticon") is None
-    assert "no battery" in result.stdout
-    assert sandbox.args("nm-applet") == ""
-
-
-def test_missing_power_supply_dir_skips_cbatticon(sandbox: Sandbox) -> None:
-    sandbox.power.rmdir()
-    result = sandbox.run()
-    assert result.returncode == 0, result.stderr
-    assert sandbox.args("cbatticon") is None
-    assert "no battery" in result.stdout
-
-
-@pytest.mark.parametrize("missing", ["gnome-keyring-daemon", "cbatticon", "udiskie"])
 def test_missing_program_is_reported_and_the_rest_still_start(
     sandbox: Sandbox, missing: str
 ) -> None:
-    sandbox.add_supply("BAT0", "Battery")
     sandbox.remove_program(missing)
     result = sandbox.run()
     assert result.returncode == 0, result.stderr
@@ -221,3 +222,16 @@ def test_missing_program_is_reported_and_the_rest_still_start(
     for program in PROGRAMS:
         if program != missing:
             assert sandbox.args(program) is not None, program
+
+
+def test_a_failing_portal_restart_is_reported_and_the_rest_still_start(
+    sandbox: Sandbox,
+) -> None:
+    # systemctl exits non-zero when a portal unit is not installed.
+    failing = sandbox.fakebin / "systemctl"
+    failing.write_text(FAKE_PROGRAM + "exit 5\n")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "autostart: systemctl failed with exit status 5\n"
+    for program in PROGRAMS:
+        assert sandbox.args(program) is not None, program

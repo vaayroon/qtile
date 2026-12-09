@@ -1,0 +1,156 @@
+"""Tests for ``src/utils/screen_focus.py``: focus by position and primary."""
+
+from types import SimpleNamespace
+
+import libqtile.core.manager  # noqa: F401  (as in Qtile: scratchpad imports cleanly)
+import pytest
+from src.utils.screen_focus import (
+    focus_primary_screen,
+    focus_screen_from_left,
+    show_groups_from_left,
+    startup_group_order,
+)
+
+
+class FakeQtile:
+    def __init__(self, *screens: SimpleNamespace) -> None:
+        self.screens = list(screens)
+        self.focused: list[int] = []
+
+    def focus_screen(self, n: int) -> None:
+        self.focused.append(n)
+
+
+def _screen(x: int, port: str, serial: str | None = None) -> SimpleNamespace:
+    return SimpleNamespace(x=x, y=0, output=SimpleNamespace(port=port, serial=serial))
+
+
+@pytest.fixture(autouse=True)
+def _clean_env(monkeypatch):
+    for name in (
+        "QTILE_PRIMARY_MONITOR",
+        "QTILE_SCREEN_GROUPS",
+        "QTILE_SCREEN_SERIAL_ORDER",
+        "QTILE_SCREEN_PORT_ORDER",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.parametrize(("n", "expected"), [(0, 1), (1, 0), (2, 2)])
+def test_focus_from_left_follows_positions_not_screen_numbers(n, expected):
+    # Measured live: Qtile numbers screens in detection order, so screen 0
+    # can be the right monitor.
+    qtile = FakeQtile(_screen(1920, "DP-1"), _screen(0, "DP-2"), _screen(3840, "X"))
+
+    focus_screen_from_left(qtile, n)
+
+    assert qtile.focused == [expected]
+
+
+def test_focus_from_left_without_that_many_monitors_does_nothing():
+    qtile = FakeQtile(_screen(0, "DP-1"), _screen(1920, "DP-2"))
+
+    focus_screen_from_left(qtile, 2)
+
+    assert qtile.focused == []
+
+
+def test_focus_primary_goes_to_the_configured_monitor(monkeypatch):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "0x2,0x1")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "0x1")
+    qtile = FakeQtile(_screen(1920, "DP-1", "0x1"), _screen(0, "DP-2", "0x2"))
+
+    focus_primary_screen(qtile)
+
+    assert qtile.focused == [0]
+
+
+def test_focus_primary_defaults_to_the_first_in_the_configured_order(monkeypatch):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "0x2,0x1")
+    qtile = FakeQtile(_screen(1920, "DP-1", "0x1"), _screen(0, "DP-2", "0x2"))
+
+    focus_primary_screen(qtile)
+
+    assert qtile.focused == [1]
+
+
+class FakeGroup:
+    def __init__(self, qtile: FakeQtile, name: str) -> None:
+        self.qtile = qtile
+        self.name = name
+
+    def toscreen(self, screen: int) -> None:
+        # Like Qtile: a group already shown elsewhere swaps with this screen's.
+        screens = self.qtile.screens
+        current = next((s for s in screens if s.group is self), None)
+        if current is not None:
+            current.group = screens[screen].group
+        screens[screen].group = self
+
+
+def _qtile_with_groups(screens: list[SimpleNamespace], count: int) -> FakeQtile:
+    qtile = FakeQtile(*screens)
+    qtile.groups = [FakeGroup(qtile, f"g{n}") for n in range(1, count + 1)]
+    for screen, group in zip(qtile.screens, qtile.groups, strict=False):
+        screen.group = group
+    return qtile
+
+
+def _shown(qtile: FakeQtile, ports: list[str]) -> list[str]:
+    by_port = {screen.output.port: screen.group.name for screen in qtile.screens}
+    return [by_port[port] for port in ports]
+
+
+@pytest.mark.parametrize(
+    ("spec", "expected"),
+    [
+        ("", [0, 1, 2, 3]),
+        ("2,1", [1, 0, 2, 3]),
+        ("3", [2, 0, 1, 3]),
+        # Unknown, out-of-range and repeated numbers are skipped.
+        ("x, 9, 0, 2, 2", [1, 0, 2, 3]),
+        # "²" passes str.isdigit() but int() rejects it.
+        ("², 2", [1, 0, 2, 3]),
+    ],
+)
+def test_startup_group_order_reads_workspace_numbers_left_to_right(spec, expected):
+    assert startup_group_order(spec, 4) == expected
+
+
+def test_workspaces_go_left_to_right_by_default():
+    # Measured live: Qtile gave workspace 1 to the first output detected, the
+    # right monitor, because it numbers screens in detection order.
+    qtile = _qtile_with_groups([_screen(1920, "DP-1"), _screen(0, "DP-2")], 7)
+
+    show_groups_from_left(qtile, ["DP-2", "DP-1"])
+
+    assert _shown(qtile, ["DP-2", "DP-1"]) == ["g1", "g2"]
+
+
+def test_workspaces_per_monitor_come_from_qtile_screen_groups(monkeypatch):
+    monkeypatch.setenv("QTILE_SCREEN_GROUPS", "3,5")
+    qtile = _qtile_with_groups([_screen(1920, "DP-1"), _screen(0, "DP-2")], 7)
+
+    show_groups_from_left(qtile, ["DP-2", "DP-1"])
+
+    assert _shown(qtile, ["DP-2", "DP-1"]) == ["g3", "g5"]
+
+
+def test_scratchpads_are_not_workspaces():
+    from libqtile.scratchpad import ScratchPad
+
+    qtile = _qtile_with_groups([_screen(0, "DP-1"), _screen(1920, "DP-2")], 3)
+    pad = ScratchPad("scratchpad")
+    qtile.groups.insert(0, pad)
+
+    show_groups_from_left(qtile, ["DP-1", "DP-2"])
+
+    assert _shown(qtile, ["DP-1", "DP-2"]) == ["g1", "g2"]
+
+
+def test_outputs_qtile_does_not_show_are_skipped():
+    qtile = _qtile_with_groups([_screen(0, "DP-1")], 3)
+
+    show_groups_from_left(qtile, ["HDMI-A-1", "DP-1"])
+
+    assert _shown(qtile, ["DP-1"]) == ["g1"]

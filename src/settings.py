@@ -1,8 +1,12 @@
+import logging
 import os
 from pathlib import Path
 from typing import Any
 
 from dotenv import dotenv_values
+
+# Same logger object qtile configures, without importing libqtile.
+logger = logging.getLogger("libqtile")
 
 # Mod key settings
 mod = "mod4"  # Sets mod key to SUPER/WINDOWS
@@ -21,9 +25,22 @@ for key, value in config.items():
     if value is not None:
         os.environ[key] = value
 
-# Terminal emulator. Defined after the .env load so QTILE_TERMINAL can override
-# it; an empty value falls back to the default.
-myTerm = os.environ.get("QTILE_TERMINAL") or "/usr/bin/qterminal"
+# Bar widgets open their tools in kitty: under Wayland `--class` sets the app_id
+# that the floating rule in config.py matches. qterminal cannot set a title or
+# class there (its -name/-title are xcb options), so the terminal is fixed.
+POPUP_WM_CLASS = "virtual-shell"
+
+if os.environ.get("QTILE_TERMINAL", "").strip():
+    logger.warning(
+        "settings: QTILE_TERMINAL is ignored; bar popups always open in kitty "
+        "(remove it from .env)"
+    )
+
+
+def popup_terminal(command: str) -> str:
+    """Command line that runs ``command`` in a floating kitty popup."""
+    return f"kitty --class {POPUP_WM_CLASS} -e {command}"
+
 
 # Layout theme settings
 layout_theme: dict[str, Any] = {

@@ -10,9 +10,7 @@ from src.utils.startup import (
     autostart_log_path,
     resolve_autostart_path,
     run_autostart,
-    run_command,
     run_steps,
-    set_root_background,
     spawn_detached,
 )
 
@@ -47,115 +45,6 @@ def test_module_has_no_libqtile_import() -> None:
 def test_logger_is_the_libqtile_logger() -> None:
     assert startup.logger is logging.getLogger("libqtile")
     assert startup.logger.name == "libqtile"
-
-
-# --- run_command -------------------------------------------------------------
-
-
-def test_run_command_success_returns_true_and_logs_debug(caplog) -> None:
-    with caplog.at_level(logging.DEBUG, logger="libqtile"):
-        assert run_command(["true"], label="probe") is True
-    (record,) = _records(caplog, logging.DEBUG)
-    assert record.name == "libqtile"
-    assert "probe" in record.getMessage()
-    assert not _records(caplog, logging.WARNING)
-
-
-@pytest.mark.parametrize(
-    ("returncode", "stderr"), [(1, ""), (3, "boom happened")], ids=["bare", "stderr"]
-)
-def test_run_command_nonzero_exit_warns_with_returncode_and_stderr(
-    caplog, tmp_path, returncode, stderr
-) -> None:
-    script = tmp_path / "fail.sh"
-    script.write_text(f"#!/bin/sh\necho '{stderr}' >&2\nexit {returncode}\n")
-    script.chmod(0o755)
-    with caplog.at_level(logging.DEBUG, logger="libqtile"):
-        assert run_command([str(script)], label="probe") is False
-    (record,) = _records(caplog, logging.WARNING)
-    assert record.name == "libqtile"
-    assert "probe" in record.getMessage()
-    assert f"returncode {returncode}" in record.getMessage()
-    assert stderr in record.getMessage()
-
-
-@pytest.mark.parametrize(
-    ("mode", "expected"),
-    [(None, "not found"), (0o644, "could not run")],
-    ids=["missing-binary", "non-executable-file"],
-)
-def test_run_command_unlaunchable_command_warns(
-    caplog, tmp_path, mode, expected
-) -> None:
-    target = tmp_path / "program"
-    if mode is not None:
-        target.write_text("not a program\n")
-        target.chmod(mode)
-    with caplog.at_level(logging.DEBUG, logger="libqtile"):
-        assert run_command([str(target)], label="probe") is False
-    (record,) = _records(caplog, logging.WARNING)
-    assert "probe" in record.getMessage()
-    assert expected in record.getMessage()
-    assert str(target) in record.getMessage()
-    assert not _records(caplog, logging.ERROR)
-
-
-def test_run_command_timeout_warns(caplog, monkeypatch) -> None:
-    def fake_run(*_args, **_kwargs):
-        raise subprocess.TimeoutExpired(cmd="slow", timeout=5.0)
-
-    monkeypatch.setattr(startup.subprocess, "run", fake_run)
-    with caplog.at_level(logging.DEBUG, logger="libqtile"):
-        assert run_command(["slow"], label="probe") is False
-    (record,) = _records(caplog, logging.WARNING)
-    assert "probe" in record.getMessage()
-
-
-def test_run_command_unexpected_exception_is_logged_not_raised(
-    caplog, monkeypatch
-) -> None:
-    def fake_run(*_args, **_kwargs):
-        raise RuntimeError("kaboom")
-
-    monkeypatch.setattr(startup.subprocess, "run", fake_run)
-    with caplog.at_level(logging.DEBUG, logger="libqtile"):
-        assert run_command(["x"], label="probe") is False
-    _assert_exception_logged(caplog, RuntimeError)
-
-
-def test_run_command_tolerates_non_utf8_output_on_success(caplog, tmp_path) -> None:
-    script = tmp_path / "noisy.sh"
-    script.write_text("#!/bin/sh\nprintf '\\377\\376' >&2\nexit 0\n")
-    script.chmod(0o755)
-    with caplog.at_level(logging.DEBUG, logger="libqtile"):
-        assert run_command([str(script)], label="probe") is True
-    assert not _records(caplog, logging.ERROR)
-    assert not _records(caplog, logging.WARNING)
-
-
-@pytest.mark.parametrize(
-    ("kwargs", "expected_timeout"),
-    [({"timeout": 2.5}, 2.5), ({}, 5.0)],
-    ids=["explicit", "default"],
-)
-def test_run_command_passes_timeout_and_closed_stdin(
-    monkeypatch, kwargs, expected_timeout
-) -> None:
-    seen: dict[str, object] = {}
-
-    def fake_run(cmd, **run_kwargs):
-        seen["cmd"] = cmd
-        seen.update(run_kwargs)
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(startup.subprocess, "run", fake_run)
-    assert run_command(["a", "b"], label="probe", **kwargs) is True
-    assert seen["cmd"] == ["a", "b"]
-    assert seen["timeout"] == expected_timeout
-    assert seen["stdin"] == subprocess.DEVNULL
-    assert seen["check"] is False
-    assert seen["capture_output"] is True
-    assert seen["text"] is True
 
 
 # --- spawn_detached ----------------------------------------------------------
@@ -533,20 +422,13 @@ def test_run_autostart_end_to_end_writes_script_output_to_log(
     assert log.read_text() == "started-by-autostart\n"
 
 
-# --- set_root_background -----------------------------------------------------
+# --- no X11 root window ------------------------------------------------------
 
 
-@pytest.mark.parametrize("outcome", [True, False])
-def test_set_root_background_runs_exact_xsetroot_command(monkeypatch, outcome) -> None:
-    calls: list[tuple[list[str], str]] = []
-
-    def fake_run(cmd, *, label, **_kwargs):
-        calls.append((list(cmd), label))
-        return outcome
-
-    monkeypatch.setattr(startup, "run_command", fake_run)
-    assert set_root_background() is outcome
-    assert calls == [(["xsetroot", "-solid", "#000000"], "root background")]
+def test_startup_no_longer_paints_the_x_root_window() -> None:
+    # Wayland has no root window: the screens paint their own background.
+    assert not hasattr(startup, "set_root_background")
+    assert "xsetroot" not in Path(startup.__file__).read_text(encoding="utf-8")
 
 
 # --- run_steps ---------------------------------------------------------------

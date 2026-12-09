@@ -1,15 +1,70 @@
-from libqtile import hook
+import asyncio
+
+from libqtile import hook, qtile
 from libqtile.log_utils import logger
+from libqtile.utils import create_task
 
 from utils.desktop_entries import refresh_desktop_entries
 from utils.scratchpads import load_scratchpads
-from utils.startup import run_autostart, run_steps, set_root_background
-from utils.system import apply_best_effort_layout
+from utils.screen_focus import focus_primary_screen, show_groups_from_left
+from utils.startup import run_autostart, run_steps
+from utils.system import apply_layout, outputs_from_left, run_wlr_randr
 
 
-def _apply_layout() -> None:
-    applied, source = apply_best_effort_layout()
+async def _apply_layout() -> None:
+    try:
+        applied, source = await apply_layout(run_wlr_randr)
+    except Exception:
+        logger.exception("startup: display layout failed")
+        return
     logger.info("Display layout applied=%s source=%s", applied, source)
+
+
+# The running layout task, and whether a screen change arrived during it.
+_layout_task: asyncio.Task[None] | None = None
+_layout_again = False
+
+
+async def _layout_until_settled() -> None:
+    global _layout_again
+    await _apply_layout()
+    while _layout_again:
+        _layout_again = False
+        await _apply_layout()
+
+
+def schedule_layout() -> asyncio.Task[None] | None:
+    """Apply the monitor layout as a task on Qtile's event loop.
+
+    wlr-randr talks to this very compositor, so the hook must return and let
+    the loop serve it instead of waiting for it. A call while a run is in
+    progress never starts a second one: the run repeats once it ends, so it
+    sees the latest outputs.
+    """
+    global _layout_task, _layout_again
+    if _layout_task is not None and not _layout_task.done():
+        _layout_again = True
+        return _layout_task
+    _layout_task = create_task(_layout_until_settled())
+    return _layout_task
+
+
+async def _startup_screens() -> None:
+    layout = schedule_layout()
+    if layout is not None:
+        await layout
+    ports = await outputs_from_left(run_wlr_randr)
+    run_steps([("workspaces", lambda: show_groups_from_left(qtile, ports))])
+
+
+def schedule_startup_screens() -> asyncio.Task[None] | None:
+    """Place the monitors, then show the workspaces from left to right."""
+    return create_task(_startup_screens())
+
+
+def focus_primary() -> None:
+    """Start the keyboard on the monitor with the main bar."""
+    focus_primary_screen(qtile)
 
 
 @hook.subscribe.startup_once
@@ -17,11 +72,19 @@ def start_once() -> None:
     # Each step is isolated: one failing never skips the others.
     run_steps(
         [
-            ("layout", _apply_layout),
-            ("root background", set_root_background),
+            ("layout", schedule_startup_screens),
+            ("focus primary", focus_primary),
             ("autostart", run_autostart),
         ]
     )
+
+
+@hook.subscribe.screen_change
+def on_screen_change(_event: object) -> None:
+    # wlroots places an output plugged in later to the right of the others;
+    # the layout puts it back in the configured order. Applying the layout is
+    # itself a screen change, so apply_layout leaves a layout in place alone.
+    run_steps([("layout", schedule_layout)])
 
 
 def _refresh_launchers() -> None:

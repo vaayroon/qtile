@@ -6,6 +6,7 @@ the hook again afterwards so the global hook registry stays clean.
 """
 
 import ast
+import asyncio
 import importlib.util
 import logging
 import subprocess
@@ -96,6 +97,7 @@ def hooks_module(monkeypatch, request):
         finally:
             hook.unsubscribe.startup_once(module.start_once)
             hook.unsubscribe.startup(module.on_startup)
+            hook.unsubscribe.screen_change(module.on_screen_change)
     finally:
         for name in set(sys.modules) - before:
             if name == "utils" or name.startswith("utils."):
@@ -104,24 +106,22 @@ def hooks_module(monkeypatch, request):
 
 @pytest.fixture
 def steps(hooks_module, monkeypatch) -> list[str]:
-    """Replaces the three startup steps with recorders; returns the call log."""
+    """Replaces the startup steps with recorders; returns the call log."""
     ran: list[str] = []
 
-    def layout() -> tuple[bool, str]:
+    def layout() -> None:
         ran.append("layout")
-        return True, "test"
-
-    def background() -> bool:
-        ran.append("background")
-        return True
 
     def autostart() -> bool:
         ran.append("autostart")
         return True
 
-    monkeypatch.setattr(hooks_module, "apply_best_effort_layout", layout)
-    monkeypatch.setattr(hooks_module, "set_root_background", background)
+    def focus() -> None:
+        ran.append("focus")
+
+    monkeypatch.setattr(hooks_module, "schedule_startup_screens", layout)
     monkeypatch.setattr(hooks_module, "run_autostart", autostart)
+    monkeypatch.setattr(hooks_module, "focus_primary", focus)
     return ran
 
 
@@ -138,16 +138,16 @@ def test_start_once_is_subscribed_to_startup_once(hooks_module) -> None:
 
 def test_start_once_runs_steps_in_order(hooks_module, steps) -> None:
     hooks_module.start_once()
-    assert steps == ["layout", "background", "autostart"]
+    assert steps == ["layout", "focus", "autostart"]
 
 
-@pytest.mark.parametrize("failing", ["layout", "background", "autostart"])
+@pytest.mark.parametrize("failing", ["layout", "focus", "autostart"])
 def test_start_once_isolates_a_raising_step(
     hooks_module, steps, monkeypatch, caplog, failing
 ) -> None:
     attr = {
-        "layout": "apply_best_effort_layout",
-        "background": "set_root_background",
+        "layout": "schedule_startup_screens",
+        "focus": "focus_primary",
         "autostart": "run_autostart",
     }[failing]
 
@@ -158,11 +158,224 @@ def test_start_once_isolates_a_raising_step(
     monkeypatch.setattr(hooks_module, attr, explode)
     with caplog.at_level(logging.DEBUG, logger="libqtile"):
         hooks_module.start_once()
-    assert steps == ["layout", "background", "autostart"]
+    assert steps == ["layout", "focus", "autostart"]
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert len(errors) == 1
     assert errors[0].exc_info is not None
     assert errors[0].exc_info[0] is RuntimeError
+
+
+def test_focus_primary_focuses_the_primary_screen_of_qtile(
+    hooks_module, monkeypatch
+) -> None:
+    # At login the keyboard starts on the monitor with the main bar, not on
+    # whichever output Qtile detected first.
+    seen: list[object] = []
+    monkeypatch.setattr(hooks_module, "focus_primary_screen", seen.append)
+
+    hooks_module.focus_primary()
+
+    assert seen == [hooks_module.qtile]
+
+
+def test_start_once_no_longer_paints_the_x_root_window(hooks_module) -> None:
+    assert not hasattr(hooks_module, "set_root_background")
+
+
+def test_schedule_layout_runs_wlr_randr_in_the_background(
+    hooks_module, monkeypatch, caplog
+) -> None:
+    # The compositor's event loop must keep running while wlr-randr talks to
+    # it, so the layout is a task, not a blocking call inside the hook.
+    seen: list[object] = []
+
+    async def fake_apply_layout(run) -> tuple[bool, str]:
+        seen.append(run)
+        return True, "wlr-randr --output DP-1 --on"
+
+    monkeypatch.setattr(hooks_module, "apply_layout", fake_apply_layout)
+
+    async def main() -> list[object]:
+        task = hooks_module.schedule_layout()
+        before = list(seen)
+        await task
+        return before
+
+    with caplog.at_level(logging.INFO, logger="libqtile"):
+        before = asyncio.run(main())
+
+    assert before == []
+    assert seen == [hooks_module.run_wlr_randr]
+    assert "applied=True" in caplog.text
+
+
+def test_schedule_layout_logs_a_raising_layout(
+    hooks_module, monkeypatch, caplog
+) -> None:
+    async def explode(_run) -> tuple[bool, str]:
+        raise RuntimeError("layout exploded")
+
+    monkeypatch.setattr(hooks_module, "apply_layout", explode)
+
+    async def main() -> None:
+        await hooks_module.schedule_layout()
+
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        asyncio.run(main())
+
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert errors[0].exc_info[0] is RuntimeError
+
+
+def test_startup_screens_show_the_workspaces_once_the_layout_is_in_place(
+    hooks_module, monkeypatch
+) -> None:
+    # Qtile hands out workspaces before the layout moves the monitors, so they
+    # are shown again from left to right once wlr-randr has placed them.
+    events: list[object] = []
+
+    async def fake_apply_layout(_run) -> tuple[bool, str]:
+        events.append("layout")
+        return True, "wlr-randr ..."
+
+    async def fake_outputs_from_left(run) -> list[str]:
+        events.append(("query", run))
+        return ["DP-2", "DP-1"]
+
+    def fake_show(qtile, ports) -> None:
+        events.append(("groups", qtile, ports))
+
+    monkeypatch.setattr(hooks_module, "apply_layout", fake_apply_layout)
+    monkeypatch.setattr(hooks_module, "outputs_from_left", fake_outputs_from_left)
+    monkeypatch.setattr(hooks_module, "show_groups_from_left", fake_show)
+
+    async def main() -> None:
+        await hooks_module.schedule_startup_screens()
+
+    asyncio.run(main())
+
+    assert events == [
+        "layout",
+        ("query", hooks_module.run_wlr_randr),
+        ("groups", hooks_module.qtile, ["DP-2", "DP-1"]),
+    ]
+
+
+def test_startup_screens_log_a_raising_workspace_step(
+    hooks_module, monkeypatch, caplog
+) -> None:
+    async def fake_apply_layout(_run) -> tuple[bool, str]:
+        return True, "already-in-place"
+
+    async def fake_outputs_from_left(_run) -> list[str]:
+        return ["DP-1"]
+
+    def explode(_qtile, _ports) -> None:
+        raise RuntimeError("groups exploded")
+
+    monkeypatch.setattr(hooks_module, "apply_layout", fake_apply_layout)
+    monkeypatch.setattr(hooks_module, "outputs_from_left", fake_outputs_from_left)
+    monkeypatch.setattr(hooks_module, "show_groups_from_left", explode)
+
+    async def main() -> None:
+        await hooks_module.schedule_startup_screens()
+
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        asyncio.run(main())
+
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert errors[0].exc_info[0] is RuntimeError
+
+
+def test_on_screen_change_is_subscribed_to_screen_change(hooks_module) -> None:
+    # Outputs plugged in after startup are placed by wlroots to the right of
+    # the others; only a new layout run puts them back in the configured order.
+    from libqtile import hook
+
+    assert hooks_module.on_screen_change in hook.subscriptions["qtile"]["screen_change"]
+
+
+def test_on_screen_change_schedules_the_layout(hooks_module, monkeypatch) -> None:
+    # Only the layout: a hotplug never moves the workspaces the user is on.
+    ran: list[str] = []
+    monkeypatch.setattr(hooks_module, "schedule_layout", lambda: ran.append("layout"))
+    monkeypatch.setattr(
+        hooks_module, "schedule_startup_screens", lambda: ran.append("startup")
+    )
+
+    hooks_module.on_screen_change(None)
+
+    assert ran == ["layout"]
+
+
+def test_on_screen_change_isolates_a_raising_layout(
+    hooks_module, monkeypatch, caplog
+) -> None:
+    def explode():
+        raise RuntimeError("layout exploded")
+
+    monkeypatch.setattr(hooks_module, "schedule_layout", explode)
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        hooks_module.on_screen_change(None)
+
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert errors[0].exc_info[0] is RuntimeError
+
+
+def test_schedule_layout_never_runs_two_layouts_at_once(
+    hooks_module, monkeypatch
+) -> None:
+    # A screen change while wlr-randr runs must not start a second, racing
+    # run; it runs once more afterwards, so the last change is not missed.
+    active = 0
+    peak = 0
+    runs = 0
+
+    async def fake_apply_layout(_run) -> tuple[bool, str]:
+        nonlocal active, peak, runs
+        active += 1
+        runs += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+        return True, "already-in-place"
+
+    monkeypatch.setattr(hooks_module, "apply_layout", fake_apply_layout)
+
+    async def main() -> None:
+        first = hooks_module.schedule_layout()
+        for _ in range(3):
+            hooks_module.schedule_layout()
+        await first
+
+    asyncio.run(main())
+
+    assert peak == 1
+    assert runs == 2
+
+
+def test_schedule_layout_starts_again_after_a_finished_run(
+    hooks_module, monkeypatch
+) -> None:
+    runs = 0
+
+    async def fake_apply_layout(_run) -> tuple[bool, str]:
+        nonlocal runs
+        runs += 1
+        return True, "already-in-place"
+
+    monkeypatch.setattr(hooks_module, "apply_layout", fake_apply_layout)
+
+    async def main() -> None:
+        await hooks_module.schedule_layout()
+        await hooks_module.schedule_layout()
+
+    asyncio.run(main())
+
+    assert runs == 2
 
 
 def test_on_startup_is_subscribed_to_startup(hooks_module) -> None:

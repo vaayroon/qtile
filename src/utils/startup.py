@@ -1,11 +1,11 @@
 """Never-raise helpers for Qtile startup side effects.
 
-Blocking and detached subprocess helpers plus the thin startup steps built on
-them (root background, autostart script). This module MUST NOT import
+Detached subprocess helpers plus the thin startup steps built on
+them (the autostart script). This module MUST NOT import
 ``libqtile``: Qtile wiring lives in ``modules.hooks``.
 
-Never-crash contract: the entry points (`run_command`, `spawn_detached`,
-`run_autostart`, `set_root_background`, `run_steps`) catch every exception and
+Never-crash contract: the entry points (`spawn_detached`,
+`run_autostart`, `run_steps`) catch every exception and
 log it, so a failing startup step can never take Qtile down or skip later
 steps. The path helpers (`resolve_autostart_path`, `autostart_log_path`) are
 plain lookups that may raise (e.g. `~nouser` or an unknown home directory);
@@ -25,45 +25,6 @@ logger = logging.getLogger("libqtile")
 _REPO_ROOT = Path(__file__).resolve().parents[2]  # src/utils/startup.py -> repo
 DEFAULT_AUTOSTART = _REPO_ROOT / "autostart.sh"
 AUTOSTART_ENV = "QTILE_AUTOSTART_PATH"
-
-
-def run_command(cmd: Sequence[str], *, label: str, timeout: float = 5.0) -> bool:
-    """Run `cmd` to completion; True only on exit status 0. Never raises.
-
-    Blocks the caller (Qtile's event loop), hence the timeout.
-    """
-    try:
-        proc = subprocess.run(
-            list(cmd),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            errors="replace",  # stray non-UTF-8 output must not fail the step
-            timeout=timeout,
-            check=False,
-        )
-    except FileNotFoundError:
-        logger.warning("startup: %s: command not found: %s", label, cmd[0])
-        return False
-    except subprocess.TimeoutExpired:
-        logger.warning("startup: %s: timed out after %ss", label, timeout)
-        return False
-    except (OSError, subprocess.SubprocessError) as exc:
-        logger.warning("startup: %s: could not run %s: %s", label, cmd[0], exc)
-        return False
-    except Exception:
-        logger.exception("startup: %s: unexpected error", label)
-        return False
-    if proc.returncode != 0:
-        logger.warning(
-            "startup: %s: exited with returncode %s: %s",
-            label,
-            proc.returncode,
-            proc.stderr.strip(),
-        )
-        return False
-    logger.debug("startup: %s: ok", label)
-    return True
 
 
 def spawn_detached(
@@ -157,11 +118,6 @@ def run_autostart() -> bool:
     except Exception:
         logger.exception("startup: autostart: unexpected error")
         return False
-
-
-def set_root_background() -> bool:
-    """Paint the X root window black."""
-    return run_command(["xsetroot", "-solid", "#000000"], label="root background")
 
 
 def run_steps(steps: Iterable[tuple[str, Callable[[], object]]]) -> None:

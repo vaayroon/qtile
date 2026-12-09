@@ -44,7 +44,6 @@ key = "n"
 [[scratchpad]]
 name = "private"
 command = "brave-browser-stable --new-window --incognito"
-match_wm_class = "brave-browser"
 profile_dir = "~/.local/share/qtile/scratchpad/brave-private"
 label = "Scratchpad Private Browser"
 icon = "brave-browser"
@@ -53,7 +52,7 @@ key = "b"
 [[scratchpad]]
 name = "calc"
 command = "gnome-calculator"
-match_wm_class = "gnome-calculator"
+match_wm_class = "org.gnome.Calculator"
 label = "Scratchpad Calculator"
 icon = "org.gnome.Calculator"
 x = 0.375

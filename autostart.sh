@@ -7,9 +7,6 @@
 # it needs neither zsh nor bash. Every program is optional: a missing one is
 # reported in the log and skipped, and the rest still start.
 
-# POWER_SUPPLY_DIR only exists so the tests can point at a fake sysfs.
-POWER_SUPPLY_DIR="${POWER_SUPPLY_DIR:-/sys/class/power_supply}"
-
 # Start a program in the background, or report it as missing.
 start() {
     if command -v "$1" >/dev/null 2>&1; then
@@ -19,41 +16,42 @@ start() {
     fi
 }
 
-# Print the name of the first power supply (in name order) whose type is
-# Battery. AC adapters (Mains), USB supplies and the batteries of peripherals
-# such as wireless mice (scope Device) are skipped.
-first_battery() {
-    for supply in "$POWER_SUPPLY_DIR"/*; do
-        [ -r "$supply/type" ] || continue
-        # No "|| continue": read fails on a last line without a newline, but
-        # it still sets the variable.
-        read -r supply_type < "$supply/type"
-        supply_scope=
-        if [ -r "$supply/scope" ]; then
-            read -r supply_scope < "$supply/scope"
-        fi
-        if [ "$supply_type" = Battery ] && [ "$supply_scope" != Device ]; then
-            echo "${supply##*/}"
-            return 0
-        fi
-    done
-    return 1
+# Run a program and wait for it, or report it as missing or failed.
+run() {
+    if command -v "$1" >/dev/null 2>&1; then
+        "$@" || echo "autostart: $1 failed with exit status $?"
+    else
+        echo "autostart: $1 not found, skipping"
+    fi
 }
 
-##### Environment for gnome-keyring-daemon #####
+##### Environment for D-Bus and systemd user services #####
 
+# The whole environment for D-Bus activated services such as the keyring.
 start dbus-update-activation-environment --all
+# systemd user services only get what the screen-sharing portals need
+# (xdg-desktop-portal and xdg-desktop-portal-wlr): the compositor's socket and
+# the desktop name that selects qtile-portals.conf. Ubuntu's Xsession.d also
+# passes systemd only a minimal subset. It runs in the foreground so the
+# portals below restart with this session's values.
+run dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP
+# The portals are systemd user services that outlive a logout. After a new
+# login they are still bound to the previous compositor, so screen sharing
+# offers no monitor. Restart them on this one. --no-block queues the restarts
+# without waiting, so a portal stuck on the compositor does not hold up the
+# keyring and the tray applets below.
+run systemctl --user --no-block restart xdg-desktop-portal-wlr xdg-desktop-portal-gtk xdg-desktop-portal
 start gnome-keyring-daemon --start --components=secrets
 
-##### Systray icons #####
+##### Notifications #####
 
-### Battery icon (skipped on machines without a battery)
-battery="$(first_battery)"
-if [ -n "$battery" ]; then
-    start cbatticon -d -u 5 -r 3 -c "poweroff" -l 15 -o "brightnessctl set 20%" "$battery"
-else
-    echo "autostart: no battery in ${POWER_SUPPLY_DIR}, skipping cbatticon"
-fi
+# Shows the pop-ups from notify-send and apps. notification-daemon crashes
+# under Wayland; mako is a native Wayland daemon.
+start mako
+
+##### Tray applets (StatusNotifierItem) #####
+
+# The battery is the bar's Battery widget, not a tray applet.
 
 ### Volume icon
 # Only new-device pop-ups: the default one on scroll covers the icon and
@@ -61,7 +59,8 @@ fi
 start pasystray --notify=none --notify=new
 
 ### Disk manager
-start udiskie -t
+# --appindicator: its default GtkStatusIcon (XEmbed) cannot show on Wayland.
+start udiskie -t --appindicator
 
 ### Network manager
 start nm-applet

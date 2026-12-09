@@ -1,38 +1,35 @@
 """Unit tests for ``src/utils/system.py``.
 
-Nothing here touches the real machine. ``xrandr`` is never spawned: the
-``subprocess`` functions are replaced on the module under test with fakes that
-record their argv and return canned ``CompletedProcess`` objects (or raise).
+Nothing here touches the real machine. ``wlr-randr`` is never spawned: the
+async layout entry point takes its process runner as a parameter, and the tests
+pass fakes that record their argv and return canned results (or raise).
 ``/proc`` is never read: the module's ``Path`` name is redirected into
 ``tmp_path`` so the lid-state lookup walks a fake tree. The environment
 variables the code reads are cleared by an autouse fixture, because a
 developer's shell may export them; each test sets only what it depends on.
-Every test therefore passes identically on a CI runner with no X server and no
-``xrandr`` binary.
+Every test therefore passes identically on a CI runner with no compositor and
+no ``wlr-randr`` binary.
 """
 
-import errno
-import subprocess
+import asyncio
+import json
+import time
 
 import pytest
+from libqtile.utils import ASYNC_PIDS, reap_zombies
 from src.utils import system
 from src.utils.system import (
     MonitorInfo,
-    _build_dynamic_layout_command,
     _internal_output_overrides,
     _is_internal_output,
-    _legacy_fallback_commands,
     _monitor_sort_key,
-    _parse_mode_width,
     _port_priority,
-    _primary_output_name,
     _read_lid_state,
-    _run_xrandr_props,
-    _serial_from_edid,
     _serial_priority,
-    apply_best_effort_layout,
-    detect_connected_monitors,
-    effective_monitor_count,
+    apply_layout,
+    build_layout_command,
+    order_monitors,
+    parse_wlr_randr_json,
     select_layout_monitors,
 )
 
@@ -43,200 +40,73 @@ def _clean_env(monkeypatch):
         "QTILE_INTERNAL_OUTPUTS",
         "QTILE_SCREEN_SERIAL_ORDER",
         "QTILE_SCREEN_PORT_ORDER",
-        "QTILE_PRIMARY_MONITOR",
     ):
         monkeypatch.delenv(name, raising=False)
 
 
-def test_primary_output_name_single_monitor_ignores_env(monkeypatch):
-    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "HDMI-0")
-
-    assert _primary_output_name(["DP-2"]) == "DP-2"
-
-
-def test_primary_output_name_multi_monitor_returns_env_match(monkeypatch):
-    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "DP-1")
-
-    assert _primary_output_name(["DP-1", "HDMI-1"]) == "DP-1"
-
-
-def test_primary_output_name_multi_monitor_env_not_set_uses_heuristic(monkeypatch):
-    monkeypatch.delenv("QTILE_PRIMARY_MONITOR", raising=False)
-
-    assert _primary_output_name(["DP-1", "HDMI-0"]) == "HDMI-0"
-
-
-def test_primary_output_name_multi_monitor_empty_env_uses_heuristic(monkeypatch):
-    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "")
-
-    assert _primary_output_name(["DP-1", "HDMI-0"]) == "HDMI-0"
-
-
-def test_primary_output_name_multi_monitor_whitespace_env_uses_heuristic(monkeypatch):
-    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "   ")
-
-    assert _primary_output_name(["DP-1", "HDMI-0"]) == "HDMI-0"
-
-
-def test_primary_output_name_multi_monitor_invalid_env_uses_heuristic(monkeypatch):
-    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "FAKE-99")
-
-    assert _primary_output_name(["DP-1", "HDMI-0"]) == "HDMI-0"
-
-
 # --- helpers -----------------------------------------------------------------
-
-EDID_HEADER = bytes.fromhex("00ffffffffffff00")
-
-
-def _edid_lines(serial_bytes: bytes) -> list[str]:
-    """128-byte EDID as xrandr prints it: 8 lines of 32 hex chars, two tabs."""
-    blob = bytearray(128)
-    blob[0:8] = EDID_HEADER
-    blob[12:16] = serial_bytes
-    hex_blob = blob.hex()
-    return ["\t\t" + hex_blob[i : i + 32] for i in range(0, len(hex_blob), 32)]
-
-
-def _xrandr(*lines: str) -> str:
-    return "\n".join(lines) + "\n"
 
 
 def _mon(
     name: str,
     *,
     serial: str | None = None,
-    mode: str | None = "1920x1080+0+0",
+    width: int = 1920,
     internal: bool = False,
 ) -> MonitorInfo:
-    return MonitorInfo(
-        name=name, connected=True, mode=mode, serial=serial, is_internal=internal
-    )
+    return MonitorInfo(name=name, width=width, serial=serial, is_internal=internal)
 
 
 def _names(monitors: list[MonitorInfo]) -> list[str]:
     return [monitor.name for monitor in monitors]
 
 
-def _primary_of(command: list[str]) -> str:
-    """Name of the output the ``--primary`` flag belongs to."""
-    index = command.index("--primary")
-    while command[index] != "--output":
-        index -= 1
-    return command[index + 1]
+def _mode(width: int, height: int, *, preferred=False, current=False) -> dict:
+    return {
+        "width": width,
+        "height": height,
+        "refresh": 60.0,
+        "preferred": preferred,
+        "current": current,
+    }
 
 
-SERIAL_A = b"\x01\x02\x03\x04"  # little endian -> 67305985
-SERIAL_B = b"\x0a\x00\x00\x00"  # little endian -> 10
-
-LAPTOP_AND_HDMI = _xrandr(
-    "Screen 0: minimum 8 x 8, current 3840 x 1080, maximum 32767 x 32767",
-    "eDP-1 connected primary 1920x1080+0+0 (normal left inverted right x axis"
-    " y axis) 344mm x 194mm",
-    "\tEDID: ",
-    *_edid_lines(SERIAL_A),
-    "\tnon-desktop: 0 ",
-    "\tscaling mode: Full aspect ",
-    "   1920x1080     60.00*+  59.97  ",
-    "   1680x1050     59.88  ",
-    "HDMI-0 connected 1920x1080+1920+0 (normal left inverted right x axis"
-    " y axis) 527mm x 296mm",
-    "\tEDID: ",
-    *_edid_lines(SERIAL_B),
-    "\tnon-desktop: 0 ",
-    "   1920x1080     60.00*+  50.00    59.94  ",
-    "DP-0 disconnected (normal left inverted right x axis y axis)",
-    "DP-1 disconnected (normal left inverted right x axis y axis)",
-)
-
-# Real xrandr prints no EDID for a disconnected port, only connector properties.
-DISCONNECTED_WITH_PROPERTIES = _xrandr(
-    "Screen 0: minimum 8 x 8, current 1920 x 1080, maximum 32767 x 32767",
-    "DP-0 disconnected (normal left inverted right x axis y axis)",
-    "\tlink-status: Good ",
-    "\tCONNECTOR_ID: 95 ",
-    "\tnon-desktop: 0 ",
-    "HDMI-0 connected primary 1920x1080+0+0 (normal left inverted right x axis"
-    " y axis) 527mm x 296mm",
-    "\tnon-desktop: 0 ",
-    "   1920x1080     60.00*+  50.00  ",
-)
-
-# xrandr itself never prints this line; the parser accepts it as an explicit
-# serial property, so the branch is pinned here on its own.
-SERIAL_PROPERTY_ONLY = _xrandr(
-    "Screen 0: minimum 8 x 8, current 1920 x 1080, maximum 32767 x 32767",
-    "HDMI-0 connected 1920x1080+0+0 (normal left inverted right x axis y axis)",
-    "\tserial number: SN12345 ",
-    "\tnon-desktop: 0 ",
-)
-
-NO_GEOMETRY_AND_ZERO_SERIAL = _xrandr(
-    "Screen 0: minimum 8 x 8, current 1920 x 1080, maximum 32767 x 32767",
-    "HDMI-1 connected (normal left inverted right x axis y axis)",
-    "\tnon-desktop: 0 ",
-    "DP-2 connected 2560x1440+0+0 (normal left inverted right x axis y axis)"
-    " 597mm x 336mm",
-    "\tEDID: ",
-    *_edid_lines(b"\x00\x00\x00\x00"),
-    "\tnon-desktop: 0 ",
-    "   2560x1440     59.95*+  ",
-)
-
-# The EDID block is the last thing before the next port header, so it is
-# flushed by the header and not by a property line.
-EDID_BEFORE_HEADER = _xrandr(
-    "Screen 0: minimum 8 x 8, current 1920 x 1080, maximum 32767 x 32767",
-    "DP-1 connected 1920x1080+0+0 (normal left inverted right x axis y axis)",
-    "\tEDID: ",
-    *_edid_lines(SERIAL_A),
-    "DP-3 connected 1920x1080+1920+0 (normal left inverted right x axis y axis)",
-)
+def _head(
+    name: str,
+    *,
+    serial: str | None = "",
+    enabled: bool = True,
+    modes: list[dict] | None = None,
+    scale: float = 1.0,
+    x: int = 0,
+) -> dict:
+    """One output as ``wlr-randr --json`` 0.4.1 prints it."""
+    head = {
+        "name": name,
+        "description": f"{name} description",
+        "make": "make",
+        "model": "model",
+        "serial": serial,
+        "physical_size": {"width": 600, "height": 340},
+        "enabled": enabled,
+        "modes": modes
+        if modes is not None
+        else [_mode(1920, 1080, preferred=True, current=enabled)],
+    }
+    if enabled:
+        head.update(
+            {
+                "position": {"x": x, "y": 0},
+                "transform": "normal",
+                "scale": scale,
+                "adaptive_sync": False,
+            }
+        )
+    return head
 
 
-# --- _parse_mode_width -------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("mode", "expected"),
-    [
-        (None, 1920),
-        ("", 1920),
-        ("2560x1440+0+0", 2560),
-        ("abcx100+0+0", 1920),
-        ("320x200+0+0", 640),
-    ],
-)
-def test_parse_mode_width(mode, expected):
-    assert _parse_mode_width(mode) == expected
-
-
-# --- _serial_from_edid -------------------------------------------------------
-
-
-def test_serial_from_edid_decodes_little_endian_serial():
-    serial = _serial_from_edid(_edid_lines(SERIAL_A))
-
-    assert serial == "67305985"
-    assert serial == str(int.from_bytes(SERIAL_A, byteorder="little"))
-
-
-def test_serial_from_edid_zero_serial_is_none():
-    assert _serial_from_edid(_edid_lines(b"\x00\x00\x00\x00")) is None
-
-
-def test_serial_from_edid_short_blob_is_none():
-    assert _serial_from_edid(["00ffffffffffff00"]) is None
-
-
-def test_serial_from_edid_non_hex_content_is_none():
-    assert _serial_from_edid(["zz" * 16]) is None
-
-
-def test_serial_from_edid_strips_tabs_and_spaces():
-    lines = [f" \t{line.strip()}\t " for line in _edid_lines(SERIAL_A)]
-
-    assert _serial_from_edid(lines) == "67305985"
+def _json(*heads: dict) -> str:
+    return json.dumps(list(heads))
 
 
 # --- _read_lid_state ---------------------------------------------------------
@@ -311,177 +181,6 @@ def test_is_internal_output_honours_override():
     assert _is_internal_output("DP-5", {"DP-5"}) is True
 
 
-# --- _run_xrandr_props -------------------------------------------------------
-
-
-def test_run_xrandr_props_invokes_xrandr_without_stderr(monkeypatch):
-    calls = []
-
-    def fake_check_output(argv, **kwargs):
-        calls.append((argv, kwargs))
-        return "xrandr output"
-
-    monkeypatch.setattr(system.subprocess, "check_output", fake_check_output)
-
-    assert _run_xrandr_props() == "xrandr output"
-    assert len(calls) == 1
-    argv, kwargs = calls[0]
-    assert argv == ["xrandr", "--props"]
-    assert kwargs["text"] is True
-    assert kwargs["stderr"] == subprocess.DEVNULL
-
-
-@pytest.mark.parametrize(
-    "error",
-    [
-        FileNotFoundError(errno.ENOENT, "No such file or directory", "xrandr"),
-        PermissionError(errno.EACCES, "Permission denied", "xrandr"),
-        OSError(errno.ENOEXEC, "Exec format error", "xrandr"),
-    ],
-    ids=["missing", "not-executable", "bad-format"],
-)
-def test_run_xrandr_props_exec_failure_is_empty(monkeypatch, error):
-    def fake_check_output(*_args, **_kwargs):
-        raise error
-
-    monkeypatch.setattr(system.subprocess, "check_output", fake_check_output)
-
-    assert _run_xrandr_props() == ""
-
-
-def test_run_xrandr_props_failing_xrandr_is_empty(monkeypatch):
-    def fake_check_output(*_args, **_kwargs):
-        raise subprocess.CalledProcessError(1, "xrandr")
-
-    monkeypatch.setattr(system.subprocess, "check_output", fake_check_output)
-
-    assert _run_xrandr_props() == ""
-
-
-# --- detect_connected_monitors -----------------------------------------------
-
-
-def _detect(monkeypatch, sample: str) -> list[MonitorInfo]:
-    monkeypatch.setattr(system, "_run_xrandr_props", lambda: sample)
-    return detect_connected_monitors()
-
-
-def test_detect_connected_monitors_empty_output(monkeypatch):
-    assert _detect(monkeypatch, "") == []
-
-
-def test_detect_connected_monitors_returns_only_connected_in_xrandr_order(
-    monkeypatch,
-):
-    monitors = _detect(monkeypatch, LAPTOP_AND_HDMI)
-
-    assert _names(monitors) == ["eDP-1", "HDMI-0"]
-    assert all(monitor.connected for monitor in monitors)
-
-
-def test_detect_connected_monitors_parses_mode_and_primary(monkeypatch):
-    edp, hdmi = _detect(monkeypatch, LAPTOP_AND_HDMI)
-
-    assert edp.mode == "1920x1080+0+0"
-    assert hdmi.mode == "1920x1080+1920+0"
-
-
-def test_detect_connected_monitors_decodes_edid_serial(monkeypatch):
-    edp, hdmi = _detect(monkeypatch, LAPTOP_AND_HDMI)
-
-    assert edp.serial == "67305985"
-    assert hdmi.serial == "10"
-
-
-def test_detect_connected_monitors_skips_disconnected_port(monkeypatch):
-    monitors = _detect(monkeypatch, DISCONNECTED_WITH_PROPERTIES)
-
-    assert _names(monitors) == ["HDMI-0"]
-    assert monitors[0].serial is None
-
-
-def test_detect_connected_monitors_reads_serial_property_line(monkeypatch):
-    (hdmi,) = _detect(monkeypatch, SERIAL_PROPERTY_ONLY)
-
-    assert hdmi.serial == "SN12345"
-
-
-_HEADER = "DP-1 connected 1920x1080+0+0 (normal left inverted right x axis y axis)"
-_SERIAL_LINE = "\tserial number: SN12345 "
-_EDID_BLOCK = ("\tEDID: ", *_edid_lines(SERIAL_A))
-_PROPERTY = "\tnon-desktop: 0 "
-
-
-@pytest.mark.parametrize(
-    "block",
-    [
-        (_SERIAL_LINE, *_EDID_BLOCK, _PROPERTY),
-        (_SERIAL_LINE, *_EDID_BLOCK),
-        (*_EDID_BLOCK, _SERIAL_LINE, _PROPERTY),
-        (*_EDID_BLOCK, _SERIAL_LINE),
-        (*_EDID_BLOCK, _PROPERTY, _SERIAL_LINE),
-    ],
-    ids=[
-        "serial-edid-property",
-        "serial-edid-end",
-        "edid-serial-property",
-        "edid-serial-end",
-        "edid-property-serial",
-    ],
-)
-def test_detect_connected_monitors_explicit_serial_beats_edid(monkeypatch, block):
-    # Which serial won used to depend on the line after the EDID block.
-    (monitor,) = _detect(monkeypatch, _xrandr(_HEADER, *block))
-
-    assert monitor.serial == "SN12345"
-
-
-def test_detect_connected_monitors_without_geometry_has_no_mode(monkeypatch):
-    hdmi, _ = _detect(monkeypatch, NO_GEOMETRY_AND_ZERO_SERIAL)
-
-    assert hdmi.name == "HDMI-1"
-    assert hdmi.mode is None
-
-
-def test_detect_connected_monitors_zero_serial_edid_is_none(monkeypatch):
-    _, dp = _detect(monkeypatch, NO_GEOMETRY_AND_ZERO_SERIAL)
-
-    assert dp.name == "DP-2"
-    assert dp.mode == "2560x1440+0+0"
-    assert dp.serial is None
-
-
-def test_detect_connected_monitors_decodes_serial_before_more_properties(
-    monkeypatch,
-):
-    # Property lines follow the EDID block here; the serial must survive them.
-    edp, _ = _detect(monkeypatch, LAPTOP_AND_HDMI)
-
-    assert edp.serial == "67305985"
-
-
-def test_detect_connected_monitors_port_header_flushes_pending_edid(monkeypatch):
-    first, second = _detect(monkeypatch, EDID_BEFORE_HEADER)
-
-    assert first.serial == "67305985"
-    assert second.serial is None
-
-
-def test_detect_connected_monitors_marks_internal_by_prefix(monkeypatch):
-    edp, hdmi = _detect(monkeypatch, LAPTOP_AND_HDMI)
-
-    assert edp.is_internal is True
-    assert hdmi.is_internal is False
-
-
-def test_detect_connected_monitors_marks_internal_by_override(monkeypatch):
-    monkeypatch.setenv("QTILE_INTERNAL_OUTPUTS", "DP-2")
-
-    _, dp = _detect(monkeypatch, NO_GEOMETRY_AND_ZERO_SERIAL)
-
-    assert dp.is_internal is True
-
-
 # --- priorities --------------------------------------------------------------
 
 
@@ -495,21 +194,16 @@ def test_serial_priority_parses_and_strips(monkeypatch):
     assert _serial_priority() == ["AAA", "BBB"]
 
 
-def test_port_priority_unset_uses_default():
-    assert _port_priority() == ["DP-0", "HDMI-0", "DP-2"]
+def test_port_priority_unset_is_empty():
+    # The old default (DP-0,HDMI-0,DP-2) named X11 NVIDIA ports; under Wayland
+    # only DP-2 could match, which put it leftmost ahead of DP-1.
+    assert _port_priority() == []
 
 
-def test_port_priority_whitespace_only_uses_default(monkeypatch):
+def test_port_priority_whitespace_only_is_empty(monkeypatch):
     monkeypatch.setenv("QTILE_SCREEN_PORT_ORDER", "   ")
 
-    assert _port_priority() == ["DP-0", "HDMI-0", "DP-2"]
-
-
-def test_port_priority_returns_a_fresh_list_each_call():
-    first = _port_priority()
-    first.append("MUTATED")
-
-    assert _port_priority() == ["DP-0", "HDMI-0", "DP-2"]
+    assert _port_priority() == []
 
 
 def test_port_priority_reads_env(monkeypatch):
@@ -604,261 +298,453 @@ def test_select_layout_monitors_serial_order_beats_port_order(monkeypatch):
     assert _names(select_layout_monitors(monitors)) == ["DP-2", "DP-0"]
 
 
-def test_select_layout_monitors_default_port_order_then_alphabetical(monkeypatch):
+def test_select_layout_monitors_without_order_is_alphabetical(monkeypatch):
     _lid(monkeypatch, None)
-    monitors = [_mon(n) for n in ("DP-5", "DP-2", "HDMI-0", "DP-0", "DP-1")]
+    monitors = [_mon(n) for n in ("DP-5", "DP-2", "HDMI-A-1", "DP-1")]
 
     assert _names(select_layout_monitors(monitors)) == [
-        "DP-0",
-        "HDMI-0",
-        "DP-2",
         "DP-1",
-        "DP-5",
-    ]
-
-
-# --- _build_dynamic_layout_command -------------------------------------------
-
-
-def test_build_dynamic_layout_command_empty():
-    assert _build_dynamic_layout_command([]) == []
-
-
-def test_build_dynamic_layout_command_single_monitor():
-    command = _build_dynamic_layout_command([_mon("DP-0")])
-
-    assert command == [
-        "xrandr",
-        "--output",
-        "DP-0",
-        "--auto",
-        "--pos",
-        "0x0",
-        "--primary",
-    ]
-
-
-def test_build_dynamic_layout_command_positions_follow_mode_widths():
-    monitors = [
-        _mon("DP-0", mode="1920x1080+0+0"),
-        _mon("HDMI-0", mode="2560x1440+1920+0"),
-        _mon("DP-2", mode=None),
-    ]
-
-    assert _build_dynamic_layout_command(monitors) == [
-        "xrandr",
-        "--output",
-        "DP-0",
-        "--auto",
-        "--pos",
-        "0x0",
-        "--output",
-        "HDMI-0",
-        "--auto",
-        "--pos",
-        "1920x0",
-        "--primary",
-        "--output",
         "DP-2",
-        "--auto",
-        "--pos",
-        "4480x0",
+        "DP-5",
+        "HDMI-A-1",
     ]
 
 
-def test_build_dynamic_layout_command_primary_defaults_to_hdmi_0():
-    monitors = [_mon("DP-0"), _mon("HDMI-0"), _mon("DP-2")]
-
-    command = _build_dynamic_layout_command(monitors)
-
-    assert command.count("--primary") == 1
-    assert _primary_of(command) == "HDMI-0"
+# --- order_monitors ----------------------------------------------------------
 
 
-def test_build_dynamic_layout_command_primary_follows_env(monkeypatch):
-    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "DP-2")
-    monitors = [_mon("DP-0"), _mon("HDMI-0"), _mon("DP-2")]
+def test_order_monitors_ignores_the_lid(monkeypatch):
+    # Bars follow the outputs Qtile reports: the lid only decides which outputs
+    # wlr-randr turns on, never which bar an enabled output gets.
+    monkeypatch.setattr(system, "_read_lid_state", lambda: True)
+    monitors = [_mon("HDMI-0"), _mon("eDP-1", internal=True)]
 
-    command = _build_dynamic_layout_command(monitors)
-
-    assert command.count("--primary") == 1
-    assert _primary_of(command) == "DP-2"
-
-
-@pytest.mark.parametrize("first", ["DP-3", "DP-1", "DP-0"])
-def test_build_dynamic_layout_command_primary_falls_back_to_first_in_order(first):
-    # No env override and neither HDMI-0 nor DP-2 present: the first monitor in
-    # layout order must win. Every rotation of the same three names runs in one
-    # process, so a set-ordered implementation can satisfy at most one of them.
-    names = ["DP-3", "DP-1", "DP-0"]
-    rotation = names[names.index(first) :] + names[: names.index(first)]
-
-    command = _build_dynamic_layout_command([_mon(name) for name in rotation])
-
-    assert command.count("--primary") == 1
-    assert _primary_of(command) == first
+    assert _names(order_monitors(monitors)) == ["HDMI-0", "eDP-1"]
 
 
-def test_build_dynamic_layout_command_fourth_monitor_is_turned_off():
-    monitors = [_mon("DP-0"), _mon("HDMI-0"), _mon("DP-2"), _mon("DP-1")]
+def test_order_monitors_serial_order_beats_port_order(monkeypatch):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "SER1")
+    monitors = [_mon("DP-0"), _mon("DP-2", serial="SER1")]
 
-    command = _build_dynamic_layout_command(monitors)
+    assert _names(order_monitors(monitors)) == ["DP-2", "DP-0"]
 
-    assert command[-3:] == ["--output", "DP-1", "--off"]
+
+# --- parse_wlr_randr_json ----------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["", "   ", "not json", "{}", '{"name": "DP-1"}'])
+def test_parse_wlr_randr_json_unusable_output_is_empty(text):
+    assert parse_wlr_randr_json(text) == []
+
+
+def test_parse_wlr_randr_json_keeps_every_output_in_order():
+    text = _json(_head("DP-1"), _head("HDMI-A-1", enabled=False), _head("eDP-1"))
+
+    assert _names(parse_wlr_randr_json(text)) == ["DP-1", "HDMI-A-1", "eDP-1"]
+
+
+def test_parse_wlr_randr_json_reads_serial_and_blank_serial_is_none():
+    text = _json(_head("DP-1", serial="SN123"), _head("DP-2", serial=""))
+
+    first, second = parse_wlr_randr_json(text)
+
+    assert first.serial == "SN123"
+    assert second.serial is None
+
+
+def test_parse_wlr_randr_json_null_serial_is_none():
+    (monitor,) = parse_wlr_randr_json(_json(_head("DP-1", serial=None)))
+
+    assert monitor.serial is None
+
+
+def test_parse_wlr_randr_json_width_is_the_preferred_mode():
+    modes = [
+        _mode(1280, 720, current=True),
+        _mode(2560, 1440, preferred=True),
+    ]
+
+    (monitor,) = parse_wlr_randr_json(_json(_head("DP-1", modes=modes)))
+
+    assert monitor.width == 2560
+
+
+def test_parse_wlr_randr_json_width_falls_back_to_the_current_mode():
+    modes = [_mode(1280, 720), _mode(1600, 900, current=True)]
+
+    (monitor,) = parse_wlr_randr_json(_json(_head("DP-1", modes=modes)))
+
+    assert monitor.width == 1600
+
+
+def test_parse_wlr_randr_json_width_without_modes_defaults_to_1920():
+    (monitor,) = parse_wlr_randr_json(_json(_head("DP-1", modes=[])))
+
+    assert monitor.width == 1920
+
+
+def test_parse_wlr_randr_json_width_is_divided_by_the_scale():
+    modes = [_mode(3840, 2160, preferred=True, current=True)]
+
+    (monitor,) = parse_wlr_randr_json(_json(_head("DP-1", modes=modes, scale=2.0)))
+
+    assert monitor.width == 1920
+
+
+@pytest.mark.parametrize("transform", ["90", "270", "flipped-90", "flipped-270"])
+def test_parse_wlr_randr_json_rotated_width_is_the_mode_height(transform):
+    head = _head("DP-1", modes=[_mode(1920, 1080, preferred=True, current=True)])
+    head["transform"] = transform
+
+    (monitor,) = parse_wlr_randr_json(_json(head))
+
+    assert monitor.width == 1080
+
+
+@pytest.mark.parametrize("transform", ["normal", "180", "flipped", "flipped-180"])
+def test_parse_wlr_randr_json_unrotated_width_is_the_mode_width(transform):
+    head = _head("DP-1", modes=[_mode(1920, 1080, preferred=True, current=True)])
+    head["transform"] = transform
+
+    (monitor,) = parse_wlr_randr_json(_json(head))
+
+    assert monitor.width == 1920
+
+
+def test_parse_wlr_randr_json_marks_internal_outputs(monkeypatch):
+    monkeypatch.setenv("QTILE_INTERNAL_OUTPUTS", "DP-5")
+    text = _json(_head("eDP-1"), _head("DP-5"), _head("DP-1"))
+
+    flags = [monitor.is_internal for monitor in parse_wlr_randr_json(text)]
+
+    assert flags == [True, True, False]
+
+
+def test_parse_wlr_randr_json_skips_entries_without_a_name():
+    text = json.dumps([{"modes": []}, _head("DP-1"), "junk"])
+
+    assert _names(parse_wlr_randr_json(text)) == ["DP-1"]
+
+
+# --- build_layout_command ----------------------------------------------------
+
+
+def test_build_layout_command_empty():
+    assert build_layout_command([]) == []
+
+
+def test_build_layout_command_single_monitor():
+    assert build_layout_command([_mon("DP-1")]) == [
+        "wlr-randr",
+        "--output",
+        "DP-1",
+        "--on",
+        "--preferred",
+        "--pos",
+        "0,0",
+    ]
+
+
+def test_build_layout_command_positions_follow_widths():
+    monitors = [
+        _mon("DP-1", width=1920),
+        _mon("HDMI-A-1", width=2560),
+        _mon("DP-2", width=1280),
+    ]
+
+    command = build_layout_command(monitors)
+
+    positions = [command[i + 1] for i, arg in enumerate(command) if arg == "--pos"]
+    assert positions == ["0,0", "1920,0", "4480,0"]
+
+
+def test_build_layout_command_has_no_primary_flag():
+    command = build_layout_command([_mon("DP-1"), _mon("HDMI-A-1")])
+
+    assert "--primary" not in command
+
+
+def test_build_layout_command_fourth_monitor_is_turned_off():
+    monitors = [_mon("DP-1"), _mon("DP-2"), _mon("DP-3"), _mon("DP-4")]
+
+    command = build_layout_command(monitors)
+
+    assert command[-3:] == ["--output", "DP-4", "--off"]
     assert command.count("--off") == 1
+    assert command.count("--on") == 3
 
 
-def test_build_dynamic_layout_command_turns_off_unselected_connected_monitor():
-    selected = [_mon("DP-0")]
+def test_build_layout_command_turns_off_unselected_connected_monitor():
+    selected = [_mon("DP-1")]
     extra = _mon("eDP-1", internal=True)
 
-    command = _build_dynamic_layout_command(selected, all_connected=[*selected, extra])
+    command = build_layout_command(selected, all_connected=[*selected, extra])
 
     assert command[-3:] == ["--output", "eDP-1", "--off"]
 
 
-# --- _legacy_fallback_commands -----------------------------------------------
+# --- apply_layout ------------------------------------------------------------
 
 
-def test_legacy_fallback_commands_shape():
-    commands = _legacy_fallback_commands()
+def _runner(results, calls):
+    """Fake async runner: pops ``(returncode, stdout, stderr)`` results in order."""
+    pending = list(results)
 
-    assert len(commands) == 3
-    for command in commands:
-        assert command[0] == "xrandr"
-        assert command.count("--primary") == 1
+    async def run(argv):
+        calls.append(list(argv))
+        result = pending.pop(0)
+        if isinstance(result, BaseException):
+            raise result
+        return result
 
-
-def test_legacy_fallback_commands_returns_fresh_lists():
-    first = _legacy_fallback_commands()
-    second = _legacy_fallback_commands()
-
-    assert first == second
-    assert first is not second
-    assert first[0] is not second[0]
+    return run
 
 
-# --- apply_best_effort_layout ------------------------------------------------
-
-
-def _fake_run(returncodes, calls):
-    """Fake ``subprocess.run``: pops return codes in order, then fails."""
-    pending = list(returncodes)
-
-    def fake_run(argv, **kwargs):
-        calls.append((argv, kwargs))
-        code = pending.pop(0) if pending else 1
-        return subprocess.CompletedProcess(argv, code, stdout="", stderr="")
-
-    return fake_run
-
-
-@pytest.fixture
-def two_monitors(monkeypatch):
-    monitors = [_mon("DP-0"), _mon("HDMI-0")]
-    monkeypatch.setattr(system, "detect_connected_monitors", lambda: monitors)
+def test_apply_layout_queries_then_applies_the_layout(monkeypatch):
     monkeypatch.setattr(system, "_read_lid_state", lambda: None)
-    return monitors
-
-
-def test_apply_best_effort_layout_dynamic_command_success(monkeypatch, two_monitors):
     calls = []
-    monkeypatch.setattr(system.subprocess, "run", _fake_run([0], calls))
+    query = (0, _json(_head("DP-1"), _head("HDMI-A-1")), "")
+    run = _runner([query, (0, "", "")], calls)
 
-    ok, description = apply_best_effort_layout()
+    ok, description = asyncio.run(apply_layout(run))
 
-    assert len(calls) == 1
-    argv, _ = calls[0]
-    assert argv == _build_dynamic_layout_command(
-        two_monitors, all_connected=two_monitors
+    expected = build_layout_command(
+        order_monitors([_mon("DP-1"), _mon("HDMI-A-1")]),
+        all_connected=[_mon("DP-1"), _mon("HDMI-A-1")],
     )
-    assert (ok, description) == (True, " ".join(argv))
+    assert calls == [["wlr-randr", "--json"], expected]
+    assert (ok, description) == (True, " ".join(expected))
 
 
-@pytest.mark.usefixtures("two_monitors")
-def test_apply_best_effort_layout_without_xrandr_binary_reports_not_found(
-    monkeypatch,
-):
+def test_apply_layout_closed_lid_turns_the_internal_panel_off(monkeypatch):
+    monkeypatch.setattr(system, "_read_lid_state", lambda: True)
     calls = []
+    query = (0, _json(_head("eDP-1"), _head("DP-1")), "")
+    run = _runner([query, (0, "", "")], calls)
 
-    def missing_binary(argv, **_kwargs):
-        calls.append(argv)
-        raise FileNotFoundError(2, "No such file or directory", "xrandr")
+    asyncio.run(apply_layout(run))
 
-    monkeypatch.setattr(system.subprocess, "run", missing_binary)
+    assert calls[1][-3:] == ["--output", "eDP-1", "--off"]
 
-    assert apply_best_effort_layout() == (False, "xrandr-not-found")
-    # Every fallback would fail the same way, so only one attempt is made.
+
+def test_apply_layout_leaves_outputs_already_in_place(monkeypatch):
+    # The layout runs again on every screen change, and applying it is itself
+    # a screen change: a layout already in place must not be applied again.
+    monkeypatch.setattr(system, "_read_lid_state", lambda: None)
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "0x2,0x1")
+    calls = []
+    query = (
+        0,
+        _json(_head("DP-1", serial="0x1", x=1920), _head("DP-2", serial="0x2")),
+        "",
+    )
+    run = _runner([query], calls)
+
+    assert asyncio.run(apply_layout(run)) == (True, "already-in-place")
+    assert calls == [["wlr-randr", "--json"]]
+
+
+def test_apply_layout_moves_a_replugged_output_back_into_order(monkeypatch):
+    # Measured live: unplugging DP-2 and plugging it back makes wlroots place
+    # it at x=3840, right of DP-1, against the configured order.
+    monkeypatch.setattr(system, "_read_lid_state", lambda: None)
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "0x2,0x1")
+    calls = []
+    query = (
+        0,
+        _json(
+            _head("DP-1", serial="0x1", x=1920),
+            _head("DP-2", serial="0x2", x=3840),
+        ),
+        "",
+    )
+    run = _runner([query, (0, "", "")], calls)
+
+    ok, _ = asyncio.run(apply_layout(run))
+
+    assert ok
+    assert calls[1] == [
+        "wlr-randr",
+        *["--output", "DP-2", "--on", "--preferred", "--pos", "0,0"],
+        *["--output", "DP-1", "--on", "--preferred", "--pos", "1920,0"],
+    ]
+
+
+def test_apply_layout_turns_off_an_output_that_should_be_off(monkeypatch):
+    # In place except for the internal panel, still on with the lid closed.
+    monkeypatch.setattr(system, "_read_lid_state", lambda: True)
+    calls = []
+    query = (0, _json(_head("DP-1"), _head("eDP-1", x=1920)), "")
+    run = _runner([query, (0, "", "")], calls)
+
+    asyncio.run(apply_layout(run))
+
+    assert calls[1][-3:] == ["--output", "eDP-1", "--off"]
+
+
+def test_apply_layout_without_wlr_randr_reports_not_found():
+    calls = []
+    missing = FileNotFoundError(2, "No such file or directory", "wlr-randr")
+    run = _runner([missing], calls)
+
+    assert asyncio.run(apply_layout(run)) == (False, "wlr-randr-not-found")
     assert len(calls) == 1
 
 
-@pytest.mark.usefixtures("two_monitors")
-def test_apply_best_effort_layout_falls_back_to_first_legacy(monkeypatch):
+@pytest.mark.parametrize("stdout", ["[]", "garbage"])
+def test_apply_layout_without_outputs_changes_nothing(stdout):
     calls = []
-    monkeypatch.setattr(system.subprocess, "run", _fake_run([1, 0], calls))
+    run = _runner([(0, stdout, "")], calls)
 
-    ok, description = apply_best_effort_layout()
+    assert asyncio.run(apply_layout(run)) == (False, "no-outputs")
+    assert calls == [["wlr-randr", "--json"]]
 
-    legacy = _legacy_fallback_commands()[0]
+
+def test_apply_layout_reports_why_the_query_failed():
+    # A compositor without wlr-output-management, or no WAYLAND_DISPLAY, must
+    # not look like "no monitors" in the log.
+    calls = []
+    error = "compositor doesn't support wlr-output-management-unstable-v1\n"
+    run = _runner([(1, "", error)], calls)
+
+    assert asyncio.run(apply_layout(run)) == (
+        False,
+        "query-failed (exit 1): compositor doesn't support "
+        "wlr-output-management-unstable-v1",
+    )
+    assert calls == [["wlr-randr", "--json"]]
+
+
+def test_apply_layout_reports_why_the_layout_command_failed(monkeypatch):
+    monkeypatch.setattr(system, "_read_lid_state", lambda: None)
+    calls = []
+    run = _runner(
+        [(0, _json(_head("DP-1", x=1920)), ""), (1, "", "  unknown output DP-9\n")],
+        calls,
+    )
+
+    assert asyncio.run(apply_layout(run)) == (
+        False,
+        "layout-command-failed (exit 1): unknown output DP-9",
+    )
     assert len(calls) == 2
-    assert calls[1][0] == legacy
-    assert (ok, description) == (True, " ".join(legacy))
 
 
-@pytest.mark.usefixtures("two_monitors")
-def test_apply_best_effort_layout_all_commands_fail(monkeypatch):
-    calls = []
-    monkeypatch.setattr(system.subprocess, "run", _fake_run([], calls))
-
-    assert apply_best_effort_layout() == (False, "all-layout-commands-failed")
-    assert len(calls) == 4
-
-
-def test_apply_best_effort_layout_without_monitors_tries_only_legacy(monkeypatch):
-    monkeypatch.setattr(system, "detect_connected_monitors", lambda: [])
+def test_apply_layout_failure_without_stderr_still_has_the_exit_code(monkeypatch):
     monkeypatch.setattr(system, "_read_lid_state", lambda: None)
-    calls = []
-    monkeypatch.setattr(system.subprocess, "run", _fake_run([], calls))
+    run = _runner([(0, _json(_head("DP-1", x=1920)), ""), (2, "", "")], [])
 
-    assert apply_best_effort_layout() == (False, "all-layout-commands-failed")
-    assert [argv for argv, _ in calls] == _legacy_fallback_commands()
-
-
-@pytest.mark.usefixtures("two_monitors")
-def test_apply_best_effort_layout_runs_with_expected_kwargs(monkeypatch):
-    calls = []
-    monkeypatch.setattr(system.subprocess, "run", _fake_run([0], calls))
-
-    apply_best_effort_layout()
-
-    _, kwargs = calls[0]
-    assert kwargs == {"capture_output": True, "text": True, "check": False}
-
-
-# --- effective_monitor_count -------------------------------------------------
-
-
-def test_effective_monitor_count_without_monitors(monkeypatch):
-    monkeypatch.setattr(system, "detect_connected_monitors", lambda: [])
-
-    assert effective_monitor_count() == (0, "xrandr --props")
-
-
-def test_effective_monitor_count_counts_selected_monitors(monkeypatch):
-    monkeypatch.setattr(
-        system, "detect_connected_monitors", lambda: [_mon("DP-0"), _mon("HDMI-0")]
+    assert asyncio.run(apply_layout(run)) == (
+        False,
+        "layout-command-failed (exit 2)",
     )
-    _lid(monkeypatch, None)
-
-    assert effective_monitor_count() == (2, "xrandr --props + lid-aware")
 
 
-def test_effective_monitor_count_closed_lid_ignores_internal(monkeypatch):
-    monkeypatch.setattr(
-        system,
-        "detect_connected_monitors",
-        lambda: [_mon("eDP-1", internal=True), _mon("HDMI-0")],
+def test_apply_layout_timeout_is_reported():
+    calls = []
+    run = _runner([TimeoutError()], calls)
+
+    assert asyncio.run(apply_layout(run)) == (False, "wlr-randr-timeout")
+
+
+def test_outputs_from_left_sorts_the_enabled_outputs_by_position():
+    calls = []
+    query = (
+        0,
+        _json(
+            _head("DP-1", x=1920),
+            _head("eDP-1", enabled=False),
+            _head("DP-2", x=0),
+        ),
+        "",
     )
-    _lid(monkeypatch, True)
 
-    assert effective_monitor_count() == (1, "xrandr --props + lid-aware")
+    ports = asyncio.run(system.outputs_from_left(_runner([query], calls)))
+
+    assert ports == ["DP-2", "DP-1"]
+    assert calls == [["wlr-randr", "--json"]]
+
+
+@pytest.mark.parametrize(
+    "result",
+    [(1, "", "boom"), (0, "not json", ""), FileNotFoundError(), TimeoutError()],
+)
+def test_outputs_from_left_is_empty_when_the_query_fails(result):
+    assert asyncio.run(system.outputs_from_left(_runner([result], []))) == []
+
+
+def test_run_wlr_randr_returns_code_stdout_and_stderr(tmp_path):
+    script = tmp_path / "fake"
+    script.write_text(
+        "#!/bin/sh\necho out-$1\necho err-$1 >&2\nexit 3\n", encoding="utf-8"
+    )
+    script.chmod(0o755)
+
+    assert asyncio.run(system.run_wlr_randr([str(script), "x"])) == (
+        3,
+        "out-x\n",
+        "err-x\n",
+    )
+
+
+def test_run_wlr_randr_keeps_its_exit_code_under_qtiles_zombie_reaper(tmp_path):
+    # Qtile's Wayland backend reaps every exited child on SIGCHLD, except the
+    # PIDs in ASYNC_PIDS. At login another child's SIGCHLD can run the reaper
+    # after wlr-randr exits but before asyncio collects it: the status is lost
+    # and asyncio reports 255, so the startup layout was never applied.
+    started = tmp_path / "started"
+    script = tmp_path / "fake"
+    script.write_text(
+        f"#!/bin/sh\ntouch {started}\nsleep 0.1\nexit 3\n", encoding="utf-8"
+    )
+    script.chmod(0o755)
+
+    async def run_with_reaper_first() -> int:
+        task = asyncio.create_task(system.run_wlr_randr([str(script)]))
+        while not started.exists():
+            await asyncio.sleep(0.01)
+        # Block the loop so the child exits before asyncio can collect it,
+        # then let Qtile's reaper run first, as it does for another child.
+        time.sleep(0.3)
+        reap_zombies()
+        return (await task)[0]
+
+    assert asyncio.run(run_with_reaper_first()) == 3
+    assert not ASYNC_PIDS
+
+
+def test_run_wlr_randr_cannot_exit_before_its_pid_is_registered(tmp_path, monkeypatch):
+    # Measured at login: wlr-randr --json finished while asyncio was still
+    # setting up the process, before its PID reached ASYNC_PIDS, so its own
+    # SIGCHLD let Qtile's reaper take the status (exit 255 again).
+    script = tmp_path / "fake"
+    script.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+    script.chmod(0o755)
+    spawn = asyncio.create_subprocess_exec
+
+    async def spawn_then_reap(*args, **kwargs):
+        proc = await spawn(*args, **kwargs)
+        # The slowest setup: the child had time to exit, and the reaper ran.
+        time.sleep(0.3)
+        reap_zombies()
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn_then_reap)
+
+    assert asyncio.run(system.run_wlr_randr([str(script)]))[0] == 3
+    assert not ASYNC_PIDS
+
+
+def test_run_wlr_randr_without_the_program_raises_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        asyncio.run(system.run_wlr_randr([str(tmp_path / "missing")]))
+
+
+def test_run_wlr_randr_kills_a_hung_process(tmp_path, monkeypatch):
+    script = tmp_path / "hang"
+    script.write_text("#!/bin/sh\nexec sleep 30\n", encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setattr(system, "WLR_RANDR_TIMEOUT", 0.2)
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(system.run_wlr_randr([str(script)]))

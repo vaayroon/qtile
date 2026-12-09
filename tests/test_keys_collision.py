@@ -25,7 +25,19 @@ def load_keys(monkeypatch):
     monkeypatch.syspath_prepend(str(SRC))
     stub = types.ModuleType("settings")
     stub.mod = "mod4"
+    # keys.py restricts layout commands to the layouts that have them.
+    stub.layout_theme = {
+        "border_width": 1,
+        "margin": 0,
+        "border_focus": "#ffffff",
+        "border_normal": "#000000",
+    }
     monkeypatch.setitem(sys.modules, "settings", stub)
+    # An empty `modules` package: keys.py imports modules.layouts, and the
+    # real package __init__ would load every module (widgets, screens) too.
+    package = types.ModuleType("modules")
+    package.__path__ = [str(SRC / "modules")]
+    monkeypatch.setitem(sys.modules, "modules", package)
     before = set(sys.modules)
 
     def load(registry=None, launchers=None):
@@ -53,7 +65,7 @@ def load_keys(monkeypatch):
         yield load
     finally:
         for name in set(sys.modules) - before:
-            if name == "utils" or name.startswith("utils."):
+            if name == "utils" or name.startswith(("utils.", "modules.")):
                 del sys.modules[name]
 
 
@@ -156,7 +168,9 @@ def test_scratchpad_chord_is_listed_under_the_scratchpad_section(keys_module):
 def _spawned(key):
     (command,) = key.commands
     assert command.name == "spawn"
-    return command.args[0]
+    # A spawn takes a command line or an argv list (the screenshot keys).
+    spawned = command.args[0]
+    return tuple(spawned) if isinstance(spawned, list) else spawned
 
 
 def _shipped_launchers():
@@ -185,11 +199,13 @@ def test_core_launchers_stay_hard_coded(keys_module):
     core = keys_module.key_sections[keys_module.LAUNCHERS_SECTION]
     assert {_combo(k): _spawned(k) for k in core} == {
         (frozenset({"mod4"}), "Return"): "kitty",
-        (frozenset({"mod4", "shift"}), "Return"): "dmenu_run -p 'Run: '",
+        # rofi runs natively on Wayland; dmenu only through XWayland.
+        (frozenset({"mod4", "shift"}), "Return"): "rofi -show run",
         (frozenset(), "Menu"): "rofi -show drun",
         (frozenset(), "XF86Favorites"): "rofi -show drun",
         (frozenset(), "XF86HomePage"): "rofi -show drun",
         (frozenset({"mod4", "shift"}), "201"): "rofi -show drun",
+        (frozenset({"control", "mod1"}), "p"): (str(ROOT / "passwords.sh"),),
     }
 
 
@@ -351,3 +367,130 @@ def test_phone_pair_binding(init_keys):
     assert keys[0].desc == "Pair phone over Wi-Fi"
     assert [c.name for c in keys[0].commands] == ["function"]
     assert keys[0].commands[0].args[0].__name__ == "phone_pair_toggle"
+
+
+def test_lock_screen_runs_swaylock_which_is_packaged(init_keys):
+    # i3lock is an X11 client; under Wayland the lock goes through the
+    # ext-session-lock protocol, which swaylock speaks.
+    combo = (frozenset({"control", "mod1"}), "l")
+    (binding,) = [k for k in init_keys() if _combo(k) == combo]
+    (command,) = binding.commands
+    assert command.name == "spawn"
+    argv = command.args[0].split()
+    assert argv[0] == "swaylock"
+    # -f forks once the screen is locked, like i3lock did; -c paints it black.
+    assert "-f" in argv
+    assert argv[argv.index("-c") + 1] == "000000"
+
+    packages = (ROOT / "packages" / "apt.txt").read_text().split()
+    assert "swaylock" in packages
+    assert "i3lock" not in packages
+
+
+@pytest.mark.parametrize(
+    ("combo", "mode"),
+    [
+        ((frozenset({"mod4", "shift"}), "s"), "region"),
+        ((frozenset({"mod4", "mod1"}), "f"), "full"),
+    ],
+)
+def test_screenshot_keys_run_the_repo_script(init_keys, combo, mode):
+    # flameshot is an X11 capture tool; screenshot.sh drives grim and slurp.
+    (binding,) = [k for k in init_keys() if _combo(k) == combo]
+    (command,) = binding.commands
+    assert command.name == "spawn"
+    assert command.args[0] == [str(ROOT / "screenshot.sh"), mode]
+
+
+def test_screenshot_tools_are_packaged_and_flameshot_is_gone():
+    packages = (ROOT / "packages" / "apt.txt").read_text().split()
+    assert {"grim", "slurp", "wl-clipboard"} <= set(packages)
+    assert "flameshot" not in packages
+    assert "flameshot" not in (ROOT / "launchers.toml").read_text()
+
+
+def _all_keys(items):
+    for item in items:
+        if hasattr(item, "submappings"):
+            yield from _all_keys(item.submappings)
+        else:
+            yield item
+
+
+def test_layout_keys_only_send_commands_the_layout_has(init_keys):
+    """A layout command sent to a layout without it is logged as "KB command
+    error <name>: No such command". A key that sends one to several layouts
+    restricts it with .when(layout=...) to the ones that have it."""
+    spec = importlib.util.spec_from_file_location(
+        "_layouts_under_test", SRC / "modules" / "layouts.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    by_name = {layout.name: layout for layout in module.init_layouts()}
+
+    missing = []
+    for key in _all_keys(init_keys()):
+        for command in key.commands:
+            if command.selectors != [("layout", None)]:
+                continue
+            targets = command._layouts or set(by_name)
+            assert targets <= set(by_name), (command.name, targets)
+            missing += [
+                (str(key.key), command.name, name)
+                for name in sorted(targets)
+                if not callable(getattr(by_name[name], command.name, None))
+            ]
+    assert missing == []
+
+
+def test_virtual_shell_launcher_opens_a_floating_kitty():
+    # kitty --class sets the Wayland app_id, which the POPUP_WM_CLASS floating
+    # rule matches; --title alone leaves the app_id "kitty", which tiles.
+    import shlex
+    import tomllib
+
+    with (ROOT / "launchers.toml").open("rb") as handle:
+        entries = tomllib.load(handle)["launcher"]
+    shell = next(entry for entry in entries if entry["name"] == "virtual-shell")
+    argv = shlex.split(shell["command"])
+    assert argv[0] == "kitty"
+    assert "--class" in argv
+    assert argv[argv.index("--class") + 1] == "virtual-shell"
+
+
+def test_no_launcher_runs_passmenu():
+    # Ubuntu's pass package ships passmenu only as an example under
+    # /usr/share/doc, never on PATH, so the key would do nothing.
+    import tomllib
+
+    with (ROOT / "launchers.toml").open("rb") as handle:
+        entries = tomllib.load(handle)["launcher"]
+    assert [e["name"] for e in entries if "passmenu" in e["command"]] == []
+
+
+def test_password_key_runs_the_profile_picker(init_keys):
+    # passwords.sh asks for the rbw profile when there are several, then runs
+    # rofi-rbw; launchers.toml cannot point at a script in the repo.
+    (binding,) = [k for k in init_keys() if _combo(k) == ({"control", "mod1"}, "p")]
+    (command,) = binding.commands
+    assert command.name == "spawn"
+    assert command.args[0] == [str(ROOT / "passwords.sh")]
+    assert "rofi-rbw" not in (ROOT / "launchers.toml").read_text()
+
+
+@pytest.mark.parametrize(("letter", "position"), [("w", 0), ("e", 1), ("r", 2)])
+def test_monitor_keys_focus_monitors_from_left_to_right(init_keys, letter, position):
+    # Qtile numbers screens in detection order, so `to_screen(n)` can land on
+    # the right monitor; w, e and r follow the monitors as they sit instead.
+    (binding,) = [k for k in init_keys() if _combo(k) == ({"mod4"}, letter)]
+    (command,) = binding.commands
+    assert command.name == "function"
+    assert command.args[0].__name__ == "focus_screen_from_left"
+    assert command.args[1:] == (position,)
+
+
+def test_a_key_focuses_the_primary_monitor(init_keys):
+    (binding,) = [k for k in init_keys() if _combo(k) == ({"mod4"}, "q")]
+    (command,) = binding.commands
+    assert command.name == "function"
+    assert command.args[0].__name__ == "focus_primary_screen"

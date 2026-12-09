@@ -1,17 +1,48 @@
 import functools
+from pathlib import Path
 from typing import Any
 
+# Plain name table, no X connection: the Wayland backend resolves the same
+# keysym names through xkbcommon, so it validates launcher keys there too.
 from libqtile.backend.x11.xkeysyms import keysyms
 from libqtile.config import Key, KeyChord
 from libqtile.lazy import lazy
 from libqtile.log_utils import logger
 
+from modules.layouts import init_layouts
 from settings import mod
 from utils.cheatsheet import build_sections, popup_input_path, rofi_command, to_lines
 from utils.launchers import bindable_launchers, load_launchers
 from utils.scratchpad_size import cycle_focused_dropdown
 from utils.scratchpads import build_scratchpad_chord, has_entry, load_scratchpads
+from utils.screen_focus import focus_primary_screen, focus_screen_from_left
 from widgets.phone_mirror_controller import phone_pair_toggle, phone_toggle
+
+
+def _layout_cmd(name: str) -> Any:
+    """`lazy.layout.<name>()`, sent only to the configured layouts that have
+    the command.
+
+    Qtile logs "KB command error <name>: No such command" when a key sends a
+    command the current layout lacks (shrink in RatioTile, rotate outside
+    Stack). Restricting it with `.when(layout=...)` keeps the log clean. In the
+    other layouts the key still does nothing in Qtile, but it is no longer
+    swallowed: the focused window receives it.
+    """
+    layouts = init_layouts()
+    supported = [
+        layout.name for layout in layouts if callable(getattr(layout, name, None))
+    ]
+    call = getattr(lazy.layout, name)()
+    if len(supported) == len(layouts):
+        return call
+    return call.when(layout=supported)
+
+
+# grim + slurp, with the optional satty editor: see the script.
+SCREENSHOT_SCRIPT = Path(__file__).resolve().parents[2] / "screenshot.sh"
+# rofi-rbw on the Bitwarden vault, after picking the rbw profile: see the script.
+PASSWORDS_SCRIPT = Path(__file__).resolve().parents[2] / "passwords.sh"
 
 
 def _dropdown_key(modifiers: list[str], key: str, name: str, desc: str) -> list[Key]:
@@ -57,40 +88,43 @@ key_sections: dict[str, list[Key]] = {
         Key([mod], "Tab", lazy.next_layout(), desc="Toggle through layouts"),
         Key([mod, "shift"], "c", lazy.window.kill(), desc="Kill active window"),
         Key(
-            [mod], "k", lazy.layout.down(), desc="Move focus down in current stack pane"
+            [mod],
+            "k",
+            _layout_cmd("down"),
+            desc="Move focus down in current stack pane",
         ),
-        Key([mod], "j", lazy.layout.up(), desc="Move focus up in current stack pane"),
+        Key([mod], "j", _layout_cmd("up"), desc="Move focus up in current stack pane"),
         Key(
             [mod, "shift"],
             "k",
-            lazy.layout.shuffle_down(),
+            _layout_cmd("shuffle_down"),
             desc="Move windows down in current stack",
         ),
         Key(
             [mod, "shift"],
             "j",
-            lazy.layout.shuffle_up(),
+            _layout_cmd("shuffle_up"),
             desc="Move windows up in current stack",
         ),
         Key(
             [mod],
             "h",
-            lazy.layout.grow(),
-            lazy.layout.increase_nmaster(),
+            _layout_cmd("grow"),
+            _layout_cmd("increase_nmaster"),
             desc="Expand window (MonadTall), increase number in master pane (Tile)",
         ),
         Key(
             [mod],
             "l",
-            lazy.layout.shrink(),
-            lazy.layout.decrease_nmaster(),
+            _layout_cmd("shrink"),
+            _layout_cmd("decrease_nmaster"),
             desc="Shrink window (MonadTall), decrease number in master pane (Tile)",
         ),
-        Key([mod], "n", lazy.layout.normalize(), desc="Normalize window size ratios"),
+        Key([mod], "n", _layout_cmd("normalize"), desc="Normalize window size ratios"),
         Key(
             [mod],
             "m",
-            lazy.layout.maximize(),
+            _layout_cmd("maximize"),
             desc="Toggle window between minimum and maximum sizes",
         ),
         Key([mod, "shift"], "f", lazy.window.toggle_floating(), desc="Toggle floating"),
@@ -103,40 +137,62 @@ key_sections: dict[str, list[Key]] = {
         Key(
             [mod, "shift"],
             "space",
-            lazy.layout.rotate(),
-            lazy.layout.flip(),
+            _layout_cmd("rotate"),
+            _layout_cmd("flip"),
             desc="Switch which side main pane occupies (XmonadTall)",
         ),
         Key(
             [mod],
             "space",
-            lazy.layout.next(),
+            _layout_cmd("next"),
             desc="Switch window focus to other pane(s) of stack",
         ),
         Key(
             [mod, "control"],
             "Return",
-            lazy.layout.toggle_split(),
+            _layout_cmd("toggle_split"),
             desc="Toggle between split and unsplit sides of stack",
         ),
         Key(
             [mod, "control"],
             "j",
-            lazy.layout.section_up(),
+            _layout_cmd("section_up"),
             desc="Move up a section in treetab",
         ),
         Key(
             [mod, "control"],
             "k",
-            lazy.layout.section_down(),
+            _layout_cmd("section_down"),
             desc="Move down a section in treetab",
         ),
     ],
     GROUPS_SECTION: [],
     "Monitors": [
-        Key([mod], "w", lazy.to_screen(0), desc="Keyboard focus to primary monitor"),
-        Key([mod], "e", lazy.to_screen(1), desc="Keyboard focus to secondary monitor"),
-        Key([mod], "r", lazy.to_screen(2), desc="Keyboard focus to tertiary monitor"),
+        # Qtile numbers screens in detection order, not by position.
+        Key(
+            [mod],
+            "q",
+            lazy.function(focus_primary_screen),
+            desc="Keyboard focus to primary monitor",
+        ),
+        Key(
+            [mod],
+            "w",
+            lazy.function(focus_screen_from_left, 0),
+            desc="Keyboard focus to left monitor",
+        ),
+        Key(
+            [mod],
+            "e",
+            lazy.function(focus_screen_from_left, 1),
+            desc="Keyboard focus to second monitor from the left",
+        ),
+        Key(
+            [mod],
+            "r",
+            lazy.function(focus_screen_from_left, 2),
+            desc="Keyboard focus to third monitor from the left",
+        ),
         Key([mod], "period", lazy.next_screen(), desc="Move focus to next monitor"),
         Key([mod], "comma", lazy.prev_screen(), desc="Move focus to previous monitor"),
     ],
@@ -148,8 +204,9 @@ key_sections: dict[str, list[Key]] = {
         Key(
             [mod, "shift"],
             "Return",
-            lazy.spawn("dmenu_run -p 'Run: '"),
-            desc="Dmenu Run Launcher",
+            # rofi is a native Wayland client; dmenu only runs through XWayland.
+            lazy.spawn("rofi -show run"),
+            desc="Rofi Run Launcher",
         ),
         Key([], "Menu", lazy.spawn("rofi -show drun"), desc="Rofi App Launcher"),
         Key(
@@ -165,6 +222,12 @@ key_sections: dict[str, list[Key]] = {
             201,
             lazy.spawn("rofi -show drun"),
             desc="Rofi App Launcher (Copilot key)",
+        ),
+        Key(
+            ["control", "mod1"],
+            "p",
+            lazy.spawn([str(PASSWORDS_SCRIPT)]),
+            desc="Bitwarden Passwords",
         ),
     ],
     SCRATCHPADS_SECTION: [
@@ -240,13 +303,27 @@ key_sections: dict[str, list[Key]] = {
             desc="Pair phone over Wi-Fi",
         ),
     ],
+    "Screenshots": [
+        Key(
+            [mod, "shift"],
+            "s",
+            lazy.spawn([str(SCREENSHOT_SCRIPT), "region"]),
+            desc="Screenshot of a selected region",
+        ),
+        Key(
+            [mod, "mod1"],
+            "f",
+            lazy.spawn([str(SCREENSHOT_SCRIPT), "full"]),
+            desc="Screenshot of every monitor",
+        ),
+    ],
     "Session": [
         Key([mod, "shift"], "r", lazy.reload_config(), desc="Reload Qtile"),
         Key([mod, "shift"], "q", lazy.shutdown(), desc="Shutdown Qtile"),
         Key(
             ["control", "mod1"],
             "l",
-            lazy.spawn("i3lock -ufc 000000"),
+            lazy.spawn("swaylock -f -u -c 000000"),
             desc="Lock screen",
         ),
         Key(

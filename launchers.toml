@@ -7,9 +7,9 @@
 #            modifiers: mod (the config's mod key), alt, ctrl, shift
 #   desc     optional, shown in the README tables and the mod+F1 cheat sheet
 #
-# The terminal (mod+Return), dmenu (mod+Shift+Return) and the rofi app menu
-# stay hard-coded in src/modules/keys.py, so a broken registry never takes
-# them away. A combo some other key already uses is skipped with a warning
+# The terminal (mod+Return), the rofi runner (mod+Shift+Return), the rofi app
+# menu and the passwords menu (ctrl+alt+p) stay hard-coded in
+# src/modules/keys.py, so a broken registry never takes them away. A combo some other key already uses is skipped with a warning
 # in qtile.log, and so is the mod+s scratchpad chord leader.
 #
 # Add your own launchers in `launchers.local.toml` (gitignored) instead of
@@ -19,7 +19,7 @@
 
 [[launcher]]
 name = "virtual-shell"
-command = "kitty --title virtual-shell"
+command = "kitty --class virtual-shell --title virtual-shell"  # --class: floats (POPUP_WM_CLASS)
 keys = ["mod+alt+Return"]
 desc = "Launches Virtual Kitty"
 
@@ -28,12 +28,6 @@ name = "private-browser"
 command = "brave-browser-stable --new-window --incognito"
 keys = ["XF86Explorer"]
 desc = "Private Brave window"
-
-[[launcher]]
-name = "passmenu"
-command = "passmenu"
-keys = ["ctrl+alt+p"]
-desc = "Passmenu"
 
 [[launcher]]
 name = "trash"
@@ -78,12 +72,6 @@ keys = ["mod+alt+m"]
 desc = "Microsoft Edge Developer"
 
 [[launcher]]
-name = "flameshot"
-command = "flameshot"
-keys = ["mod+alt+f"]
-desc = "Flameshot Screenshot Tool"
-
-[[launcher]]
 name = "pavucontrol"
 command = "pavucontrol"
 keys = ["mod+alt+p"]
@@ -106,12 +94,6 @@ name = "wps"
 command = "wps"
 keys = ["mod+alt+w"]
 desc = "WPS Office Suite"
-
-[[launcher]]
-name = "flameshot-gui"
-command = "flameshot gui"
-keys = ["mod+shift+s"]
-desc = "Flameshot GUI"
 
 [[launcher]]
 name = "zoom"

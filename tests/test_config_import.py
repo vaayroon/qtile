@@ -7,9 +7,14 @@ Qtile itself loads the config: a new process with ``src`` on ``sys.path``.
 
 The child gets no ``DISPLAY``/``WAYLAND_DISPLAY`` and none of the
 ``QTILE_*`` monitor variables, and ``dotenv.dotenv_values`` is stubbed so the
-developer's own ``.env`` never leaks in (``settings.py`` calls it). Without a
-display ``xrandr`` fails, and without the binary it is missing; both paths yield
-an empty monitor detection, so the config must still build exactly one screen.
+developer's own ``.env`` never leaks in (``settings.py`` calls it). Screens come
+from ``generate_screens``, which Qtile calls with its outputs; with none it must
+still build exactly one screen.
+
+Under Wayland, Qtile loads the config inside its own event loop and points
+``DISPLAY`` at a lazily started XWayland. Any display client run at import
+(``xrandr``, ``xsetroot``, ``wlr-randr``) waits on that loop forever: a black
+screen. So the import must start none of them.
 """
 
 import json
@@ -33,8 +38,18 @@ sys.path.insert(0, "src")
 
 import config
 
-print(len(config.screens))
+print(len(config.generate_screens([])))
 """
+
+DISPLAY_CLIENTS = ("xrandr", "xsetroot", "wlr-randr")
+
+# libqtile prints this on stdout when the config imports InputConfig without
+# the compiled Wayland backend (CI, or any X11 venv). It is not config output.
+LIBQTILE_FFI_WARNING = "Warning: Wayland backend not built. Backend will not run."
+
+
+def _output_lines(result) -> list[str]:
+    return [line for line in result.stdout.splitlines() if line != LIBQTILE_FFI_WARNING]
 
 
 def _headless_env(tmp_path):
@@ -56,11 +71,11 @@ def _headless_env(tmp_path):
     return env
 
 
-def _run(script, tmp_path):
+def _run(script, tmp_path, env=None):
     return subprocess.run(
         [sys.executable, "-c", script],
         cwd=REPO_ROOT,
-        env=_headless_env(tmp_path),
+        env=env or _headless_env(tmp_path),
         capture_output=True,
         text=True,
         timeout=60,
@@ -71,7 +86,178 @@ def test_config_imports_headless_and_builds_one_screen(tmp_path):
     result = _run(SCRIPT, tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "1"
+    assert _output_lines(result) == ["1"]
+
+
+INPUT_RULES_SCRIPT = """
+import dotenv
+dotenv.dotenv_values = lambda *a, **k: {}
+
+import json
+import sys
+sys.path.insert(0, "src")
+
+from pathlib import Path
+
+import modules.inputs
+
+# init_input_rules looks read_keyboard_settings up at call time, so replacing
+# the module global points the config's own call at the test file, whatever
+# the function's defaults are.
+keyboard = Path(sys.argv[1])
+read = modules.inputs.read_keyboard_settings
+modules.inputs.read_keyboard_settings = lambda *_args, **_kwargs: read(keyboard)
+
+import config
+
+rules = config.wl_input_rules
+print(json.dumps(
+    None
+    if rules is None
+    else {
+        name: [rule.kb_layout, rule.kb_variant, rule.kb_options]
+        for name, rule in rules.items()
+    }
+))
+"""
+
+
+def _input_rules(tmp_path, keyboard_text):
+    keyboard = tmp_path / "keyboard"
+    if keyboard_text is not None:
+        keyboard.write_text(keyboard_text, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-c", INPUT_RULES_SCRIPT, str(keyboard)],
+        cwd=REPO_ROOT,
+        env=_headless_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(_output_lines(result)[-1])
+
+
+def test_config_exposes_the_system_keyboard_layout(tmp_path):
+    rules = _input_rules(tmp_path, 'XKBLAYOUT="es"\nXKBOPTIONS="ctrl:nocaps"\n')
+
+    assert rules == {"type:keyboard": ["es", None, "ctrl:nocaps"]}
+
+
+def test_config_has_no_input_rules_without_a_layout(tmp_path):
+    assert _input_rules(tmp_path, None) is None
+
+
+FLOAT_RULES_SCRIPT = """
+import dotenv
+dotenv.dotenv_values = lambda *a, **k: {}
+
+import sys
+sys.path.insert(0, "src")
+
+import config
+
+
+class Window:
+    name = ""
+    wid = 0
+
+    def __init__(self, wm_class):
+        self.wm_class = wm_class
+
+    def get_wm_class(self):
+        return [self.wm_class]
+
+    def get_wm_type(self):
+        return "normal"
+
+    def get_wm_role(self):
+        return None
+
+    def get_pid(self):
+        return 0
+
+    def is_transient_for(self):
+        return None
+
+    def has_fixed_size(self):
+        return False
+
+    def has_fixed_ratio(self):
+        return False
+
+
+rules = config.floating_layout.float_rules
+for wm_class in sys.argv[1:]:
+    print(wm_class, any(rule.compare(Window(wm_class)) for rule in rules))
+"""
+
+
+def test_bar_popups_float_by_their_kitty_class(tmp_path):
+    # qterminal cannot set a title or class on Wayland; kitty --class sets the
+    # app_id, which Qtile matches as wm_class.
+    result = subprocess.run(
+        [sys.executable, "-c", FLOAT_RULES_SCRIPT, "virtual-shell", "kitty"],
+        cwd=REPO_ROOT,
+        env=_headless_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _output_lines(result) == ["virtual-shell True", "kitty False"]
+
+
+# Wayland app_ids measured live on Qtile 0.37 (Ubuntu 26.04). Native Wayland
+# apps report their app_id, not the X11 WM_CLASS the old rules used.
+MEASURED_FLOATING_APP_IDS = [
+    "org.gnome.Calculator",
+    "localsend_app",
+    "com.gabm.satty",  # screenshot editor
+    "blueman-manager",
+    "nm-connection-editor",
+    "xfce4-appfinder",
+    "org.pulseaudio.pavucontrol",
+    "org.gnome.Calendar",
+    "org.gnome.Nautilus",
+    # Browser open/save dialogs: drawn by the portal in its own process, so
+    # they have no parent window (Qtile has no xdg-foreign) and need a rule.
+    "xdg-desktop-portal-gtk",
+]
+
+
+def test_apps_that_float_are_matched_by_their_wayland_app_id(tmp_path):
+    result = subprocess.run(
+        [sys.executable, "-c", FLOAT_RULES_SCRIPT, *MEASURED_FLOATING_APP_IDS],
+        cwd=REPO_ROOT,
+        env=_headless_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _output_lines(result) == [
+        f"{app_id} True" for app_id in MEASURED_FLOATING_APP_IDS
+    ]
+
+
+def test_config_import_starts_no_display_client(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    marker = tmp_path / "started"
+    for name in DISPLAY_CLIENTS:
+        client = bin_dir / name
+        client.write_text(f'#!/bin/sh\necho {name} >> "{marker}"\nexit 1\n')
+        client.chmod(0o755)
+    env = _headless_env(tmp_path)
+    env["PATH"] = f"{bin_dir}{os.pathsep}{env.get('PATH', '')}"
+
+    result = _run(SCRIPT, tmp_path, env=env)
+
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists(), marker.read_text()
 
 
 MISSING_DESC_SCRIPT = """
@@ -105,7 +291,7 @@ def test_every_binding_has_a_desc(tmp_path):
     result = _run(MISSING_DESC_SCRIPT, tmp_path)
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.split("\n")[:-1] == []
+    assert _output_lines(result) == []
 
 
 RELOAD_SCRIPT = """
@@ -155,3 +341,31 @@ def test_reload_keeps_every_binding_including_group_keys(tmp_path):
         "reloaded": True,
         "dupes": [],
     }
+
+
+PATH_SCRIPT = """
+import dotenv
+dotenv.dotenv_values = lambda *a, **k: {}
+
+import os
+import sys
+sys.path.insert(0, "src")
+
+import config
+
+print(os.environ["PATH"].split(os.pathsep)[0])
+"""
+
+
+def test_config_puts_the_user_bin_first_on_path(tmp_path):
+    # GDM starts Qtile without ~/.local/bin on PATH, where `uv tool install`
+    # puts rofi-rbw; the keys spawn their commands with Qtile's PATH.
+    (tmp_path / ".local" / "bin").mkdir(parents=True)
+    env = _headless_env(tmp_path)
+    entries = env["PATH"].split(os.pathsep)
+    env["PATH"] = os.pathsep.join(e for e in entries if not e.endswith("/.local/bin"))
+
+    result = _run(PATH_SCRIPT, tmp_path, env)
+
+    assert result.returncode == 0, result.stderr
+    assert _output_lines(result) == [str(tmp_path / ".local" / "bin")]

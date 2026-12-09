@@ -637,6 +637,15 @@ wheels = [
 ]
 
 [[package]]
+name = "pyxdg"
+version = "0.28"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/b0/25/7998cd2dec731acbd438fbf91bc619603fc5188de0a9a17699a781840452/pyxdg-0.28.tar.gz", hash = "sha256:3267bb3074e934df202af2ee0868575484108581e6f3cb006af1da35395e88b4", size = 77776, upload-time = "2022-06-05T11:35:01Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e5/8d/cf41b66a8110670e3ad03dab9b759704eeed07fa96e90fdc0357b2ba70e2/pyxdg-0.28-py2.py3-none-any.whl", hash = "sha256:bdaf595999a0178ecea4052b7f4195569c1ff4d344567bccdc12dfdf02d545ab", size = 49520, upload-time = "2022-06-05T11:34:58.832Z" },
+]
+
+[[package]]
 name = "pyyaml"
 version = "6.0.3"
 source = { registry = "https://pypi.org/simple" }
@@ -675,8 +684,11 @@ dependencies = [
     { name = "dbus-fast" },
     { name = "psutil" },
     { name = "python-dotenv" },
+    { name = "pyxdg" },
     { name = "qtile" },
+    { name = "qtile-extras" },
     { name = "segno" },
+    { name = "setuptools" },
     { name = "xcffib" },
 ]
 
@@ -696,8 +708,11 @@ requires-dist = [
     { name = "dbus-fast" },
     { name = "psutil" },
     { name = "python-dotenv" },
+    { name = "pyxdg" },
     { name = "qtile", specifier = "==0.37.1" },
+    { name = "qtile-extras", specifier = "==0.37.1" },
     { name = "segno", specifier = ">=1.6.6" },
+    { name = "setuptools" },
     { name = "xcffib" },
 ]
 
@@ -708,6 +723,15 @@ dev = [
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
+]
+
+[[package]]
+name = "qtile-extras"
+version = "0.37.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/2a/c6/1d7b9cf75bd956102f44ed590fbec1476855fcbd1dc75cfe81d551b96e83/qtile_extras-0.37.1.tar.gz", hash = "sha256:d77cab71348410f4b56f2859a5907ca93d91ea7674ddd925d9f91f8fd510e505", size = 715854, upload-time = "2026-09-20T09:47:38.341Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/95/37/2f6d00f4ce963760bb941720ecb7b4a13da0756723eb20f0947be20763ba/qtile_extras-0.37.1-py3-none-any.whl", hash = "sha256:6df31f6af996ef14ac42ab2215095dce395358e61775662d98155cd7f7298428", size = 500036, upload-time = "2026-09-20T09:47:36.483Z" },
 ]
 
 [[package]]
@@ -737,6 +761,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/1c/2e/b396f750c53f570055bf5a9fc1ace09bed2dff013c73b7afec5702a581ba/segno-1.6.6.tar.gz", hash = "sha256:e60933afc4b52137d323a4434c8340e0ce1e58cec71439e46680d4db188f11b3", size = 1628586, upload-time = "2025-03-12T22:12:53.324Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d6/02/12c73fd423eb9577b97fc1924966b929eff7074ae6b2e15dd3d30cb9e4ae/segno-1.6.6-py3-none-any.whl", hash = "sha256:28c7d081ed0cf935e0411293a465efd4d500704072cdb039778a2ab8736190c7", size = 76503, upload-time = "2025-03-12T22:12:48.106Z" },
+]
+
+[[package]]
+name = "setuptools"
+version = "84.2.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz", hash = "sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc", size = 1230289, upload-time = "2026-10-20T19:01:37.742Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl", hash = "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2", size = 876263, upload-time = "2026-10-20T19:01:35.678Z" },
 ]
 
 [[package]]

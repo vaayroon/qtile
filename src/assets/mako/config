@@ -1,0 +1,11 @@
+# mako notification daemon config. install.sh copies this file to
+# ~/.config/mako/config and keeps a copy you edited; see mako(5).
+# After editing the installed copy, apply it with: makoctl reload
+
+# mako's own default (0) keeps a notification until it is clicked. Apps that
+# send their own timeout keep it.
+default-timeout=5000
+
+# Critical notifications (a low battery) stay until clicked.
+[urgency=critical]
+default-timeout=0

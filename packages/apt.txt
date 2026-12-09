@@ -16,9 +16,57 @@ libgdk-pixbuf-2.0-0
 libxcb1
 libxcb-cursor0
 
-# X session: xrandr and xsetroot come from x11-xserver-utils
-xserver-xorg
-x11-xserver-utils
+# Qtile's Wayland backend: wlroots 0.20.2 built from source into /usr/local
+# (docs/setup/ubuntu.md), then the ffi install.sh compiles into the venv.
+# Toolchain
+build-essential
+meson
+ninja-build
+pkg-config
+glslang-tools
+# What the wlroots meson build uses with -Dbackends=drm,libinput,x11
+# -Dxwayland=enabled
+hwdata
+libdisplay-info-dev
+libdrm-dev
+libegl-dev
+libgbm-dev
+libgles-dev
+libinput-dev
+liblcms2-dev
+libliftoff-dev
+libpixman-1-dev
+libseat-dev
+libudev-dev
+libvulkan-dev
+libwayland-dev
+libxkbcommon-dev
+wayland-protocols
+xwayland
+libxcb1-dev
+libxcb-composite0-dev
+libxcb-dri3-dev
+libxcb-errors-dev
+libxcb-ewmh-dev
+libxcb-icccm4-dev
+libxcb-present-dev
+libxcb-render0-dev
+libxcb-render-util0-dev
+libxcb-res0-dev
+libxcb-shm0-dev
+libxcb-xfixes0-dev
+libxcb-xinput-dev
+# The ffi itself: Python.h and the cairo headers
+python3.14-dev
+libcairo2-dev
+
+# Portals: screen sharing and screenshots for apps (wlr), file pickers (gtk);
+# src/assets/portals/qtile-portals.conf picks them
+xdg-desktop-portal-wlr
+xdg-desktop-portal-gtk
+
+# Monitor layout under Wayland (wlr-output-management)
+wlr-randr
 
 # Keybinding targets: terminal, launchers, audio, media, brightness, lock, screenshots
 kitty
@@ -27,8 +75,10 @@ suckless-tools
 pamixer
 playerctl
 brightnessctl
-i3lock
-flameshot
+swaylock
+grim
+slurp
+wl-clipboard
 
 # Bar widgets and their click actions
 lm-sensors
@@ -38,11 +88,22 @@ glances
 # autostart.sh: keyring and tray applets
 dbus
 gnome-keyring
-cbatticon
+# Runs the critical-battery action (CriticalPowerAction in /etc/UPower/UPower.conf)
+upower
 pasystray
 udiskie
+# Full-color icons the bar tray looks up by name (TRAY_ICON_THEME in widgets.py)
+gnome-icon-theme
+# Typelib udiskie --appindicator loads for its StatusNotifierItem icon
+gir1.2-ayatanaappindicator3-0.1
 network-manager-gnome
 blueman
+# Notification daemon autostart.sh starts, and notify-send to test it
+mako-notifier
+libnotify-bin
+# Typer rofi-rbw uses under Wayland (ctrl+alt+p). Its rbw and wl-copy must be
+# newer than Ubuntu's: docs/setup/ubuntu.md > Passwords
+wtype
 
 # install.sh --nerd-font: download, verify, unpack and register the font
 curl

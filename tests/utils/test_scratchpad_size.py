@@ -752,3 +752,36 @@ def test_failed_place_then_real_hide_show_then_cycle_lands_on_adjacent_preset(
     cycle_focused_dropdown(q, direction, TERM_DEFAULTS)
     preset = _by_label(derive_presets(TERM))[label]
     assert win.placed[-1] == compute_placement(preset, screen, 2)
+
+
+def test_contract_wayland_window_place_signature() -> None:
+    """The session runs on the Wayland backend, whose windows have their own
+    place(). It is read from the source with ast: importing it needs the
+    compiled Wayland ffi, which a plain `uv sync` does not build."""
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.find_spec("libqtile")
+    assert spec is not None and spec.origin is not None
+    source = Path(spec.origin).parent / "backend" / "wayland" / "window.py"
+    tree = ast.parse(source.read_text())
+    signatures = {
+        cls.name: [arg.arg for arg in fn.args.args]
+        for cls in ast.walk(tree)
+        if isinstance(cls, ast.ClassDef)
+        for fn in cls.body
+        if isinstance(fn, ast.FunctionDef) and fn.name == "place"
+    }
+    # Base serves regular windows; Static serves layer-shell surfaces.
+    assert set(signatures) >= {"Base"}
+    for params in signatures.values():
+        for name in (
+            "x",
+            "y",
+            "width",
+            "height",
+            "borderwidth",
+            "bordercolor",
+            "respect_hints",
+        ):
+            assert name in params
