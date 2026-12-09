@@ -126,7 +126,8 @@ lid closed and an external monitor connected, the laptop
 panel stays off. Wayland has no primary output: `QTILE_PRIMARY_MONITOR` only
 chooses which monitor gets the main bar and the focus at login, wherever it
 sits. `mod + w`, `mod + e` and `mod + r` focus the monitors from left to
-right, and `mod + q` the primary one.
+right, and `mod + q` the primary one. At login the monitors show workspaces
+1, 2, 3... from left to right; `QTILE_SCREEN_GROUPS` changes which.
 
 To see the output names and serials the variables use, or to try a layout
 during a session:

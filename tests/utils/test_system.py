@@ -647,6 +647,32 @@ def test_apply_layout_timeout_is_reported():
     assert asyncio.run(apply_layout(run)) == (False, "wlr-randr-timeout")
 
 
+def test_outputs_from_left_sorts_the_enabled_outputs_by_position():
+    calls = []
+    query = (
+        0,
+        _json(
+            _head("DP-1", x=1920),
+            _head("eDP-1", enabled=False),
+            _head("DP-2", x=0),
+        ),
+        "",
+    )
+
+    ports = asyncio.run(system.outputs_from_left(_runner([query], calls)))
+
+    assert ports == ["DP-2", "DP-1"]
+    assert calls == [["wlr-randr", "--json"]]
+
+
+@pytest.mark.parametrize(
+    "result",
+    [(1, "", "boom"), (0, "not json", ""), FileNotFoundError(), TimeoutError()],
+)
+def test_outputs_from_left_is_empty_when_the_query_fails(result):
+    assert asyncio.run(system.outputs_from_left(_runner([result], []))) == []
+
+
 def test_run_wlr_randr_returns_code_stdout_and_stderr(tmp_path):
     script = tmp_path / "fake"
     script.write_text(

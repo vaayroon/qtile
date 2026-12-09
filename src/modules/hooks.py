@@ -6,9 +6,9 @@ from libqtile.utils import create_task
 
 from utils.desktop_entries import refresh_desktop_entries
 from utils.scratchpads import load_scratchpads
-from utils.screen_focus import focus_primary_screen
+from utils.screen_focus import focus_primary_screen, show_groups_from_left
 from utils.startup import run_autostart, run_steps
-from utils.system import apply_layout, run_wlr_randr
+from utils.system import apply_layout, outputs_from_left, run_wlr_randr
 
 
 async def _apply_layout() -> None:
@@ -49,6 +49,19 @@ def schedule_layout() -> asyncio.Task[None] | None:
     return _layout_task
 
 
+async def _startup_screens() -> None:
+    layout = schedule_layout()
+    if layout is not None:
+        await layout
+    ports = await outputs_from_left(run_wlr_randr)
+    run_steps([("workspaces", lambda: show_groups_from_left(qtile, ports))])
+
+
+def schedule_startup_screens() -> asyncio.Task[None] | None:
+    """Place the monitors, then show the workspaces from left to right."""
+    return create_task(_startup_screens())
+
+
 def focus_primary() -> None:
     """Start the keyboard on the monitor with the main bar."""
     focus_primary_screen(qtile)
@@ -59,7 +72,7 @@ def start_once() -> None:
     # Each step is isolated: one failing never skips the others.
     run_steps(
         [
-            ("layout", schedule_layout),
+            ("layout", schedule_startup_screens),
             ("focus primary", focus_primary),
             ("autostart", run_autostart),
         ]

@@ -177,6 +177,7 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 | `QTILE_SCREEN_SERIAL_ORDER` | _(empty)_ | Comma-separated monitor serials, highest priority for ordering. Use the `serial` that `wlr-randr --json` prints. |
 | `QTILE_SCREEN_PORT_ORDER` | _(empty: alphabetical)_ | Port-name fallback order when serials are missing. Use the `name` that `wlr-randr` prints, such as `DP-1` or `HDMI-A-1`. |
 | `QTILE_PRIMARY_MONITOR` | _(empty: the leftmost)_ | Monitor that gets the main bar (tray) and the focus at login, by serial or port name. Position does not change: the order variables still place it. |
+| `QTILE_SCREEN_GROUPS` | _(empty: 1, 2, 3...)_ | Workspace numbers shown at login on the monitors from left to right, such as `2,1`. Unlisted workspaces follow in order; plugging a monitor in later never moves them. |
 | `QTILE_INTERNAL_OUTPUTS` | `eDP-1` | Outputs treated as the internal laptop panel. |
 
 ### Phone mirroring

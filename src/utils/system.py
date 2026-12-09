@@ -307,6 +307,23 @@ async def run_wlr_randr(argv: Sequence[str]) -> tuple[int, str, str]:
     )
 
 
+async def outputs_from_left(run: Runner) -> list[str]:
+    """Names of the enabled outputs as they sit now, left to right.
+
+    Qtile updates its screen positions only after a debounced screen change,
+    so right after ``wlr-randr`` moves outputs this is the reliable source.
+    Any failure yields an empty list.
+    """
+    try:
+        code, stdout, _ = await run([WLR_RANDR, "--json"])
+    except OSError:  # TimeoutError included
+        return []
+    if code != 0:
+        return []
+    enabled = [m for m in parse_wlr_randr_json(stdout) if m.enabled]
+    return [m.name for m in sorted(enabled, key=lambda m: (m.x, m.y))]
+
+
 def _failure(reason: str, code: int, stderr: str) -> str:
     """``reason (exit N): stderr`` so the startup log says why it failed."""
     detail = stderr.strip()
