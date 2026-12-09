@@ -176,6 +176,7 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 |---|---|---|
 | `QTILE_SCREEN_SERIAL_ORDER` | _(empty)_ | Comma-separated monitor serials, highest priority for ordering. Use the `serial` that `wlr-randr --json` prints. |
 | `QTILE_SCREEN_PORT_ORDER` | _(empty: alphabetical)_ | Port-name fallback order when serials are missing. Use the `name` that `wlr-randr` prints, such as `DP-1` or `HDMI-A-1`. |
+| `QTILE_PRIMARY_MONITOR` | _(empty: the leftmost)_ | Monitor that gets the main bar (tray) and the focus at login, by serial or port name. Position does not change: the order variables still place it. |
 | `QTILE_INTERNAL_OUTPUTS` | `eDP-1` | Outputs treated as the internal laptop panel. |
 
 ### Phone mirroring
@@ -291,9 +292,10 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 
 | Keys | Action |
 |---|---|
-| `mod + w` | Keyboard focus to primary monitor |
-| `mod + e` | Keyboard focus to secondary monitor |
-| `mod + r` | Keyboard focus to tertiary monitor |
+| `mod + q` | Keyboard focus to primary monitor |
+| `mod + w` | Keyboard focus to left monitor |
+| `mod + e` | Keyboard focus to second monitor from the left |
+| `mod + r` | Keyboard focus to third monitor from the left |
 | `mod + period` | Move focus to next monitor |
 | `mod + comma` | Move focus to previous monitor |
 

@@ -1,11 +1,12 @@
 import asyncio
 
-from libqtile import hook
+from libqtile import hook, qtile
 from libqtile.log_utils import logger
 from libqtile.utils import create_task
 
 from utils.desktop_entries import refresh_desktop_entries
 from utils.scratchpads import load_scratchpads
+from utils.screen_focus import focus_primary_screen
 from utils.startup import run_autostart, run_steps
 from utils.system import apply_layout, run_wlr_randr
 
@@ -48,12 +49,18 @@ def schedule_layout() -> asyncio.Task[None] | None:
     return _layout_task
 
 
+def focus_primary() -> None:
+    """Start the keyboard on the monitor with the main bar."""
+    focus_primary_screen(qtile)
+
+
 @hook.subscribe.startup_once
 def start_once() -> None:
     # Each step is isolated: one failing never skips the others.
     run_steps(
         [
             ("layout", schedule_layout),
+            ("focus primary", focus_primary),
             ("autostart", run_autostart),
         ]
     )

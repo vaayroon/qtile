@@ -5,7 +5,7 @@ from libqtile import bar
 from libqtile.config import Output, Screen
 from libqtile.log_utils import logger
 
-from utils.system import MonitorInfo, order_monitors
+from utils.system import bar_ranks
 
 from .widgets import init_widgets_screen1, init_widgets_screen2, init_widgets_screen3
 
@@ -42,22 +42,15 @@ def _format_backend_outputs(outputs: list[Output]) -> str:
 
 
 def _output_ranks(outputs: list[Output]) -> list[int]:
-    """Position of each output in the configured monitor order.
+    """Bar rank of each output: the primary monitor first, then the rest in
+    the configured left-to-right order.
 
     The internal flag does not matter here: the lid only decides which outputs
     ``wlr-randr`` enables, and Qtile only reports enabled ones.
     """
-    monitors = [
-        MonitorInfo(
-            name=getattr(output, "port", None) or f"output-{index}",
-            width=0,
-            serial=getattr(output, "serial", None) or None,
-            is_internal=False,
-        )
-        for index, output in enumerate(outputs)
-    ]
-    order = {id(monitor): rank for rank, monitor in enumerate(order_monitors(monitors))}
-    return [order[id(monitor)] for monitor in monitors]
+    return bar_ranks(
+        [_output_key(index, output) for index, output in enumerate(outputs)]
+    )
 
 
 # Screens already handed to Qtile, by output identity: (rank, screen).
@@ -73,7 +66,8 @@ def generate_screens_module(outputs: list[Output]) -> list[Screen]:
     """Qtile's ``generate_screens``: one screen per output, in output order.
 
     Qtile pairs screen ``i`` with output ``i``, so each screen gets the bar of
-    its output's rank in ``QTILE_SCREEN_SERIAL_ORDER``/``QTILE_SCREEN_PORT_ORDER``.
+    its output's rank: ``QTILE_PRIMARY_MONITOR`` first, then the order in
+    ``QTILE_SCREEN_SERIAL_ORDER``/``QTILE_SCREEN_PORT_ORDER``.
 
     Qtile calls this on every screen reconfiguration (twice at startup under
     Wayland) but only finalizes the screens whose output disappeared, because

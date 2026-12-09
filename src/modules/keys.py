@@ -15,6 +15,7 @@ from utils.cheatsheet import build_sections, popup_input_path, rofi_command, to_
 from utils.launchers import bindable_launchers, load_launchers
 from utils.scratchpad_size import cycle_focused_dropdown
 from utils.scratchpads import build_scratchpad_chord, has_entry, load_scratchpads
+from utils.screen_focus import focus_primary_screen, focus_screen_from_left
 from widgets.phone_mirror_controller import phone_pair_toggle, phone_toggle
 
 
@@ -167,9 +168,31 @@ key_sections: dict[str, list[Key]] = {
     ],
     GROUPS_SECTION: [],
     "Monitors": [
-        Key([mod], "w", lazy.to_screen(0), desc="Keyboard focus to primary monitor"),
-        Key([mod], "e", lazy.to_screen(1), desc="Keyboard focus to secondary monitor"),
-        Key([mod], "r", lazy.to_screen(2), desc="Keyboard focus to tertiary monitor"),
+        # Qtile numbers screens in detection order, not by position.
+        Key(
+            [mod],
+            "q",
+            lazy.function(focus_primary_screen),
+            desc="Keyboard focus to primary monitor",
+        ),
+        Key(
+            [mod],
+            "w",
+            lazy.function(focus_screen_from_left, 0),
+            desc="Keyboard focus to left monitor",
+        ),
+        Key(
+            [mod],
+            "e",
+            lazy.function(focus_screen_from_left, 1),
+            desc="Keyboard focus to second monitor from the left",
+        ),
+        Key(
+            [mod],
+            "r",
+            lazy.function(focus_screen_from_left, 2),
+            desc="Keyboard focus to third monitor from the left",
+        ),
         Key([mod], "period", lazy.next_screen(), desc="Move focus to next monitor"),
         Key([mod], "comma", lazy.prev_screen(), desc="Move focus to previous monitor"),
     ],

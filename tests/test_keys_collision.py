@@ -476,3 +476,21 @@ def test_password_key_runs_the_profile_picker(init_keys):
     assert command.name == "spawn"
     assert command.args[0] == [str(ROOT / "passwords.sh")]
     assert "rofi-rbw" not in (ROOT / "launchers.toml").read_text()
+
+
+@pytest.mark.parametrize(("letter", "position"), [("w", 0), ("e", 1), ("r", 2)])
+def test_monitor_keys_focus_monitors_from_left_to_right(init_keys, letter, position):
+    # Qtile numbers screens in detection order, so `to_screen(n)` can land on
+    # the right monitor; w, e and r follow the monitors as they sit instead.
+    (binding,) = [k for k in init_keys() if _combo(k) == ({"mod4"}, letter)]
+    (command,) = binding.commands
+    assert command.name == "function"
+    assert command.args[0].__name__ == "focus_screen_from_left"
+    assert command.args[1:] == (position,)
+
+
+def test_a_key_focuses_the_primary_monitor(init_keys):
+    (binding,) = [k for k in init_keys() if _combo(k) == ({"mod4"}, "q")]
+    (command,) = binding.commands
+    assert command.name == "function"
+    assert command.args[0].__name__ == "focus_primary_screen"

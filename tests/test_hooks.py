@@ -116,8 +116,12 @@ def steps(hooks_module, monkeypatch) -> list[str]:
         ran.append("autostart")
         return True
 
+    def focus() -> None:
+        ran.append("focus")
+
     monkeypatch.setattr(hooks_module, "schedule_layout", layout)
     monkeypatch.setattr(hooks_module, "run_autostart", autostart)
+    monkeypatch.setattr(hooks_module, "focus_primary", focus)
     return ran
 
 
@@ -134,14 +138,18 @@ def test_start_once_is_subscribed_to_startup_once(hooks_module) -> None:
 
 def test_start_once_runs_steps_in_order(hooks_module, steps) -> None:
     hooks_module.start_once()
-    assert steps == ["layout", "autostart"]
+    assert steps == ["layout", "focus", "autostart"]
 
 
-@pytest.mark.parametrize("failing", ["layout", "autostart"])
+@pytest.mark.parametrize("failing", ["layout", "focus", "autostart"])
 def test_start_once_isolates_a_raising_step(
     hooks_module, steps, monkeypatch, caplog, failing
 ) -> None:
-    attr = {"layout": "schedule_layout", "autostart": "run_autostart"}[failing]
+    attr = {
+        "layout": "schedule_layout",
+        "focus": "focus_primary",
+        "autostart": "run_autostart",
+    }[failing]
 
     def explode():
         steps.append(failing)
@@ -150,11 +158,24 @@ def test_start_once_isolates_a_raising_step(
     monkeypatch.setattr(hooks_module, attr, explode)
     with caplog.at_level(logging.DEBUG, logger="libqtile"):
         hooks_module.start_once()
-    assert steps == ["layout", "autostart"]
+    assert steps == ["layout", "focus", "autostart"]
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert len(errors) == 1
     assert errors[0].exc_info is not None
     assert errors[0].exc_info[0] is RuntimeError
+
+
+def test_focus_primary_focuses_the_primary_screen_of_qtile(
+    hooks_module, monkeypatch
+) -> None:
+    # At login the keyboard starts on the monitor with the main bar, not on
+    # whichever output Qtile detected first.
+    seen: list[object] = []
+    monkeypatch.setattr(hooks_module, "focus_primary_screen", seen.append)
+
+    hooks_module.focus_primary()
+
+    assert seen == [hooks_module.qtile]
 
 
 def test_start_once_no_longer_paints_the_x_root_window(hooks_module) -> None:

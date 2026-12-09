@@ -167,6 +167,35 @@ def order_monitors(monitors: list[MonitorInfo]) -> list[MonitorInfo]:
     )
 
 
+def _primary_monitor() -> str:
+    return os.environ.get("QTILE_PRIMARY_MONITOR", "").strip()
+
+
+def bar_ranks(outputs: Sequence[tuple[str, str | None]]) -> list[int]:
+    """Bar rank of each ``(port, serial)`` output: 0 carries the main bar.
+
+    Ranks follow the left-to-right order, except that the output named by
+    ``QTILE_PRIMARY_MONITOR`` (serial or port) moves to rank 0. Wayland has no
+    primary output; this is only which screen gets the tray and the focus.
+    """
+    monitors = [
+        MonitorInfo(name=port, width=0, serial=serial, is_internal=False)
+        for port, serial in outputs
+    ]
+    ordered = order_monitors(monitors)
+    primary = _primary_monitor()
+    if primary:
+        match = next(
+            (m for m in ordered if primary in (m.serial, m.name)),
+            None,
+        )
+        if match is not None:
+            ordered.remove(match)
+            ordered.insert(0, match)
+    rank = {id(monitor): index for index, monitor in enumerate(ordered)}
+    return [rank[id(monitor)] for monitor in monitors]
+
+
 def select_layout_monitors(monitors: list[MonitorInfo]) -> list[MonitorInfo]:
     """Monitors to turn on, ordered; a closed lid drops the internal panel
     when an external monitor is present."""

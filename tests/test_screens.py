@@ -32,6 +32,7 @@ def _factory(name: str):
 def screens_module(monkeypatch):
     for name in (
         "QTILE_INTERNAL_OUTPUTS",
+        "QTILE_PRIMARY_MONITOR",
         "QTILE_SCREEN_SERIAL_ORDER",
         "QTILE_SCREEN_PORT_ORDER",
     ):
@@ -102,6 +103,56 @@ def test_port_order_ranks_outputs_without_known_serials(screens_module, monkeypa
     )
 
     assert _bar_labels(screens) == ["screen2", "screen1"]
+
+
+def test_the_primary_monitor_gets_the_main_bar_wherever_it_sits(
+    screens_module, monkeypatch
+):
+    # Position and primary are separate: the right monitor can carry the tray.
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "LEFT,RIGHT")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "RIGHT")
+    outputs = [_output("DP-1", serial="RIGHT"), _output("DP-2", serial="LEFT")]
+
+    screens = screens_module.generate_screens_module(outputs)
+
+    assert _bar_labels(screens) == ["screen1", "screen2"]
+
+
+def test_a_primary_in_the_middle_keeps_the_others_in_position_order(
+    screens_module, monkeypatch
+):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "LEFT,MIDDLE,RIGHT")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "MIDDLE")
+    outputs = [
+        _output("HDMI-A-1", serial="LEFT"),
+        _output("DP-1", serial="MIDDLE"),
+        _output("eDP-1", serial="RIGHT"),
+    ]
+
+    screens = screens_module.generate_screens_module(outputs)
+
+    assert _bar_labels(screens) == ["screen2", "screen1", "screen3"]
+
+
+def test_the_primary_monitor_can_be_named_by_port(screens_module, monkeypatch):
+    monkeypatch.setenv("QTILE_SCREEN_PORT_ORDER", "DP-1,DP-2")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "DP-2")
+
+    screens = screens_module.generate_screens_module([_output("DP-1"), _output("DP-2")])
+
+    assert _bar_labels(screens) == ["screen2", "screen1"]
+
+
+def test_an_unknown_primary_monitor_keeps_the_leftmost_as_primary(
+    screens_module, monkeypatch
+):
+    # An X11 port name such as HDMI-0 matches no Wayland output.
+    monkeypatch.setenv("QTILE_SCREEN_PORT_ORDER", "DP-1,DP-2")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "HDMI-0")
+
+    screens = screens_module.generate_screens_module([_output("DP-1"), _output("DP-2")])
+
+    assert _bar_labels(screens) == ["screen1", "screen2"]
 
 
 def test_no_outputs_builds_exactly_one_screen(screens_module):
