@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from libqtile.utils import ASYNC_PIDS
+
 _INTERNAL_OUTPUT_PREFIXES = ("eDP", "LVDS", "DSI")
 _DEFAULT_WIDTH = 1920
 _MAX_LAYOUT_MONITORS = 3
@@ -210,12 +212,18 @@ async def run_wlr_randr(argv: Sequence[str]) -> tuple[int, str, str]:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
+    # Qtile's Wayland backend reaps every exited child on SIGCHLD except the
+    # PIDs in ASYNC_PIDS; unregistered, the exit status can be lost and
+    # asyncio reports 255. libqtile.utils.acall_process registers the same way.
+    ASYNC_PIDS.add(proc.pid)
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), WLR_RANDR_TIMEOUT)
     except TimeoutError:
         proc.kill()
         await proc.wait()
         raise
+    finally:
+        ASYNC_PIDS.discard(proc.pid)
     return (
         proc.returncode or 0,
         stdout.decode(errors="replace"),

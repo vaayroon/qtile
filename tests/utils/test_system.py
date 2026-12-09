@@ -13,8 +13,10 @@ no ``wlr-randr`` binary.
 
 import asyncio
 import json
+import time
 
 import pytest
+from libqtile.utils import ASYNC_PIDS, reap_zombies
 from src.utils import system
 from src.utils.system import (
     MonitorInfo,
@@ -600,6 +602,32 @@ def test_run_wlr_randr_returns_code_stdout_and_stderr(tmp_path):
         "out-x\n",
         "err-x\n",
     )
+
+
+def test_run_wlr_randr_keeps_its_exit_code_under_qtiles_zombie_reaper(tmp_path):
+    # Qtile's Wayland backend reaps every exited child on SIGCHLD, except the
+    # PIDs in ASYNC_PIDS. At login another child's SIGCHLD can run the reaper
+    # after wlr-randr exits but before asyncio collects it: the status is lost
+    # and asyncio reports 255, so the startup layout was never applied.
+    started = tmp_path / "started"
+    script = tmp_path / "fake"
+    script.write_text(
+        f"#!/bin/sh\ntouch {started}\nsleep 0.1\nexit 3\n", encoding="utf-8"
+    )
+    script.chmod(0o755)
+
+    async def run_with_reaper_first() -> int:
+        task = asyncio.create_task(system.run_wlr_randr([str(script)]))
+        while not started.exists():
+            await asyncio.sleep(0.01)
+        # Block the loop so the child exits before asyncio can collect it,
+        # then let Qtile's reaper run first, as it does for another child.
+        time.sleep(0.3)
+        reap_zombies()
+        return (await task)[0]
+
+    assert asyncio.run(run_with_reaper_first()) == 3
+    assert not ASYNC_PIDS
 
 
 def test_run_wlr_randr_kills_a_hung_process(tmp_path, monkeypatch):
