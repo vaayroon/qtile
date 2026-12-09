@@ -36,6 +36,10 @@ class MonitorInfo:
     width: int
     serial: str | None
     is_internal: bool
+    # Where the output is now; ``wlr-randr`` reports no position when off.
+    enabled: bool = True
+    x: int = 0
+    y: int = 0
 
 
 def _read_lid_state() -> bool | None:
@@ -88,6 +92,14 @@ def _logical_width(head: dict[str, Any]) -> int:
     return round(width / scale)
 
 
+def _position(head: dict[str, Any]) -> tuple[int, int]:
+    position = head.get("position")
+    if not isinstance(position, dict):
+        return 0, 0
+    x, y = position.get("x"), position.get("y")
+    return (x if isinstance(x, int) else 0, y if isinstance(y, int) else 0)
+
+
 def parse_wlr_randr_json(text: str) -> list[MonitorInfo]:
     """Connected outputs from ``wlr-randr --json``, in its order.
 
@@ -110,12 +122,16 @@ def parse_wlr_randr_json(text: str) -> list[MonitorInfo]:
         if not isinstance(name, str) or not name:
             continue
         serial = head.get("serial")
+        x, y = _position(head)
         monitors.append(
             MonitorInfo(
                 name=name,
                 width=_logical_width(head),
                 serial=serial if isinstance(serial, str) and serial else None,
                 is_internal=_is_internal_output(name, overrides),
+                enabled=head.get("enabled") is not False,
+                x=x,
+                y=y,
             )
         )
     return monitors
@@ -165,6 +181,34 @@ def select_layout_monitors(monitors: list[MonitorInfo]) -> list[MonitorInfo]:
     return order_monitors(candidates)
 
 
+def _target_positions(monitors: list[MonitorInfo]) -> dict[str, int]:
+    """Output name -> x for the monitors the layout turns on, left to right."""
+    positions: dict[str, int] = {}
+    x_position = 0
+    for monitor in monitors[:_MAX_LAYOUT_MONITORS]:
+        positions[monitor.name] = x_position
+        x_position += monitor.width
+    return positions
+
+
+def layout_in_place(
+    monitors: list[MonitorInfo], all_connected: list[MonitorInfo]
+) -> bool:
+    """Whether every connected output already sits where the layout puts it:
+    selected ones on at their x (y 0), every other one off."""
+    targets = _target_positions(monitors)
+    for monitor in all_connected:
+        if monitor.name not in targets:
+            if monitor.enabled:
+                return False
+        elif not monitor.enabled or (monitor.x, monitor.y) != (
+            targets[monitor.name],
+            0,
+        ):
+            return False
+    return True
+
+
 def build_layout_command(
     monitors: list[MonitorInfo],
     all_connected: list[MonitorInfo] | None = None,
@@ -174,27 +218,17 @@ def build_layout_command(
     if not monitors:
         return []
 
-    selected = monitors[:_MAX_LAYOUT_MONITORS]
-    selected_names = {monitor.name for monitor in selected}
+    targets = _target_positions(monitors)
 
     command = [WLR_RANDR]
-    x_position = 0
-    for monitor in selected:
+    for name, x_position in targets.items():
         command.extend(
-            [
-                "--output",
-                monitor.name,
-                "--on",
-                "--preferred",
-                "--pos",
-                f"{x_position},0",
-            ]
+            ["--output", name, "--on", "--preferred", "--pos", f"{x_position},0"]
         )
-        x_position += monitor.width
 
     off_pool = all_connected if all_connected is not None else monitors
     for monitor in off_pool:
-        if monitor.name not in selected_names:
+        if monitor.name not in targets:
             command.extend(["--output", monitor.name, "--off"])
 
     return command
@@ -251,9 +285,10 @@ async def apply_layout(run: Runner) -> tuple[bool, str]:
         if not monitors:
             return False, "no-outputs"
 
-        command = build_layout_command(
-            select_layout_monitors(monitors), all_connected=monitors
-        )
+        selected = select_layout_monitors(monitors)
+        if layout_in_place(selected, monitors):
+            return True, "already-in-place"
+        command = build_layout_command(selected, all_connected=monitors)
         code, _, stderr = await run(command)
     # TimeoutError subclasses OSError, so it must be caught first.
     except TimeoutError:

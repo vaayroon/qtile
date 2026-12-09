@@ -78,6 +78,7 @@ def _head(
     enabled: bool = True,
     modes: list[dict] | None = None,
     scale: float = 1.0,
+    x: int = 0,
 ) -> dict:
     """One output as ``wlr-randr --json`` 0.4.1 prints it."""
     head = {
@@ -95,7 +96,7 @@ def _head(
     if enabled:
         head.update(
             {
-                "position": {"x": 0, "y": 0},
+                "position": {"x": x, "y": 0},
                 "transform": "normal",
                 "scale": scale,
                 "adaptive_sync": False,
@@ -526,6 +527,61 @@ def test_apply_layout_closed_lid_turns_the_internal_panel_off(monkeypatch):
     assert calls[1][-3:] == ["--output", "eDP-1", "--off"]
 
 
+def test_apply_layout_leaves_outputs_already_in_place(monkeypatch):
+    # The layout runs again on every screen change, and applying it is itself
+    # a screen change: a layout already in place must not be applied again.
+    monkeypatch.setattr(system, "_read_lid_state", lambda: None)
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "0x2,0x1")
+    calls = []
+    query = (
+        0,
+        _json(_head("DP-1", serial="0x1", x=1920), _head("DP-2", serial="0x2")),
+        "",
+    )
+    run = _runner([query], calls)
+
+    assert asyncio.run(apply_layout(run)) == (True, "already-in-place")
+    assert calls == [["wlr-randr", "--json"]]
+
+
+def test_apply_layout_moves_a_replugged_output_back_into_order(monkeypatch):
+    # Measured live: unplugging DP-2 and plugging it back makes wlroots place
+    # it at x=3840, right of DP-1, against the configured order.
+    monkeypatch.setattr(system, "_read_lid_state", lambda: None)
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "0x2,0x1")
+    calls = []
+    query = (
+        0,
+        _json(
+            _head("DP-1", serial="0x1", x=1920),
+            _head("DP-2", serial="0x2", x=3840),
+        ),
+        "",
+    )
+    run = _runner([query, (0, "", "")], calls)
+
+    ok, _ = asyncio.run(apply_layout(run))
+
+    assert ok
+    assert calls[1] == [
+        "wlr-randr",
+        *["--output", "DP-2", "--on", "--preferred", "--pos", "0,0"],
+        *["--output", "DP-1", "--on", "--preferred", "--pos", "1920,0"],
+    ]
+
+
+def test_apply_layout_turns_off_an_output_that_should_be_off(monkeypatch):
+    # In place except for the internal panel, still on with the lid closed.
+    monkeypatch.setattr(system, "_read_lid_state", lambda: True)
+    calls = []
+    query = (0, _json(_head("DP-1"), _head("eDP-1", x=1920)), "")
+    run = _runner([query, (0, "", "")], calls)
+
+    asyncio.run(apply_layout(run))
+
+    assert calls[1][-3:] == ["--output", "eDP-1", "--off"]
+
+
 def test_apply_layout_without_wlr_randr_reports_not_found():
     calls = []
     missing = FileNotFoundError(2, "No such file or directory", "wlr-randr")
@@ -563,7 +619,8 @@ def test_apply_layout_reports_why_the_layout_command_failed(monkeypatch):
     monkeypatch.setattr(system, "_read_lid_state", lambda: None)
     calls = []
     run = _runner(
-        [(0, _json(_head("DP-1")), ""), (1, "", "  unknown output DP-9\n")], calls
+        [(0, _json(_head("DP-1", x=1920)), ""), (1, "", "  unknown output DP-9\n")],
+        calls,
     )
 
     assert asyncio.run(apply_layout(run)) == (
@@ -575,7 +632,7 @@ def test_apply_layout_reports_why_the_layout_command_failed(monkeypatch):
 
 def test_apply_layout_failure_without_stderr_still_has_the_exit_code(monkeypatch):
     monkeypatch.setattr(system, "_read_lid_state", lambda: None)
-    run = _runner([(0, _json(_head("DP-1")), ""), (2, "", "")], [])
+    run = _runner([(0, _json(_head("DP-1", x=1920)), ""), (2, "", "")], [])
 
     assert asyncio.run(apply_layout(run)) == (
         False,

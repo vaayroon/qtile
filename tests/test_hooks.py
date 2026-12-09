@@ -97,6 +97,7 @@ def hooks_module(monkeypatch, request):
         finally:
             hook.unsubscribe.startup_once(module.start_once)
             hook.unsubscribe.startup(module.on_startup)
+            hook.unsubscribe.screen_change(module.on_screen_change)
     finally:
         for name in set(sys.modules) - before:
             if name == "utils" or name.startswith("utils."):
@@ -204,6 +205,87 @@ def test_schedule_layout_logs_a_raising_layout(
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert len(errors) == 1
     assert errors[0].exc_info[0] is RuntimeError
+
+
+def test_on_screen_change_is_subscribed_to_screen_change(hooks_module) -> None:
+    # Outputs plugged in after startup are placed by wlroots to the right of
+    # the others; only a new layout run puts them back in the configured order.
+    from libqtile import hook
+
+    assert hooks_module.on_screen_change in hook.subscriptions["qtile"]["screen_change"]
+
+
+def test_on_screen_change_schedules_the_layout(hooks_module, steps) -> None:
+    hooks_module.on_screen_change(None)
+    assert steps == ["layout"]
+
+
+def test_on_screen_change_isolates_a_raising_layout(
+    hooks_module, monkeypatch, caplog
+) -> None:
+    def explode():
+        raise RuntimeError("layout exploded")
+
+    monkeypatch.setattr(hooks_module, "schedule_layout", explode)
+    with caplog.at_level(logging.DEBUG, logger="libqtile"):
+        hooks_module.on_screen_change(None)
+
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert errors[0].exc_info[0] is RuntimeError
+
+
+def test_schedule_layout_never_runs_two_layouts_at_once(
+    hooks_module, monkeypatch
+) -> None:
+    # A screen change while wlr-randr runs must not start a second, racing
+    # run; it runs once more afterwards, so the last change is not missed.
+    active = 0
+    peak = 0
+    runs = 0
+
+    async def fake_apply_layout(_run) -> tuple[bool, str]:
+        nonlocal active, peak, runs
+        active += 1
+        runs += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+        return True, "already-in-place"
+
+    monkeypatch.setattr(hooks_module, "apply_layout", fake_apply_layout)
+
+    async def main() -> None:
+        first = hooks_module.schedule_layout()
+        for _ in range(3):
+            hooks_module.schedule_layout()
+        await first
+
+    asyncio.run(main())
+
+    assert peak == 1
+    assert runs == 2
+
+
+def test_schedule_layout_starts_again_after_a_finished_run(
+    hooks_module, monkeypatch
+) -> None:
+    runs = 0
+
+    async def fake_apply_layout(_run) -> tuple[bool, str]:
+        nonlocal runs
+        runs += 1
+        return True, "already-in-place"
+
+    monkeypatch.setattr(hooks_module, "apply_layout", fake_apply_layout)
+
+    async def main() -> None:
+        await hooks_module.schedule_layout()
+        await hooks_module.schedule_layout()
+
+    asyncio.run(main())
+
+    assert runs == 2
 
 
 def test_on_startup_is_subscribed_to_startup(hooks_module) -> None:

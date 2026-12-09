@@ -13,7 +13,7 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for Way
 ## Features
 
 - **Modular config** — keys, groups, layouts, screens, hooks, and widgets live in separate files under `src/modules/`.
-- **Dynamic multi-monitor** — one bar per output Qtile reports; after startup `wlr-randr` places them left to right, in an order configurable by serial or port, and turns the laptop panel off when the lid is closed.
+- **Dynamic multi-monitor** — one bar per output Qtile reports; after startup and on every hotplug `wlr-randr` places them left to right, in an order configurable by serial or port, and turns the laptop panel off when the lid is closed.
 - **11 layouts** — MonadTall, MonadWide, Max, Tile, Stack, TreeTab, Matrix, and more.
 - **Powerline status bar** — system updates, crypto ticker, CPU/GPU temps, memory, network, clock, and a system tray.
 - **Phone mirroring widget** — start/stop scrcpy, reconnect or switch device, and control phone volume straight from the bar.

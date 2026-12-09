@@ -44,7 +44,7 @@ the shell and the terminal, see
 | System packages: keybinding targets, bar tools, tray applets | `./install.sh --system-packages` ([`packages/apt.txt`](../../packages/apt.txt)) |
 | `CaskaydiaCove Nerd Font` for your user | `./install.sh --nerd-font` |
 | Keyring, notifications and tray applets at login | [`autostart.sh`](../../autostart.sh) |
-| Monitor layout at login | `.env`, see [Monitors](../../README.md#monitors) |
+| Monitor layout | `.env`, see [Monitors](../../README.md#monitors) |
 
 The sections below only cover what is left.
 
@@ -118,10 +118,11 @@ pactl info | grep "Server Name"
 
 ## Screens
 
-Qtile sets the monitor layout once per login with `wlr-randr`, from the
-variables in `.env` (see [Monitors](../../README.md#monitors)). Make lasting
-changes there. Qtile places up to three monitors left to right and turns the
-others off; with the lid closed and an external monitor connected, the laptop
+Qtile sets the monitor layout with `wlr-randr` at login and again whenever a
+monitor is plugged in or out, from the variables in `.env` (see
+[Monitors](../../README.md#monitors)). Make lasting changes there. Qtile
+places up to three monitors left to right and turns the others off; with the
+lid closed and an external monitor connected, the laptop
 panel stays off.
 
 To see the output names and serials the variables use, or to try a layout

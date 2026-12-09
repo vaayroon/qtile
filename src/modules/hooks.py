@@ -19,13 +19,33 @@ async def _apply_layout() -> None:
     logger.info("Display layout applied=%s source=%s", applied, source)
 
 
+# The running layout task, and whether a screen change arrived during it.
+_layout_task: asyncio.Task[None] | None = None
+_layout_again = False
+
+
+async def _layout_until_settled() -> None:
+    global _layout_again
+    await _apply_layout()
+    while _layout_again:
+        _layout_again = False
+        await _apply_layout()
+
+
 def schedule_layout() -> asyncio.Task[None] | None:
     """Apply the monitor layout as a task on Qtile's event loop.
 
     wlr-randr talks to this very compositor, so the hook must return and let
-    the loop serve it instead of waiting for it.
+    the loop serve it instead of waiting for it. A call while a run is in
+    progress never starts a second one: the run repeats once it ends, so it
+    sees the latest outputs.
     """
-    return create_task(_apply_layout())
+    global _layout_task, _layout_again
+    if _layout_task is not None and not _layout_task.done():
+        _layout_again = True
+        return _layout_task
+    _layout_task = create_task(_layout_until_settled())
+    return _layout_task
 
 
 @hook.subscribe.startup_once
@@ -37,6 +57,14 @@ def start_once() -> None:
             ("autostart", run_autostart),
         ]
     )
+
+
+@hook.subscribe.screen_change
+def on_screen_change(_event: object) -> None:
+    # wlroots places an output plugged in later to the right of the others;
+    # the layout puts it back in the configured order. Applying the layout is
+    # itself a screen change, so apply_layout leaves a layout in place alone.
+    run_steps([("layout", schedule_layout)])
 
 
 def _refresh_launchers() -> None:
