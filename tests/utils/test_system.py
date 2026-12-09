@@ -687,6 +687,33 @@ def test_run_wlr_randr_keeps_its_exit_code_under_qtiles_zombie_reaper(tmp_path):
     assert not ASYNC_PIDS
 
 
+def test_run_wlr_randr_cannot_exit_before_its_pid_is_registered(tmp_path, monkeypatch):
+    # Measured at login: wlr-randr --json finished while asyncio was still
+    # setting up the process, before its PID reached ASYNC_PIDS, so its own
+    # SIGCHLD let Qtile's reaper take the status (exit 255 again).
+    script = tmp_path / "fake"
+    script.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+    script.chmod(0o755)
+    spawn = asyncio.create_subprocess_exec
+
+    async def spawn_then_reap(*args, **kwargs):
+        proc = await spawn(*args, **kwargs)
+        # The slowest setup: the child had time to exit, and the reaper ran.
+        time.sleep(0.3)
+        reap_zombies()
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn_then_reap)
+
+    assert asyncio.run(system.run_wlr_randr([str(script)]))[0] == 3
+    assert not ASYNC_PIDS
+
+
+def test_run_wlr_randr_without_the_program_raises_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        asyncio.run(system.run_wlr_randr([str(tmp_path / "missing")]))
+
+
 def test_run_wlr_randr_kills_a_hung_process(tmp_path, monkeypatch):
     script = tmp_path / "hang"
     script.write_text("#!/bin/sh\nexec sleep 30\n", encoding="utf-8")

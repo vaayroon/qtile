@@ -9,6 +9,7 @@ loop after startup, never at config import, or both sides wait on each other.
 import asyncio
 import json
 import os
+import shutil
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +27,8 @@ WLR_RANDR = "wlr-randr"
 # Seconds before a wlr-randr call is killed: it talks to a live compositor, so
 # a hang must never pin the startup task forever.
 WLR_RANDR_TIMEOUT = 5.0
+# sh blocks on stdin until it closes, then execs the command it is given.
+_GATE = ("/bin/sh", "-c", 'read -r _; exec "$@"', "sh")
 
 type Runner = Callable[[Sequence[str]], Awaitable[tuple[int, str, str]]]
 
@@ -269,18 +272,28 @@ async def run_wlr_randr(argv: Sequence[str]) -> tuple[int, str, str]:
     Returns ``(returncode, stdout, stderr)``. Raises ``OSError`` when it cannot
     start and ``TimeoutError`` (after killing it) when it outlives the timeout.
     """
+    program = shutil.which(argv[0])
+    if program is None:
+        raise FileNotFoundError(argv[0])
+    # Qtile's Wayland backend reaps every exited child on SIGCHLD except the
+    # PIDs in ASYNC_PIDS; a reaped child's status is lost and asyncio reports
+    # 255. wlr-randr can finish before create_subprocess_exec returns, so it
+    # starts behind a gate: sh waits for stdin to close, which happens only
+    # once the PID is registered, then execs the program under the same PID.
     proc = await asyncio.create_subprocess_exec(
-        *argv,
-        stdin=asyncio.subprocess.DEVNULL,
+        *_GATE,
+        program,
+        *argv[1:],
+        stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    # Qtile's Wayland backend reaps every exited child on SIGCHLD except the
-    # PIDs in ASYNC_PIDS; unregistered, the exit status can be lost and
-    # asyncio reports 255. libqtile.utils.acall_process registers the same way.
     ASYNC_PIDS.add(proc.pid)
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), WLR_RANDR_TIMEOUT)
+        # communicate() closes stdin, which opens the gate.
+        stdout, stderr = await asyncio.wait_for(
+            proc.communicate(b""), WLR_RANDR_TIMEOUT
+        )
     except TimeoutError:
         proc.kill()
         await proc.wait()
