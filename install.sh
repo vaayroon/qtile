@@ -271,7 +271,7 @@ else
     # GTK apps and browsers wait about 25 s for it at every launch.
     desktop_entry="$(cat <<EOF
 [Desktop Entry]
-Name=Qtile (venv)
+Name=Qtile (Wayland)
 Comment=Qtile Wayland Session
 Type=Application
 Keywords=wm;tiling
@@ -404,7 +404,7 @@ log "Done."
 echo
 echo "Next steps:"
 echo "  1. Review your settings:  \$EDITOR ${REPO_DIR}/.env"
-echo "  2. Log out and pick 'Qtile (venv)' from your display manager."
+echo "  2. Log out and pick 'Qtile (Wayland)' from your display manager."
 echo
 echo "Or test it now in a window of an X11 session (wlroots is built with its x11 backend):"
 echo "  ${QTILE_BIN} start -b wayland -c ${CONFIG_PY}"

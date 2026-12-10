@@ -32,7 +32,7 @@ the shell and the terminal, see
    ```
 
 5. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
-6. Log out, pick **Qtile (venv)** in GDM ([Display manager](#display-manager)),
+6. Log out, pick **Qtile (Wayland)** in GDM ([Display manager](#display-manager)),
    and check the result with the [checklist](#checklist).
 
 ## What install.sh already does
@@ -438,10 +438,10 @@ needed. An install from before the Wayland move also left an X11 entry in
 
 1. Log out.
 2. Click your user.
-3. Open the gear menu in the bottom-right corner and pick **Qtile (venv)**.
+3. Open the gear menu in the bottom-right corner and pick **Qtile (Wayland)**.
 4. Enter your password.
 
-GDM remembers the choice for the next login. If **Qtile (venv)** is missing,
+GDM remembers the choice for the next login. If **Qtile (Wayland)** is missing,
 rerun `./install.sh` without `--skip-session`.
 
 ## Laptop special keys

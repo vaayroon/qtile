@@ -54,7 +54,7 @@ cd ~/.config/qtile
 `install.sh` syncs the virtual environment from `uv.lock`, compiles Qtile's
 Wayland backend into it, sets up `.env` from the template, registers the Wayland session entry (that step prompts for
 `sudo`), installs the [screen-sharing portal config](docs/setup/ubuntu.md#screen-sharing), and writes a rofi launcher per
-[scratchpad](#toggle-from-rofi-or-a-script). Then **log out and pick "Qtile (venv)"** from your display manager.
+[scratchpad](#toggle-from-rofi-or-a-script). Then **log out and pick "Qtile (Wayland)"** from your display manager.
 
 Useful flags:
 
@@ -95,7 +95,7 @@ Then register the session by creating `/usr/share/wayland-sessions/qtile-venv.de
 
 ```ini
 [Desktop Entry]
-Name=Qtile (venv)
+Name=Qtile (Wayland)
 Comment=Qtile Wayland Session
 Type=Application
 Keywords=wm;tiling
