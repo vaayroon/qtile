@@ -799,12 +799,12 @@ wheels = [
 
 [[package]]
 name = "xcffib"
-version = "1.13.0"
+version = "1.14.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3c/7b/2e2329633dfb89548eb6b61bac29c4b3cc08a468e583202c4dd4ae3e361d/xcffib-1.13.0.tar.gz", hash = "sha256:b1b5535aa284a0df3087c1a101bfda6ed9c50a59af4b91ba93d47a7b17ec0a65", size = 149280, upload-time = "2026-10-18T19:21:07.925Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/03/86/cd085f8278831a86717e0742da106dde0cb3362d107689ec24ef74186be8/xcffib-1.14.0.tar.gz", hash = "sha256:1ac32d051a7691b2922e7960f04e4217626c19742c3b78a12cb78eda3e6ea977", size = 150416, upload-time = "2026-11-27T03:09:56.485Z" }
 
 [[package]]
 name = "yarl"
