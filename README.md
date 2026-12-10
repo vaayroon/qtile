@@ -652,7 +652,7 @@ Other optional integrations referenced in keybindings: `nautilus`, `pavucontrol`
 
 ## Full desktop setup
 
-The sections above cover Qtile itself. To reproduce the rest of the desktop (audio, screens, notifications, themes and display manager), follow the guide for your distro. For the shell and the terminal (zsh, Powerlevel10k, kitty) on any distro, see [docs/setup/shell.md](docs/setup/shell.md). To bind laptop keys that Qtile does not see under their printed name (such as the Copilot key or an `Fn` key), see [docs/setup/laptop-keys.md](docs/setup/laptop-keys.md).
+The sections above cover Qtile itself. To reproduce the rest of the desktop (audio, screens, notifications, themes and display manager), follow the guide for your distro. For the shell and the terminal (zsh, Powerlevel10k, kitty) on any distro, see [docs/setup/shell.md](docs/setup/shell.md). To bind laptop keys that Qtile does not see under their printed name (such as the Copilot key or an `Fn` key), see [docs/setup/laptop-keys.md](docs/setup/laptop-keys.md). To move a machine that still runs this config on X11, with or without an X11 session kept as a fallback, see [docs/setup/x11-to-wayland.md](docs/setup/x11-to-wayland.md).
 
 | Distro | Guide | Status |
 |--------|-------|--------|

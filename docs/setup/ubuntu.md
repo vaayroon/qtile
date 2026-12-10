@@ -5,7 +5,8 @@ library its Wayland backend needs, audio, screens, notifications, passwords,
 GTK and Qt themes, and the display manager. Steps 1 to 3 of the quick path install Qtile
 itself; the rest of the guide is what comes after it. For
 the shell and the terminal, see
-[shell.md](shell.md).
+[shell.md](shell.md). If the machine runs this config on X11 today, start
+with [x11-to-wayland.md](x11-to-wayland.md).
 
 ## Quick path
 
