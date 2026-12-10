@@ -324,7 +324,6 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + Alt + s` | Visual Studio Code Insiders |
 | `mod + Alt + v` | VMware Workstation Player |
 | `mod + Alt + w` | WPS Office Suite |
-| `Ctrl + 1` | Zoom |
 
 ### Scratchpad keys
 
@@ -366,6 +365,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 |---|---|
 | `mod + Shift + s` | Screenshot of a selected region |
 | `mod + Alt + f` | Screenshot of every monitor |
+| `Ctrl + 1` | Zoom into the monitor under the mouse (wooz) |
 
 ### Session
 

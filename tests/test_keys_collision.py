@@ -521,3 +521,15 @@ def test_passthrough_mode_is_in_the_cheatsheet(keys_module):
     assert any(
         getattr(binding, "name", "") == "passthrough" for binding in sections["Session"]
     )
+
+
+def test_zoom_key_opens_wooz_on_the_monitor_under_the_pointer(init_keys):
+    # boomer is X11 only; wooz zooms one output, so the key picks it first.
+    (binding,) = [k for k in init_keys() if _combo(k) == ({"control"}, "1")]
+    (command,) = binding.commands
+    assert command.name == "function"
+    assert command.args[0].__name__ == "zoom_under_pointer"
+
+
+def test_the_x11_only_boomer_is_no_longer_a_launcher():
+    assert "boomer" not in (ROOT / "launchers.toml").read_text()

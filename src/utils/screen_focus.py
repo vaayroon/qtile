@@ -5,6 +5,7 @@ the monitors sit, so ``lazy.to_screen(n)`` can land on the wrong one.
 """
 
 import os
+import shutil
 from collections.abc import Sequence
 from typing import Any
 
@@ -69,3 +70,28 @@ def show_groups_from_left(qtile: Any, ports_from_left: Sequence[str]) -> None:
     screens = [screen_of[port] for port in ports_from_left if port in screen_of]
     for screen_index, group_index in zip(screens, order, strict=False):
         workspaces[group_index].toscreen(screen_index)
+
+
+ZOOM_PROGRAM = "wooz"
+
+
+def zoom_under_pointer(qtile: Any) -> None:
+    """Zoom into the monitor under the mouse pointer with wooz.
+
+    wooz opens one fullscreen window per output unless told which one, and a
+    Wayland client cannot see where the pointer is, so Qtile picks the output.
+    The closest screen, not ``find_screen``: on the edge between two monitors
+    the point is in both and ``find_screen`` returns None.
+    """
+    if shutil.which(ZOOM_PROGRAM) is None:
+        qtile.spawn(
+            [
+                "notify-send",
+                "Zoom",
+                "wooz is not installed: see docs/setup/ubuntu.md, Screen zoom.",
+            ]
+        )
+        return
+    x, y = qtile.core.get_mouse_position()
+    screen = qtile.find_closest_screen(x, y)
+    qtile.spawn([ZOOM_PROGRAM, "--output", screen.output.port])

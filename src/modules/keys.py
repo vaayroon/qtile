@@ -15,7 +15,11 @@ from utils.cheatsheet import build_sections, popup_input_path, rofi_command, to_
 from utils.launchers import bindable_launchers, load_launchers
 from utils.scratchpad_size import cycle_focused_dropdown
 from utils.scratchpads import build_scratchpad_chord, has_entry, load_scratchpads
-from utils.screen_focus import focus_primary_screen, focus_screen_from_left
+from utils.screen_focus import (
+    focus_primary_screen,
+    focus_screen_from_left,
+    zoom_under_pointer,
+)
 from widgets.phone_mirror_controller import phone_pair_toggle, phone_toggle
 
 
@@ -315,6 +319,12 @@ key_sections: dict[str, list[Key]] = {
             "f",
             lazy.spawn([str(SCREENSHOT_SCRIPT), "full"]),
             desc="Screenshot of every monitor",
+        ),
+        Key(
+            ["control"],
+            "1",
+            lazy.function(zoom_under_pointer),
+            desc="Zoom into the monitor under the mouse (wooz)",
         ),
     ],
     "Session": [

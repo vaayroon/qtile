@@ -185,6 +185,27 @@ satty needs GTK 4 and libadwaita (`libgtk-4-1`, `libadwaita-1-0`,
 `libepoxy0`), which an Ubuntu desktop already has. To update it, repeat both
 steps with the newer release; to remove it, delete `~/.local/bin/satty`.
 
+## Screen zoom
+
+`ctrl + 1` zooms into the monitor under the mouse with
+[wooz](https://github.com/negrel/wooz), which replaces the X11-only `boomer`.
+It freezes that monitor and shows the capture fullscreen: the mouse wheel
+zooms, a left-button drag pans, a double click resets, and `Esc` or a right
+click closes it. It does not zoom live. wooz is not packaged for Ubuntu
+26.04; build it once from the last upstream commit (the repository is
+archived) with the packages from `packages/apt.txt`:
+
+```bash
+git clone https://github.com/negrel/wooz.git ~/Source/wooz
+cd ~/Source/wooz
+git checkout 24e2856bf2cc13810f00971ae143973840555321
+meson setup build
+ninja -C build
+sudo ninja -C build install    # installs /usr/local/bin/wooz
+```
+
+Without wooz, `ctrl + 1` shows a notification that points here.
+
 ## Notifications
 
 `mako` shows the pop-ups that `notify-send` and other apps send.

@@ -37,7 +37,7 @@ you go:
 | Being controlled remotely (AnyDesk, TeamViewer, RustDesk incoming) | AnyDesk does not support incoming connections on Wayland. TeamViewer and RustDesk call it experimental, and Qtile's portal (xdg-desktop-portal-wlr) has no RemoteDesktop interface. Controlling other machines works. |
 | Sharing your screen in a call | Whole monitors only, not single windows. Qtile 0.37.1 lacks the protocols that window sharing needs (draft PR [qtile#5681](https://github.com/qtile/qtile/pull/5681)). |
 | VMware and other apps that need every key | Qtile keeps Super and Alt+Tab for itself. `mod + F12` enters a passthrough mode that hands every key to the window; `mod + F12` again leaves it. The bar shows `passthrough` while it is on. |
-| `boomer` (the "zoom" launcher) | X11 only. There is no Wayland replacement in this config yet. |
+| `boomer` (the "zoom" launcher) | X11 only. `ctrl + 1` now runs [wooz](ubuntu.md#screen-zoom) on the monitor under the mouse; it zooms a frozen capture, not the live screen. |
 | Clipboard tools | `xclip` and `xsel` do not reach Wayland apps; use `wl-copy` and `wl-paste`. |
 | Remmina, browsers, VS Code, WPS, Java apps (AutoFirma) | Work, natively or through Xwayland. |
 
