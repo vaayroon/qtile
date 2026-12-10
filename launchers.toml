@@ -8,7 +8,7 @@
 #   desc     optional, shown in the README tables and the mod+F1 cheat sheet
 #
 # The terminal (mod+Return), the rofi runner (mod+Shift+Return), the rofi app
-# menu and the passwords menu (ctrl+alt+p) stay hard-coded in
+# menu, the passwords menu (ctrl+alt+p) and the zoom (ctrl+1) stay hard-coded in
 # src/modules/keys.py, so a broken registry never takes them away. A combo some other key already uses is skipped with a warning
 # in qtile.log, and so is the mod+s scratchpad chord leader.
 #
@@ -94,9 +94,3 @@ name = "wps"
 command = "wps"
 keys = ["mod+alt+w"]
 desc = "WPS Office Suite"
-
-[[launcher]]
-name = "zoom"
-command = "boomer -w"
-keys = ["ctrl+1"]
-desc = "Zoom"

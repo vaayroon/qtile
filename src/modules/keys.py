@@ -15,7 +15,11 @@ from utils.cheatsheet import build_sections, popup_input_path, rofi_command, to_
 from utils.launchers import bindable_launchers, load_launchers
 from utils.scratchpad_size import cycle_focused_dropdown
 from utils.scratchpads import build_scratchpad_chord, has_entry, load_scratchpads
-from utils.screen_focus import focus_primary_screen, focus_screen_from_left
+from utils.screen_focus import (
+    focus_primary_screen,
+    focus_screen_from_left,
+    zoom_under_pointer,
+)
 from widgets.phone_mirror_controller import phone_pair_toggle, phone_toggle
 
 
@@ -316,6 +320,12 @@ key_sections: dict[str, list[Key]] = {
             lazy.spawn([str(SCREENSHOT_SCRIPT), "full"]),
             desc="Screenshot of every monitor",
         ),
+        Key(
+            ["control"],
+            "1",
+            lazy.function(zoom_under_pointer),
+            desc="Toggle a zoom of the monitor under the mouse (wooz)",
+        ),
     ],
     "Session": [
         Key([mod, "shift"], "r", lazy.reload_config(), desc="Reload Qtile"),
@@ -399,8 +409,34 @@ def _safe_scratchpad_chord() -> KeyChord | None:
         return None
 
 
+PASSTHROUGH_SECTION = "Session"
+
+
+@functools.cache
+def _passthrough_chord() -> KeyChord:
+    """`Super+F12` hands the keyboard to the focused window until pressed again.
+
+    Under Wayland Qtile grabs Super and Alt+Tab before an Xwayland app such as
+    VMware sees them (Qtile has no xwayland-keyboard-grab). In a KeyChord mode
+    Qtile only grabs the chord's own keys, so everything else reaches the
+    window. KeyChord appends an Escape that leaves the mode and swallows the
+    key; it is dropped so the VM gets Escape too. Built once so `init_keys`
+    and `cheatsheet_sections` share it.
+    """
+    chord = KeyChord(
+        [mod],
+        "F12",
+        [Key([mod], "F12", lazy.ungrab_chord(), desc="Leave passthrough mode")],
+        mode=True,
+        name="passthrough",
+        desc="Passthrough mode: every key goes to the window (VMware)",
+    )
+    chord.submappings = [key for key in chord.submappings if key.key != "Escape"]
+    return chord
+
+
 def init_keys() -> list[Key | KeyChord]:
-    all_keys: list[Key | KeyChord] = [*top_level_keys()]
+    all_keys: list[Key | KeyChord] = [*top_level_keys(), _passthrough_chord()]
     chord = _safe_scratchpad_chord()
     if chord is not None:
         all_keys.append(chord)
@@ -418,5 +454,7 @@ def cheatsheet_sections() -> list[tuple[str, list[Key | KeyChord]]]:
             merged.extend(_registry_launcher_keys())
         if title == SCRATCHPADS_SECTION and chord is not None:
             merged.append(chord)
+        if title == PASSTHROUGH_SECTION:
+            merged.append(_passthrough_chord())
         sections.append((title, merged))
     return sections

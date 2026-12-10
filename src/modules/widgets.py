@@ -305,6 +305,8 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
         widget.Prompt(
             prompt=prompt, padding=10, foreground=colors[3], background=colors[1]
         ),
+        # Names the active key mode, such as the passthrough one (Super+F12).
+        widget.Chord(padding=10, foreground=colors[0], background=colors[3]),
         widget.Sep(linewidth=0, padding=40, foreground=colors[2], background=colors[0]),
         widget.WindowName(foreground=colors[6], background=colors[0], padding=0),
         *_powerline(_segments(enabled_widgets()), start=colors[0]),

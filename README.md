@@ -54,7 +54,7 @@ cd ~/.config/qtile
 `install.sh` syncs the virtual environment from `uv.lock`, compiles Qtile's
 Wayland backend into it, sets up `.env` from the template, registers the Wayland session entry (that step prompts for
 `sudo`), installs the [screen-sharing portal config](docs/setup/ubuntu.md#screen-sharing), and writes a rofi launcher per
-[scratchpad](#toggle-from-rofi-or-a-script). Then **log out and pick "Qtile (venv)"** from your display manager.
+[scratchpad](#toggle-from-rofi-or-a-script). Then **log out and pick "Qtile (Wayland)"** from your display manager.
 
 Useful flags:
 
@@ -95,7 +95,7 @@ Then register the session by creating `/usr/share/wayland-sessions/qtile-venv.de
 
 ```ini
 [Desktop Entry]
-Name=Qtile (venv)
+Name=Qtile (Wayland)
 Comment=Qtile Wayland Session
 Type=Application
 Keywords=wm;tiling
@@ -324,7 +324,6 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + Alt + s` | Visual Studio Code Insiders |
 | `mod + Alt + v` | VMware Workstation Player |
 | `mod + Alt + w` | WPS Office Suite |
-| `Ctrl + 1` | Zoom |
 
 ### Scratchpad keys
 
@@ -366,6 +365,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 |---|---|
 | `mod + Shift + s` | Screenshot of a selected region |
 | `mod + Alt + f` | Screenshot of every monitor |
+| `Ctrl + 1` | Toggle a zoom of the monitor under the mouse (wooz) |
 
 ### Session
 
@@ -375,6 +375,8 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + Shift + q` | Shutdown Qtile |
 | `Ctrl + Alt + l` | Lock screen |
 | `mod + F1` | Show this keybinding cheat sheet |
+| `mod + F12` | Passthrough mode: every key goes to the window (VMware) |
+| `mod + F12, then mod + F12` | Leave passthrough mode |
 
 <!-- END GENERATED KEYBINDINGS -->
 
@@ -650,7 +652,7 @@ Other optional integrations referenced in keybindings: `nautilus`, `pavucontrol`
 
 ## Full desktop setup
 
-The sections above cover Qtile itself. To reproduce the rest of the desktop (audio, screens, notifications, themes and display manager), follow the guide for your distro. For the shell and the terminal (zsh, Powerlevel10k, kitty) on any distro, see [docs/setup/shell.md](docs/setup/shell.md). To bind laptop keys that Qtile does not see under their printed name (such as the Copilot key or an `Fn` key), see [docs/setup/laptop-keys.md](docs/setup/laptop-keys.md).
+The sections above cover Qtile itself. To reproduce the rest of the desktop (audio, screens, notifications, themes and display manager), follow the guide for your distro. For the shell and the terminal (zsh, Powerlevel10k, kitty) on any distro, see [docs/setup/shell.md](docs/setup/shell.md). To bind laptop keys that Qtile does not see under their printed name (such as the Copilot key or an `Fn` key), see [docs/setup/laptop-keys.md](docs/setup/laptop-keys.md). To move a machine that still runs this config on X11, with or without an X11 session kept as a fallback, see [docs/setup/x11-to-wayland.md](docs/setup/x11-to-wayland.md).
 
 | Distro | Guide | Status |
 |--------|-------|--------|

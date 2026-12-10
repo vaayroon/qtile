@@ -5,7 +5,8 @@ library its Wayland backend needs, audio, screens, notifications, passwords,
 GTK and Qt themes, and the display manager. Steps 1 to 3 of the quick path install Qtile
 itself; the rest of the guide is what comes after it. For
 the shell and the terminal, see
-[shell.md](shell.md).
+[shell.md](shell.md). If the machine runs this config on X11 today, start
+with [x11-to-wayland.md](x11-to-wayland.md).
 
 ## Quick path
 
@@ -32,7 +33,7 @@ the shell and the terminal, see
    ```
 
 5. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
-6. Log out, pick **Qtile (venv)** in GDM ([Display manager](#display-manager)),
+6. Log out, pick **Qtile (Wayland)** in GDM ([Display manager](#display-manager)),
    and check the result with the [checklist](#checklist).
 
 ## What install.sh already does
@@ -183,6 +184,27 @@ editor instead: save to the same folder with `Ctrl + s`, copy with `Ctrl + c`.
 satty needs GTK 4 and libadwaita (`libgtk-4-1`, `libadwaita-1-0`,
 `libepoxy0`), which an Ubuntu desktop already has. To update it, repeat both
 steps with the newer release; to remove it, delete `~/.local/bin/satty`.
+
+## Screen zoom
+
+`ctrl + 1` zooms into the monitor under the mouse with
+[wooz](https://github.com/negrel/wooz), which replaces the X11-only `boomer`.
+It freezes that monitor and shows the capture fullscreen: the mouse wheel
+zooms, a left-button drag pans, a double click resets, and `Esc`, a right
+click or `ctrl + 1` again closes it. It does not zoom live. wooz is not packaged for Ubuntu
+26.04; build it once from the last upstream commit (the repository is
+archived) with the packages from `packages/apt.txt`:
+
+```bash
+git clone https://github.com/negrel/wooz.git ~/Source/wooz
+cd ~/Source/wooz
+git checkout 24e2856bf2cc13810f00971ae143973840555321
+meson setup build
+ninja -C build
+sudo ninja -C build install    # installs /usr/local/bin/wooz
+```
+
+Without wooz, `ctrl + 1` shows a notification that points here.
 
 ## Notifications
 
@@ -438,10 +460,10 @@ needed. An install from before the Wayland move also left an X11 entry in
 
 1. Log out.
 2. Click your user.
-3. Open the gear menu in the bottom-right corner and pick **Qtile (venv)**.
+3. Open the gear menu in the bottom-right corner and pick **Qtile (Wayland)**.
 4. Enter your password.
 
-GDM remembers the choice for the next login. If **Qtile (venv)** is missing,
+GDM remembers the choice for the next login. If **Qtile (Wayland)** is missing,
 rerun `./install.sh` without `--skip-session`.
 
 ## Laptop special keys

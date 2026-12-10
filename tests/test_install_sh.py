@@ -846,7 +846,9 @@ def test_session_entry_starts_the_venv_qtile_on_wayland_from_the_repo(
     )
     assert sandbox.session_file.read_text().splitlines() == [
         "[Desktop Entry]",
-        "Name=Qtile (venv)",
+        # Not "Qtile (venv)": the X11 fallback install (x11 branch) uses that
+        # name, and the login screen would show two identical entries.
+        "Name=Qtile (Wayland)",
         "Comment=Qtile Wayland Session",
         "Type=Application",
         "Keywords=wm;tiling",
