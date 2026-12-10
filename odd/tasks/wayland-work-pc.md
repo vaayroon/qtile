@@ -1,0 +1,25 @@
+# Feature: Wayland on the work PC
+
+Objective: move the work laptop (Lenovo LOQ 15ARP9, single NVIDIA RTX 4050, Ubuntu 26.04.1, driver 620.73.04) from X11 to the Wayland session, with the tools the user asked for. Branch `feat/wayland-work-pc` from `main` (after PR #54).
+Delivery: ask-on-risk, work-unit commits (gitmoji + conventional, GPG-signed, no AI attribution). Runner: `.venv/bin/pytest` (test-first), ruff, mypy, `qtile check`.
+
+## Specs
+
+- S1 VMware: "Lo de vmware tambien." Under Wayland, Qtile grabs Super and Alt+Tab before VMware sees them (Qtile 0.37.1 lacks `xwayland-keyboard-grab`). A passthrough mode that releases every Qtile binding except one exit key, so Super, Alt+Tab and Escape reach the VM. The bar shows when the mode is on.
+- S2 woomer: "woomer me gustaria tenerlo." A Wayland replacement for the X11-only `boomer -w` zoom launcher.
+- S3 Guide: "crear una guia de migracion de X11 a wayland. tanto para tener solo wayland, como para tener como respaldo x11." Two paths: Wayland only, and Wayland with an X11 session kept as fallback (the X11 session needs its own checkout of the `x11` branch, since `main` no longer runs on X11).
+- S4 (answer only, no code) "porque en ubuntu 26 lts se usa ya wayland?. Y porque empresas como RustDesk/TeamViewer prefieren Xorg. Ademas en Ubuntu si que se puede compartir ventana" (screenshots of the GNOME portal picker offering windows in Rusty Teams).
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+|---|---|---|---|---|
+| T1 | S1 | inline | done (RED 3 -> GREEN 1834); live test pending | see L3 |
+| T2 | S2 | inline | pending: waiting on woomer install research | |
+| T3 | S3 | inline | pending | |
+
+## Log
+
+- L1 (2026-12-10) User: "no nadie se conecta a mi PC. Pero si el soporte es minimo en este sentido, porque en ubuntu 26 lts se usa ya wayland?. Y  porque empresas como RustDesk/TeamViewer prefieren Xorg. Ademas en Ubuntu si que se puede compartir ventana, con rusty teams sale lo de las imagenes. [Image #2] [Image #3]. woomer me gustaria tenerlo. Lo de vmware tambien. y tambien crear una guia de migracion de X11 a wayland. tanto para tener solo wayland, como para tener como respaldo x11."
+- L2 (2026-12-10) Work PC facts (user output): Ubuntu 26.04.1, kernel 7.0.0-48, only GPU NVIDIA AD107M RTX 4050 Laptop (Ryzen 7 7435HS has no iGPU), driver 620.73.04, nvidia_drm modeset=Y, card1-eDP-1/DP-1/HDMI-A-1 connected, two AOC 24G2W1G4 plus the AUO panel. Nobody connects to the PC (AnyDesk incoming is unsupported on Wayland per AnyDesk docs, checked). Verified locally in Qtile 0.37.1's FFI: no xwayland_keyboard_grab, ext_image_copy_capture or ext_foreign_toplevel_list; screencopy, keyboard_shortcuts_inhibit and output_power present. KeyChord always appends `Key([], "Escape")` (libqtile/config.py:110) and a mode exits on it (core/manager.py:560), so the passthrough mode must drop that Escape.
+- L3 (2026-12-10) T1: `mod + F12` enters a `passthrough` KeyChord mode whose only submapping is `mod + F12` (lazy.ungrab_chord); the auto-appended Escape is dropped. widget.Chord after Prompt shows the mode name. Cheatsheet lists it under Session; README regenerated. RED 3 failed -> GREEN 1834, ruff, mypy clean.

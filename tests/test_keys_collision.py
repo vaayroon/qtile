@@ -494,3 +494,30 @@ def test_a_key_focuses_the_primary_monitor(init_keys):
     (command,) = binding.commands
     assert command.name == "function"
     assert command.args[0].__name__ == "focus_primary_screen"
+
+
+def _passthrough(keys):
+    (chord,) = [k for k in keys if _combo(k) == ({"mod4"}, "F12")]
+    return chord
+
+
+def test_passthrough_mode_releases_every_binding_but_its_exit_key(init_keys):
+    # Under Wayland Qtile grabs Super and Alt+Tab before VMware sees them
+    # (no xwayland-keyboard-grab), so a mode hands the keyboard to the window.
+    chord = _passthrough(init_keys())
+
+    assert chord.mode is True
+    assert chord.name == "passthrough"
+    # KeyChord appends an Escape that leaves the mode and swallows the key;
+    # the VM needs Escape, so the only key Qtile keeps is the exit combo.
+    (exit_key,) = chord.submappings
+    assert _combo(exit_key) == ({"mod4"}, "F12")
+    (command,) = exit_key.commands
+    assert command.name == "ungrab_chord"
+
+
+def test_passthrough_mode_is_in_the_cheatsheet(keys_module):
+    sections = dict(keys_module.cheatsheet_sections())
+    assert any(
+        getattr(binding, "name", "") == "passthrough" for binding in sections["Session"]
+    )

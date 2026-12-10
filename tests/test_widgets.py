@@ -120,7 +120,8 @@ def test_default_bar_keeps_every_widget(widgets_module):
 def test_fixed_widgets_around_the_powerline(widgets_module):
     names = _names(_bar(widgets_module))
 
-    assert names[:5] == ["Sep", "GroupBox", "Prompt", "Sep", "WindowName"]
+    # Chord names the active key mode, such as the VMware passthrough.
+    assert names[:6] == ["Sep", "GroupBox", "Prompt", "Chord", "Sep", "WindowName"]
     assert names[-3:] == ["Sep", "CurrentLayout", "StatusNotifier"]
 
 

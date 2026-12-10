@@ -375,6 +375,8 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + Shift + q` | Shutdown Qtile |
 | `Ctrl + Alt + l` | Lock screen |
 | `mod + F1` | Show this keybinding cheat sheet |
+| `mod + F12` | Passthrough mode: every key goes to the window (VMware) |
+| `mod + F12, then mod + F12` | Leave passthrough mode |
 
 <!-- END GENERATED KEYBINDINGS -->
 
