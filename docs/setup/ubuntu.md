@@ -190,8 +190,8 @@ steps with the newer release; to remove it, delete `~/.local/bin/satty`.
 `ctrl + 1` zooms into the monitor under the mouse with
 [wooz](https://github.com/negrel/wooz), which replaces the X11-only `boomer`.
 It freezes that monitor and shows the capture fullscreen: the mouse wheel
-zooms, a left-button drag pans, a double click resets, and `Esc` or a right
-click closes it. It does not zoom live. wooz is not packaged for Ubuntu
+zooms, a left-button drag pans, a double click resets, and `Esc`, a right
+click or `ctrl + 1` again closes it. It does not zoom live. wooz is not packaged for Ubuntu
 26.04; build it once from the last upstream commit (the repository is
 archived) with the packages from `packages/apt.txt`:
 

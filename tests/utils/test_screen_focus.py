@@ -165,6 +165,7 @@ class PointerQtile:
         self.screens = list(screens)
         self.core = SimpleNamespace(get_mouse_position=lambda: pointer)
         self.spawned: list[list[str]] = []
+        self.windows_map: dict[int, object] = {}
 
     def find_closest_screen(self, x: int, y: int) -> SimpleNamespace:
         # Like Qtile's lookup for screens in one row: the one holding the point.
@@ -192,3 +193,30 @@ def test_zoom_without_wooz_says_how_to_install_it(monkeypatch):
     ((program, *args),) = qtile.spawned
     assert program == "notify-send"
     assert "wooz" in " ".join(args)
+
+
+class FakeWindow:
+    def __init__(self, wm_class: list[str] | None) -> None:
+        self.wm_class = wm_class
+        self.killed = False
+
+    def get_wm_class(self) -> list[str] | None:
+        return self.wm_class
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+def test_zoom_closes_an_open_zoom_instead_of_opening_another(monkeypatch):
+    # ctrl+1 toggles: a second wooz would open on top of the first one.
+    monkeypatch.setattr(screen_focus.shutil, "which", lambda name: f"/bin/{name}")
+    qtile = PointerQtile((10, 10), _screen(0, "DP-2"))
+    zoom = FakeWindow(["dev.negrel.wooz"])
+    other = FakeWindow(["kitty"])
+    qtile.windows_map = {1: other, 2: zoom, 3: SimpleNamespace()}
+
+    zoom_under_pointer(qtile)
+
+    assert zoom.killed
+    assert not other.killed
+    assert qtile.spawned == []

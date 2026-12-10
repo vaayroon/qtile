@@ -73,6 +73,8 @@ def show_groups_from_left(qtile: Any, ports_from_left: Sequence[str]) -> None:
 
 
 ZOOM_PROGRAM = "wooz"
+# The app_id wooz gives its window (main.c: xdg_toplevel_set_app_id).
+ZOOM_APP_ID = "dev.negrel.wooz"
 
 
 def zoom_under_pointer(qtile: Any) -> None:
@@ -81,8 +83,20 @@ def zoom_under_pointer(qtile: Any) -> None:
     wooz opens one fullscreen window per output unless told which one, and a
     Wayland client cannot see where the pointer is, so Qtile picks the output.
     The closest screen, not ``find_screen``: on the edge between two monitors
-    the point is in both and ``find_screen`` returns None.
+    the point is in both and ``find_screen`` returns None. A zoom already open
+    is closed instead (closing its window makes wooz exit, like Esc), so the
+    key toggles rather than stacking zooms.
     """
+    open_zooms = [
+        window
+        for window in list(qtile.windows_map.values())
+        if hasattr(window, "get_wm_class")
+        and ZOOM_APP_ID in (window.get_wm_class() or [])
+    ]
+    if open_zooms:
+        for window in open_zooms:
+            window.kill()
+        return
     if shutil.which(ZOOM_PROGRAM) is None:
         qtile.spawn(
             [

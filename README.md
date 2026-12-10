@@ -365,7 +365,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 |---|---|
 | `mod + Shift + s` | Screenshot of a selected region |
 | `mod + Alt + f` | Screenshot of every monitor |
-| `Ctrl + 1` | Zoom into the monitor under the mouse (wooz) |
+| `Ctrl + 1` | Toggle a zoom of the monitor under the mouse (wooz) |
 
 ### Session
 

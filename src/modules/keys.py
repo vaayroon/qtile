@@ -324,7 +324,7 @@ key_sections: dict[str, list[Key]] = {
             ["control"],
             "1",
             lazy.function(zoom_under_pointer),
-            desc="Zoom into the monitor under the mouse (wooz)",
+            desc="Toggle a zoom of the monitor under the mouse (wooz)",
         ),
     ],
     "Session": [
