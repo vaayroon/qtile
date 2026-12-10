@@ -14,12 +14,13 @@ Delivery: ask-on-risk, work-unit commits (gitmoji + conventional, GPG-signed, no
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1 | inline | done (RED 3 -> GREEN 1834); live test pending | see L3 |
-| T2 | S2 | inline | pending: waiting on woomer install research | |
-| T3 | S3 | inline | pending | |
+| T1 | S1 | inline | done (RED 3 -> GREEN 1834), live-tested by the user | da3b5de |
+| T2 | S2 | inline | in progress: wooz builds, live test pending | |
+| T3 | S3 | inline | done: guide + session renamed Qtile (Wayland) (RED 1 -> GREEN) | ded284c, 83bf8f3 |
 
 ## Log
 
 - L1 (2026-12-10) User: "no nadie se conecta a mi PC. Pero si el soporte es minimo en este sentido, porque en ubuntu 26 lts se usa ya wayland?. Y  porque empresas como RustDesk/TeamViewer prefieren Xorg. Ademas en Ubuntu si que se puede compartir ventana, con rusty teams sale lo de las imagenes. [Image #2] [Image #3]. woomer me gustaria tenerlo. Lo de vmware tambien. y tambien crear una guia de migracion de X11 a wayland. tanto para tener solo wayland, como para tener como respaldo x11."
 - L2 (2026-12-10) Work PC facts (user output): Ubuntu 26.04.1, kernel 7.0.0-48, only GPU NVIDIA AD107M RTX 4050 Laptop (Ryzen 7 7435HS has no iGPU), driver 620.73.04, nvidia_drm modeset=Y, card1-eDP-1/DP-1/HDMI-A-1 connected, two AOC 24G2W1G4 plus the AUO panel. Nobody connects to the PC (AnyDesk incoming is unsupported on Wayland per AnyDesk docs, checked). Verified locally in Qtile 0.37.1's FFI: no xwayland_keyboard_grab, ext_image_copy_capture or ext_foreign_toplevel_list; screencopy, keyboard_shortcuts_inhibit and output_power present. KeyChord always appends `Key([], "Escape")` (libqtile/config.py:110) and a mode exits on it (core/manager.py:560), so the passthrough mode must drop that Escape.
 - L3 (2026-12-10) T1: `mod + F12` enters a `passthrough` KeyChord mode whose only submapping is `mod + F12` (lazy.ungrab_chord); the auto-appended Escape is dropped. widget.Chord after Prompt shows the mode name. Cheatsheet lists it under Session; README regenerated. RED 3 failed -> GREEN 1834, ruff, mypy clean.
+- L4 (2026-12-10) User: "passthrough probado y todo bien. respecto  woomer si esta fuera, oboleto o trae muchos bugs con multiples pantallas, entonces o buscamos otra alternativa, o dejamos apuntado para hacerlo nosotros mismos mas adelante o simplemente de momento no se tiene una alternativa de boomer en nuestro qtile wayland." woomer: no binaries, Cargo.toml pins a deleted libwayshot branch, open multi-monitor bugs (#10, #39). Alternative wooz (negrel/wooz, archived upstream, active forks): C, meson, wlr-screencopy, shm rendering (no EGL), one fullscreen window per output, `--output NAME`, no flashlight. Built cleanly here from 24e2856 (2025-12-27) with meson/ninja/wayland-protocols already installed. T3: guide docs/setup/x11-to-wayland.md (Wayland only; Wayland with an x11-branch checkout at ~/.config/qtile-x11 registered as /usr/share/xsessions/qtile-x11.desktop); the Wayland entry is now named "Qtile (Wayland)" so it differs from the x11 branch's "Qtile (venv)". Ubuntu 26.04 release notes: non-GNOME sessions can still start on X.org.
