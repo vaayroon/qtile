@@ -5,6 +5,7 @@ calling it again leaves the already patched method alone. The replacement
 keeps Qtile's own method as ``__wrapped__``.
 """
 
+import functools
 from typing import Any
 
 
@@ -39,3 +40,32 @@ def premultiply_tray_pixmaps() -> None:
     reorder_and_premultiply._premultiplied = True  # type: ignore[attr-defined]
     reorder_and_premultiply.__wrapped__ = original  # type: ignore[attr-defined]
     StatusNotifierItem._reorder_bytes = reorder_and_premultiply  # type: ignore[method-assign]
+
+
+def guard_internal_kill() -> None:
+    """Keep ``Internal.kill`` from dropping another window's ``windows_map`` entry.
+
+    Qtile 0.37.1 reuses window ids (``new_wid`` returns the highest id in use
+    plus one) and ``Internal.kill`` deletes ``windows_map[self.wid]`` on every
+    call. A second kill of an internal window (such as a tray menu) then
+    removes the window that reused its id: that window stays in its group's
+    layouts, is never unmanaged when it closes, and the next relayout places
+    the dead view, which segfaults the compositor.
+    """
+    from libqtile.backend.wayland.window import Internal
+
+    original = Internal.kill
+    if getattr(original, "_guarded", False):
+        return
+
+    # wraps keeps the expose_command mark, so kill stays an IPC command.
+    @functools.wraps(original)
+    def kill(self: Any) -> None:
+        owner = self.qtile.windows_map.get(self.wid)
+        original(self)
+        if owner is not None and owner is not self:
+            # The id was reused by another window: put its entry back.
+            self.qtile.windows_map[self.wid] = owner
+
+    kill._guarded = True  # type: ignore[attr-defined]
+    Internal.kill = kill  # type: ignore[method-assign]

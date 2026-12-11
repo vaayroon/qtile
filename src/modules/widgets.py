@@ -11,7 +11,7 @@ from settings import colors, colors2, popup_terminal
 from utils.env import env_flag
 from utils.network import get_my_net_ip
 from utils.power import first_battery
-from utils.qtile_patches import premultiply_tray_pixmaps
+from utils.qtile_patches import guard_internal_kill, premultiply_tray_pixmaps
 from widgets.phone_mirror import PhoneMirrorWidget
 
 qtile: Any = _qtile_raw
@@ -284,6 +284,10 @@ TRAY_ICON_THEME = "Tela-dark"
 # Applets that send a picture instead (such as zapfast) need its alpha
 # premultiplied, or their transparent pixels draw white.
 premultiply_tray_pixmaps()
+
+# Tray menus are internal windows; closing one must not drop the window that
+# reused its id (a dead view in the layouts segfaults the compositor).
+guard_internal_kill()
 
 
 def init_widgets_list(*, include_tray: bool) -> list[Any]:

@@ -75,3 +75,78 @@ def test_premultiplying_twice_patches_once(tray_item):
     assert StatusNotifierItem._reorder_bytes is patched
     # Applied once: a half-transparent channel is halved, not quartered.
     assert tray_item._reorder_bytes(_pixels((128, 0, 0, 255)))[0] == 128
+
+
+# --- internal window kill ----------------------------------------------------
+
+
+class _View:
+    """The C view of an internal window: ``kill`` frees it."""
+
+    def __init__(self):
+        self.killed = 0
+
+    def kill(self, _ptr):
+        self.killed += 1
+
+
+@pytest.fixture
+def internal_class(monkeypatch):
+    """Qtile's Wayland ``Internal`` with its own ``kill`` again."""
+    from libqtile.backend.wayland.window import Internal
+
+    monkeypatch.setattr(Internal, "kill", _unpatched(Internal, "kill"))
+    return Internal
+
+
+def _internal(cls, qtile, wid):
+    # The real constructor needs a live compositor; kill only reads these.
+    window = object.__new__(cls)
+    window.qtile = qtile
+    window._wid = wid
+    window._ptr = _View()
+    window._killed = False
+    qtile.windows_map[wid] = window
+    return window
+
+
+class _Qtile:
+    def __init__(self):
+        self.windows_map = {}
+
+
+def test_first_kill_removes_its_own_entry(internal_class):
+    qtile_patches.guard_internal_kill()
+    qtile = _Qtile()
+    menu = _internal(internal_class, qtile, 7)
+
+    menu.kill()
+
+    assert 7 not in qtile.windows_map
+    assert menu._ptr.killed == 1
+
+
+def test_second_kill_keeps_the_window_that_reused_the_id(internal_class):
+    qtile_patches.guard_internal_kill()
+    qtile = _Qtile()
+    menu = _internal(internal_class, qtile, 7)
+    menu.kill()
+    # new_wid() returns the highest id in use plus one: 7 again.
+    dialog = object()
+    qtile.windows_map[7] = dialog
+
+    menu.kill()
+
+    assert qtile.windows_map[7] is dialog
+    assert menu._ptr.killed == 1
+
+
+def test_guarding_twice_patches_once(internal_class):
+    qtile_patches.guard_internal_kill()
+    guarded = internal_class.kill
+
+    qtile_patches.guard_internal_kill()
+
+    assert internal_class.kill is guarded
+    # Still a command: Qtile exposes methods marked by expose_command.
+    assert getattr(guarded, "_cmd", False)
