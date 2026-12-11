@@ -212,7 +212,7 @@ def test_core_launchers_stay_hard_coded(keys_module):
 def test_registry_launchers_are_listed_under_the_launchers_section(keys_module):
     sections = dict(keys_module.cheatsheet_sections())
     listed = {_combo(k) for k in sections[keys_module.LAUNCHERS_SECTION]}
-    assert (frozenset({"mod4", "mod1"}), "e") in listed
+    assert (frozenset({"mod4", "mod1"}), "r") in listed
 
 
 def test_launchers_cannot_take_hard_coded_keys_or_the_chord_leader(load_keys, caplog):

@@ -36,40 +36,10 @@ keys = ["ctrl+alt+t"]
 desc = "Open Trash"
 
 [[launcher]]
-name = "notes"
-command = "gnome-todo"
-keys = ["mod+alt+n"]
-desc = "Take Notes"
-
-[[launcher]]
-name = "anydesk"
-command = "anydesk"
-keys = ["mod+alt+a"]
-desc = "AnyDesk Remote Desktop"
-
-[[launcher]]
 name = "remmina"
 command = "remmina"
 keys = ["mod+alt+r"]
 desc = "Remmina Remote Desktop Client"
-
-[[launcher]]
-name = "rustdesk"
-command = "rustdesk"
-keys = ["mod+alt+t"]
-desc = "RustDesk Remote Desktop"
-
-[[launcher]]
-name = "spotify"
-command = "spotify"
-keys = ["mod+alt+e"]
-desc = "Spotify Music Player"
-
-[[launcher]]
-name = "edge"
-command = "microsoft-edge-dev"
-keys = ["mod+alt+m"]
-desc = "Microsoft Edge Developer"
 
 [[launcher]]
 name = "pavucontrol"
@@ -78,19 +48,13 @@ keys = ["mod+alt+p"]
 desc = "Volume Control Utility"
 
 [[launcher]]
-name = "vscode"
-command = "code-insiders"
-keys = ["mod+alt+s"]
-desc = "Visual Studio Code Insiders"
-
-[[launcher]]
 name = "vmware"
 command = "vmware"
 keys = ["mod+alt+v"]
 desc = "VMware Workstation Player"
 
 [[launcher]]
-name = "wps"
-command = "wps"
+name = "onlyoffice"
+command = "onlyoffice-desktopeditors"
 keys = ["mod+alt+w"]
-desc = "WPS Office Suite"
+desc = "ONLYOFFICE Desktop Editors"

@@ -14,6 +14,7 @@ from modules.inputs import init_input_rules
 from modules.screens import generate_screens_module
 from settings import POPUP_WM_CLASS, extension_defaults, widget_defaults
 from utils.env import prepend_user_bin
+from utils.window_match import from_process
 
 # Keys spawn their commands with Qtile's PATH, and GDM leaves ~/.local/bin out.
 prepend_user_bin(os.environ, Path.home())
@@ -51,7 +52,6 @@ floating_layout = layout.Floating(
         # (measured live for the apps below), and against the X11 WM_CLASS only
         # for apps that still run through XWayland.
         Match(wm_class="confirm"),
-        Match(wm_class="wps"),
         Match(wm_class="dialog"),
         Match(wm_class="download"),
         Match(wm_class="error"),
@@ -59,7 +59,6 @@ floating_layout = layout.Floating(
         Match(wm_class="file_progress"),
         Match(wm_class="notification"),
         Match(wm_class="splash"),
-        Match(title="TeamViewer"),
         Match(wm_class="toolbar"),
         Match(wm_class="Thunar"),
         Match(wm_class="org.gnome.Nautilus"),
@@ -67,11 +66,16 @@ floating_layout = layout.Floating(
         Match(wm_class="blueman-manager"),
         Match(wm_class="fortitray"),
         Match(wm_class="Dnieremotewizard"),
+        # Every Rusty Teams window floats. Its mod+s t scratchpad window already
+        # does, so the rule never takes it out of the dropdown. Its call windows
+        # have no app_id, so they are matched by their process instead: the
+        # rusty-teams package installs the binary as `teams`.
+        Match(wm_class="rusty-teams"),
+        Match(func=from_process("teams")),
         Match(wm_class="endeavour"),
         Match(wm_class="nm-connection-editor"),
         Match(wm_class="phone-pair-qr"),  # QR window of the phone pairing
         Match(wm_class="Todoist"),
-        Match(wm_class="gnome-todo"),
         Match(wm_class="xfce4-appfinder"),
         Match(wm_class=POPUP_WM_CLASS),  # bar widget popups (kitty --class)
         Match(func=lambda c: bool(c.is_transient_for())),
