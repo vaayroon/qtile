@@ -84,6 +84,9 @@ wl-clipboard
 lm-sensors
 htop
 glances
+# Phone mirror widget: setup and manual pairing forms (scrcpy and adb are not
+# packaged here: docs/setup/ubuntu.md > Phone mirror tools)
+zenity
 
 # autostart.sh: keyring and tray applets
 dbus

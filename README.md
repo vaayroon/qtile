@@ -208,7 +208,7 @@ The script is started in the background; a missing or non-executable script only
 
 The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring, the `mako` notification daemon and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`, `upowertray`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`. Applets that send an icon name (`pasystray`, `nm-applet`, `udiskie`) get it from the `Tela-dark` icon theme (set as `TRAY_ICON_THEME` in `src/modules/widgets.py`, installed as in [the Ubuntu guide](docs/setup/ubuntu.md)) through `pyxdg`; without them the tray draws a `?`. Its light panel icons suit the black bar. Applets that send a picture instead get its alpha premultiplied (`src/utils/qtile_patches.py`), so their transparent pixels do not draw white.
 
-The battery is the `upowertray` tray applet (battery charge and a power settings dialog). Ubuntu 26.04 does not package it; [the Ubuntu guide](docs/setup/ubuntu.md) builds it from source. The critical action (for example hibernating) is UPower's own, set by `CriticalPowerAction` in `/etc/UPower/UPower.conf`.
+The battery is the `upowertray` tray applet (battery charge and a power settings dialog). Ubuntu 26.04 does not package it; [Battery tray](docs/setup/ubuntu.md#battery-tray) builds it from source. The critical action (for example hibernating) is UPower's own, set by `CriticalPowerAction` in `/etc/UPower/UPower.conf`.
 
 ### Terminal
 
@@ -644,7 +644,7 @@ The config spawns external programs for keybindings, the bar, and widget click a
 
 On another distro, install the equivalent packages with your package manager.
 
-**Phone mirroring:** [`adb`](https://developer.android.com/tools/adb) and [`scrcpy`](https://github.com/Genymobile/scrcpy) (the config expects them under `/opt/genymobile/`; override via `.env`).
+**Phone mirroring:** [`adb`](https://developer.android.com/tools/adb) and [`scrcpy`](https://github.com/Genymobile/scrcpy) (the config expects them under `/opt/genymobile/`; override via `.env`), and `zenity` (in `packages/apt.txt`) for its forms. See [Phone mirror tools](docs/setup/ubuntu.md#phone-mirror-tools).
 
 Other optional integrations referenced in keybindings: `nautilus`, `pavucontrol`, `psensor`, `cointop`, `gnome-calendar`, `brave-browser`, `code-insiders`, `spotify`, and remote-desktop clients. None are required — unbound tools simply do nothing when their key is pressed.
 
