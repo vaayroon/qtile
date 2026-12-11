@@ -150,3 +150,44 @@ def test_guarding_twice_patches_once(internal_class):
     assert internal_class.kill is guarded
     # Still a command: Qtile exposes methods marked by expose_command.
     assert getattr(guarded, "_cmd", False)
+
+
+# --- applying them at config load --------------------------------------------
+
+
+class _Logger:
+    def __init__(self):
+        self.errors = []
+
+    def exception(self, msg, *args):
+        self.errors.append(msg % args)
+
+
+@pytest.mark.usefixtures("tray_item")
+def test_apply_all_applies_every_patch(internal_class):
+    applied = qtile_patches.apply_all()
+
+    assert applied == ["premultiply_tray_pixmaps", "guard_internal_kill"]
+    assert getattr(StatusNotifierItem._reorder_bytes, "_premultiplied", False)
+    assert getattr(internal_class.kill, "_guarded", False)
+
+
+@pytest.mark.usefixtures("tray_item")
+def test_a_failing_patch_is_logged_and_the_others_still_apply(
+    internal_class, monkeypatch
+):
+    # A Qtile upgrade that renames a patched method must not stop the config
+    # from loading: under Wayland that would leave no session to log in to.
+    def broken():
+        raise AttributeError("Qtile changed")
+
+    log = _Logger()
+    monkeypatch.setattr(qtile_patches, "premultiply_tray_pixmaps", broken)
+    monkeypatch.setattr(qtile_patches, "logger", log)
+
+    applied = qtile_patches.apply_all()
+
+    assert applied == ["guard_internal_kill"]
+    assert getattr(internal_class.kill, "_guarded", False)
+    assert len(log.errors) == 1
+    assert "premultiply_tray_pixmaps" in log.errors[0]

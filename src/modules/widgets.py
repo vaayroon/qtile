@@ -10,7 +10,7 @@ from qtile_extras.widget import StatusNotifier
 from settings import colors, colors2, popup_terminal
 from utils.env import env_flag
 from utils.network import get_my_net_ip
-from utils.qtile_patches import guard_internal_kill, premultiply_tray_pixmaps
+from utils.qtile_patches import apply_all as apply_qtile_patches
 from widgets.phone_mirror import PhoneMirrorWidget
 
 qtile: Any = _qtile_raw
@@ -250,13 +250,12 @@ def _segments(enabled: dict[str, bool]) -> list[Segment]:
 # icons, so the tray would draw its "?" fallback.
 TRAY_ICON_THEME = "Tela-dark"
 
-# Applets that send a picture instead (such as zapfast) need its alpha
-# premultiplied, or their transparent pixels draw white.
-premultiply_tray_pixmaps()
-
-# Tray menus are internal windows; closing one must not drop the window that
-# reused its id (a dead view in the layouts segfaults the compositor).
-guard_internal_kill()
+# Importing this module patches two Qtile 0.37.1 bugs (see utils/qtile_patches):
+# applets that send a picture instead of an icon name (such as zapfast) get
+# their alpha premultiplied, or transparent pixels draw white; and closing a
+# tray menu no longer drops the window that reused its id (a dead view in the
+# layouts segfaults the compositor). A patch that fails is logged, not raised.
+apply_qtile_patches()
 
 
 def init_widgets_list(*, include_tray: bool) -> list[Any]:

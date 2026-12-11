@@ -2,11 +2,18 @@
 
 Each function patches one Qtile class in place. Each one is idempotent:
 calling it again leaves the already patched method alone. The replacement
-keeps Qtile's own method as ``__wrapped__``.
+keeps Qtile's own method as ``__wrapped__``. ``apply_all`` applies them at
+config load and never raises.
 """
 
 import functools
+import logging
 from typing import Any
+
+logger = logging.getLogger("libqtile")
+
+# Applied in this order by apply_all; looked up by name so each stays patchable.
+_PATCHES = ("premultiply_tray_pixmaps", "guard_internal_kill")
 
 
 def premultiply_tray_pixmaps() -> None:
@@ -69,3 +76,21 @@ def guard_internal_kill() -> None:
 
     kill._guarded = True  # type: ignore[attr-defined]
     Internal.kill = kill  # type: ignore[method-assign]
+
+
+def apply_all() -> list[str]:
+    """Apply every patch; return the names of those that applied.
+
+    A patch that fails (a Qtile upgrade renamed what it patches, say) is
+    logged and skipped: under Wayland a config that cannot load leaves no
+    session to log in to, which is worse than the bug the patch works around.
+    """
+    applied = []
+    for name in _PATCHES:
+        try:
+            globals()[name]()
+        except Exception:
+            logger.exception("qtile_patches: %s failed; Qtile runs without it", name)
+        else:
+            applied.append(name)
+    return applied

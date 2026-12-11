@@ -267,9 +267,6 @@ def test_click_spawns_the_widget_tool(
 
 
 @pytest.mark.parametrize("include_tray", [True, False])
-def test_no_battery_widget_even_on_a_laptop(widgets_module, monkeypatch, include_tray):
+def test_no_battery_widget_even_on_a_laptop(widgets_module, include_tray):
     # upowertray, a tray applet started by autostart.sh, shows the battery.
-    # raising=False: the bar must not look a battery up at all.
-    monkeypatch.setattr(widgets_module, "first_battery", lambda: "BAT1", raising=False)
-
     assert "Battery" not in _names(_bar(widgets_module, include_tray=include_tray))
