@@ -195,3 +195,6 @@ scratchpads.local.toml
 
 # Personal app launcher overrides (see launchers.toml)
 launchers.local.toml
+
+# Claude Code local state
+.claude/

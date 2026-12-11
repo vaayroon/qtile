@@ -1,0 +1,193 @@
+"""Unit tests for ``src/utils/qtile_patches.py``.
+
+Each test starts from Qtile's own method (the patches replace class
+attributes, and loading ``widgets.py`` elsewhere in the suite applies them) and
+``monkeypatch`` puts back whatever was there before, so no test leaks a patch.
+"""
+
+import pytest
+
+pytest.importorskip("libqtile.widget.helpers.status_notifier.statusnotifier")
+
+from libqtile.widget.helpers.status_notifier.statusnotifier import (  # noqa: E402
+    StatusNotifierItem,
+)
+from src.utils import qtile_patches  # noqa: E402
+
+
+def _unpatched(cls, name):
+    method = getattr(cls, name)
+    return getattr(method, "__wrapped__", method)
+
+
+# --- tray pixmaps ------------------------------------------------------------
+
+
+@pytest.fixture
+def tray_item(monkeypatch):
+    """An item whose class has Qtile's own ``_reorder_bytes`` again."""
+    monkeypatch.setattr(
+        StatusNotifierItem,
+        "_reorder_bytes",
+        _unpatched(StatusNotifierItem, "_reorder_bytes"),
+    )
+    return object.__new__(StatusNotifierItem)
+
+
+def _pixels(*argb):
+    """SNI pixmap bytes: each pixel is A, R, G, B in network byte order."""
+    return bytes(channel for pixel in argb for channel in pixel)
+
+
+def test_transparent_white_pixel_is_drawn_transparent(tray_item):
+    qtile_patches.premultiply_tray_pixmaps()
+
+    # Cairo reads little-endian premultiplied ARGB32: B, G, R, A.
+    assert tray_item._reorder_bytes(_pixels((0, 255, 255, 255))) == bytearray(
+        [0, 0, 0, 0]
+    )
+
+
+def test_partially_transparent_pixel_is_scaled_by_its_alpha(tray_item):
+    qtile_patches.premultiply_tray_pixmaps()
+
+    assert tray_item._reorder_bytes(_pixels((128, 255, 100, 2))) == bytearray(
+        [1, 50, 128, 128]
+    )
+
+
+def test_opaque_pixels_keep_their_colour(tray_item):
+    qtile_patches.premultiply_tray_pixmaps()
+
+    data = _pixels((255, 10, 20, 30), (255, 255, 255, 255))
+
+    assert tray_item._reorder_bytes(data) == bytearray(
+        [30, 20, 10, 255, 255, 255, 255, 255]
+    )
+
+
+def test_premultiplying_twice_patches_once(tray_item):
+    qtile_patches.premultiply_tray_pixmaps()
+    patched = StatusNotifierItem._reorder_bytes
+
+    qtile_patches.premultiply_tray_pixmaps()
+
+    assert StatusNotifierItem._reorder_bytes is patched
+    # Applied once: a half-transparent channel is halved, not quartered.
+    assert tray_item._reorder_bytes(_pixels((128, 0, 0, 255)))[0] == 128
+
+
+# --- internal window kill ----------------------------------------------------
+
+
+class _View:
+    """The C view of an internal window: ``kill`` frees it."""
+
+    def __init__(self):
+        self.killed = 0
+
+    def kill(self, _ptr):
+        self.killed += 1
+
+
+@pytest.fixture
+def internal_class(monkeypatch):
+    """Qtile's Wayland ``Internal`` with its own ``kill`` again."""
+    from libqtile.backend.wayland.window import Internal
+
+    monkeypatch.setattr(Internal, "kill", _unpatched(Internal, "kill"))
+    return Internal
+
+
+def _internal(cls, qtile, wid):
+    # The real constructor needs a live compositor; kill only reads these.
+    window = object.__new__(cls)
+    window.qtile = qtile
+    window._wid = wid
+    window._ptr = _View()
+    window._killed = False
+    qtile.windows_map[wid] = window
+    return window
+
+
+class _Qtile:
+    def __init__(self):
+        self.windows_map = {}
+
+
+def test_first_kill_removes_its_own_entry(internal_class):
+    qtile_patches.guard_internal_kill()
+    qtile = _Qtile()
+    menu = _internal(internal_class, qtile, 7)
+
+    menu.kill()
+
+    assert 7 not in qtile.windows_map
+    assert menu._ptr.killed == 1
+
+
+def test_second_kill_keeps_the_window_that_reused_the_id(internal_class):
+    qtile_patches.guard_internal_kill()
+    qtile = _Qtile()
+    menu = _internal(internal_class, qtile, 7)
+    menu.kill()
+    # new_wid() returns the highest id in use plus one: 7 again.
+    dialog = object()
+    qtile.windows_map[7] = dialog
+
+    menu.kill()
+
+    assert qtile.windows_map[7] is dialog
+    assert menu._ptr.killed == 1
+
+
+def test_guarding_twice_patches_once(internal_class):
+    qtile_patches.guard_internal_kill()
+    guarded = internal_class.kill
+
+    qtile_patches.guard_internal_kill()
+
+    assert internal_class.kill is guarded
+    # Still a command: Qtile exposes methods marked by expose_command.
+    assert getattr(guarded, "_cmd", False)
+
+
+# --- applying them at config load --------------------------------------------
+
+
+class _Logger:
+    def __init__(self):
+        self.errors = []
+
+    def exception(self, msg, *args):
+        self.errors.append(msg % args)
+
+
+@pytest.mark.usefixtures("tray_item")
+def test_apply_all_applies_every_patch(internal_class):
+    applied = qtile_patches.apply_all()
+
+    assert applied == ["premultiply_tray_pixmaps", "guard_internal_kill"]
+    assert getattr(StatusNotifierItem._reorder_bytes, "_premultiplied", False)
+    assert getattr(internal_class.kill, "_guarded", False)
+
+
+@pytest.mark.usefixtures("tray_item")
+def test_a_failing_patch_is_logged_and_the_others_still_apply(
+    internal_class, monkeypatch
+):
+    # A Qtile upgrade that renames a patched method must not stop the config
+    # from loading: under Wayland that would leave no session to log in to.
+    def broken():
+        raise AttributeError("Qtile changed")
+
+    log = _Logger()
+    monkeypatch.setattr(qtile_patches, "premultiply_tray_pixmaps", broken)
+    monkeypatch.setattr(qtile_patches, "logger", log)
+
+    applied = qtile_patches.apply_all()
+
+    assert applied == ["guard_internal_kill"]
+    assert getattr(internal_class.kill, "_guarded", False)
+    assert len(log.errors) == 1
+    assert "premultiply_tray_pixmaps" in log.errors[0]

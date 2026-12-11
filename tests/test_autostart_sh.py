@@ -28,6 +28,7 @@ PROGRAMS = (
     "blueman-applet",
     "systemctl",
     "mako",
+    "upowertray",
 )
 
 # --no-block: a portal stuck waiting on the compositor must not hold up the
@@ -155,6 +156,8 @@ def test_every_program_starts_with_its_arguments(sandbox: Sandbox) -> None:
     assert sandbox.args("systemctl") == PORTAL_RESTART
     # The notification daemon: notification-daemon crashes under Wayland.
     assert sandbox.args("mako") == ""
+    # The battery icon; it replaced the bar's Battery widget.
+    assert sandbox.args("upowertray") == ""
     assert result.stdout == ""
 
 
@@ -185,8 +188,9 @@ printf '%s %s\\n' "${0##*/}" "$*" >> "$FAKEBIN_LOG/sequence"
 
 
 def test_cbatticon_is_no_longer_started(sandbox: Sandbox) -> None:
-    # Its XEmbed icon cannot show under Wayland; the bar's Battery widget
-    # replaced it. A fake cbatticon and a real-looking battery prove it.
+    # Its XEmbed icon cannot show under Wayland; upowertray (a
+    # StatusNotifierItem applet) replaced it. A fake cbatticon and a
+    # real-looking battery prove it.
     fake = sandbox.fakebin / "cbatticon"
     fake.write_text(FAKE_PROGRAM)
     fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
@@ -210,7 +214,8 @@ def test_runtime_dependencies_are_declared_packages() -> None:
 
 
 @pytest.mark.parametrize(
-    "missing", ["gnome-keyring-daemon", "pasystray", "udiskie", "systemctl", "mako"]
+    "missing",
+    ["gnome-keyring-daemon", "pasystray", "udiskie", "systemctl", "mako", "upowertray"],
 )
 def test_missing_program_is_reported_and_the_rest_still_start(
     sandbox: Sandbox, missing: str

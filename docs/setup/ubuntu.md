@@ -33,7 +33,9 @@ with [x11-to-wayland.md](x11-to-wayland.md).
    ```
 
 5. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
-6. Log out, pick **Qtile (Wayland)** in GDM ([Display manager](#display-manager)),
+6. Build the battery tray applet ([Battery tray](#battery-tray)) and, for the
+   phone mirror widget, install its tools ([Phone mirror tools](#phone-mirror-tools)).
+7. Log out, pick **Qtile (Wayland)** in GDM ([Display manager](#display-manager)),
    and check the result with the [checklist](#checklist).
 
 ## What install.sh already does
@@ -105,16 +107,22 @@ PulseAudio API, so the PulseAudio tools work unchanged:
 | `pamixer` | Volume keys (`XF86AudioRaise/Lower/Mute`) | `packages/apt.txt` |
 | `playerctl` | Media keys | `packages/apt.txt` |
 | `pasystray` | Tray volume icon: scroll for volume, its menu opens `pavucontrol`. Middle-click mute does not work with Ubuntu's appindicator build; use the mute key | `packages/apt.txt` |
-| `pavucontrol` | Graphical mixer: outputs, inputs and per-app volume | Quick path step 2 |
+| `pavucontrol` | Graphical mixer: outputs, inputs and per-app volume | Quick path step 4 |
 
 Do not install the `pulseaudio` package. Ubuntu's `pipewire-audio` package
 conflicts with it, so apt would remove PipeWire's audio set.
 
-Check that the PulseAudio API is served by PipeWire:
+Check that PipeWire runs and sees your outputs with its own tool, `wpctl`
+(from `wireplumber`, installed with PipeWire). `pactl` is not installed: it
+comes with `pulseaudio-utils`.
 
 ```bash
-pactl info | grep "Server Name"
-# Server Name: PulseAudio (on PipeWire 1.0.5)
+wpctl status
+# PipeWire 'pipewire-0' [...]
+# ...
+# Audio
+#  ├─ Sinks:
+#  │  *   ... your default output, marked with *
 ```
 
 ## Screens
@@ -349,8 +357,11 @@ hide it: `rbw-work.off` is a profile named `work.off`.
 
 ## GTK theme
 
-The reference desktop uses the **Orchis-Light** GTK theme and the
-**Tela-light** icons. Both come from their upstream install scripts:
+The reference desktop is dark: the **Orchis-Dark** GTK theme and the
+**Tela-dark** icons. The bar is black, and apps pick their tray icon color
+from the desktop theme: on a light desktop they send dark icons, which barely
+show on the bar. Both come from their upstream install scripts, which install
+the light and dark variants:
 
 ```bash
 mkdir -p ~/.cache/themes && cd ~/.cache/themes
@@ -372,9 +383,16 @@ Qtile does not run a settings daemon, so GTK apps read their theme from
 
 ```ini
 [Settings]
-gtk-theme-name=Orchis-Light
-gtk-icon-theme-name=Tela-light
-gtk-application-prefer-dark-theme=0
+gtk-theme-name=Orchis-Dark
+gtk-icon-theme-name=Tela-dark
+gtk-application-prefer-dark-theme=1
+```
+
+Apps that follow the desktop's color scheme (libadwaita, portals, browsers)
+read it from GSettings:
+
+```bash
+gsettings set org.gnome.desktop.interface color-scheme prefer-dark
 ```
 
 Restart the GTK apps to apply it. libadwaita apps (most GTK 4 GNOME apps)
@@ -382,10 +400,10 @@ ignore `gtk-theme-name`. To theme them too, run the Orchis script again
 **without** `sudo` (it refuses `-l` as root and does nothing):
 
 ```bash
-~/.cache/themes/Orchis-theme/install.sh -c light -l
+~/.cache/themes/Orchis-theme/install.sh -c dark -l
 ```
 
-It links the light theme into `~/.config/gtk-4.0`, and also installs a copy
+It links the dark theme into `~/.config/gtk-4.0`, and also installs a copy
 into `~/.themes`.
 
 ## Qt theme
@@ -401,11 +419,50 @@ Kvantum style engine draws it.
    ```
 
 2. Log out and back in, run `qt5ct`, and set **Style** to `kvantum`.
-3. Run `kvantummanager` and pick a theme. `KvAdapta` matches Orchis-Light.
+3. Run `kvantummanager` and pick a theme. `KvAdaptaDark` matches Orchis-Dark.
 
 Use either `qt5ct` or `QT_STYLE_OVERRIDE=kvantum`, not both. The
 [legacy Kali guide](kali.md#qt-tuned-to-kde-and-lxqt) uses the override; it
 forces Kvantum but leaves the fonts, icons and colors to each app.
+
+## Battery tray
+
+The battery icon is [upowertray](https://github.com/BenGWeeks/upowertray), a
+Qt 6 StatusNotifierItem applet that reads UPower; `autostart.sh` starts it with
+the other tray applets. Its PPA has no build for Ubuntu 26.04 (only noble,
+questing and devel), so build v1.1.8 from source into `/usr/local`. The `test`
+line checks the tag's commit:
+
+```bash
+sudo apt install qt6-base-dev qt6-tools-dev libgl1-mesa-dev cmake build-essential
+git clone --branch v1.1.8 --depth 1 \
+    https://github.com/BenGWeeks/upowertray.git ~/Source/upowertray-1.1.8
+cd ~/Source/upowertray-1.1.8 &&
+    test "$(git rev-parse HEAD)" = 855f6ef4ad0780ee35f2f97cc9fb431e4196f87a &&
+    mkdir -p build && cd build &&
+    cmake .. &&
+    make &&
+    sudo make install
+```
+
+The critical-battery action (for example hibernating) stays UPower's own:
+`CriticalPowerAction` in `/etc/UPower/UPower.conf`.
+
+## Phone mirror tools
+
+The [phone mirror widget](../../README.md#phone-mirror-widget) runs three programs
+that [`packages/apt.txt`](../../packages/apt.txt) does not all cover:
+
+| Tool | Role | Where it comes from |
+|---|---|---|
+| `scrcpy` | Mirrors the phone | Not in [`packages/apt.txt`](../../packages/apt.txt). Unpack the Linux release from [scrcpy's releases](https://github.com/Genymobile/scrcpy/releases), or build it from source, so that it is `/opt/genymobile/scrcpy` |
+| `adb` | Finds, pairs and connects the phone | Not in [`packages/apt.txt`](../../packages/apt.txt). Use the `adb` that comes with scrcpy, as `/opt/genymobile/adb` |
+| `zenity` | Setup and manual pairing forms | [`packages/apt.txt`](../../packages/apt.txt) |
+
+`/opt/genymobile/` is where the bar looks by default; to use other paths, set
+`QTILE_PHONE_MIRROR_SCRCPY_PATH` and `QTILE_PHONE_MIRROR_ADB_PATH` in `.env`
+([Phone mirroring settings](../../README.md#phone-mirroring)). Without
+them the widget shows `PHONE:ERR`.
 
 ## Screen sharing
 
@@ -473,12 +530,12 @@ Qtile, see [laptop-keys.md](laptop-keys.md).
 
 ## Checklist
 
-- [ ] `pactl info` reports `PulseAudio (on PipeWire ...)`, and the volume keys work.
+- [ ] `wpctl status` lists PipeWire's outputs with your default one marked `*`, and the volume keys work.
 - [ ] `notify-send "Notification test"` shows a pop-up.
 - [ ] `Ctrl + Alt + p` opens the Bitwarden menu ([Passwords](#passwords)).
-- [ ] GTK apps (such as Nautilus) use Orchis-Light and the Tela icons.
-- [ ] Qt apps (such as `qt5ct` itself) use the Kvantum theme.
-- [ ] The tray shows the volume, network and, on a laptop, battery icons.
+- [ ] GTK apps (such as Nautilus) use Orchis-Dark and the Tela-dark icons.
+- [ ] Qt apps (such as `qt5ct` itself) use the KvAdaptaDark Kvantum theme.
+- [ ] The tray shows the volume, network and battery (`upowertray`) icons.
 - [ ] `mod + Shift + s` lets you select a region and saves it to `~/Pictures/Screenshots` (or opens it in satty).
 - [ ] Screen sharing works in a call (for example in rusty-teams): the app
       asks which output to share. If nothing is offered, see

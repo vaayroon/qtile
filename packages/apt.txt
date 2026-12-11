@@ -84,6 +84,9 @@ wl-clipboard
 lm-sensors
 htop
 glances
+# Phone mirror widget: setup and manual pairing forms (scrcpy and adb are not
+# packaged here: docs/setup/ubuntu.md > Phone mirror tools)
+zenity
 
 # autostart.sh: keyring and tray applets
 dbus
@@ -92,8 +95,6 @@ gnome-keyring
 upower
 pasystray
 udiskie
-# Full-color icons the bar tray looks up by name (TRAY_ICON_THEME in widgets.py)
-gnome-icon-theme
 # Typelib udiskie --appindicator loads for its StatusNotifierItem icon
 gir1.2-ayatanaappindicator3-0.1
 network-manager-gnome

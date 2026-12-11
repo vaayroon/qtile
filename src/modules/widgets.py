@@ -10,7 +10,7 @@ from qtile_extras.widget import StatusNotifier
 from settings import colors, colors2, popup_terminal
 from utils.env import env_flag
 from utils.network import get_my_net_ip
-from utils.power import first_battery
+from utils.qtile_patches import apply_all as apply_qtile_patches
 from widgets.phone_mirror import PhoneMirrorWidget
 
 qtile: Any = _qtile_raw
@@ -185,31 +185,6 @@ def _net(background: Any) -> list[Any]:
     ]
 
 
-def _battery_segment(name: str) -> Segment:
-    """Charge of battery ``name``; warns below 15 %, like the cbatticon it
-    replaced (its XEmbed icon cannot show under Wayland). UPower runs the
-    critical action itself (CriticalPowerAction in /etc/UPower/UPower.conf)."""
-
-    def segment(background: Any) -> list[Any]:
-        return [
-            widget.Battery(
-                battery=name,
-                foreground=colors[0],
-                background=background,
-                padding=5,
-                format="{char} {percent:2.0%}",
-                charge_char="\u25b2",
-                discharge_char="\u25bc",
-                full_char="=",
-                low_percentage=0.15,
-                notify_below=15,
-                update_interval=30,
-            ),
-        ]
-
-    return segment
-
-
 def _phone_mirror(background: Any) -> list[Any]:
     """Android mirroring through adb and scrcpy."""
     return [
@@ -262,22 +237,25 @@ def _segments(enabled: dict[str, bool]) -> list[Segment]:
         segments.append(_joined(sensors))
     segments.append(_memory)
     segments.append(_net)
-    # Only on machines with a battery; the name is detected because laptops
-    # expose BAT1 as often as Qtile's default BAT0.
-    battery = first_battery()
-    if battery:
-        segments.append(_battery_segment(battery))
     if enabled["phone_mirror"]:
         segments.append(_phone_mirror)
     segments.append(_clock)
     return segments
 
 
-# Applets such as pasystray and nm-applet send an icon name, which the tray
-# looks up with pyxdg in this theme. gnome (gnome-icon-theme) has full-color
-# status icons; Yaru and Adwaita only ship them as symbolic, so the tray would
-# draw its "?" fallback.
-TRAY_ICON_THEME = "gnome"
+# Applets such as pasystray, nm-applet and udiskie send an icon name, which the
+# tray looks up with pyxdg in this theme. Tela-dark has light panel icons for
+# the black bar, and the names gnome lacks (udiskie's
+# drive-removable-media-usb-panel); Yaru and Adwaita only ship symbolic status
+# icons, so the tray would draw its "?" fallback.
+TRAY_ICON_THEME = "Tela-dark"
+
+# Importing this module patches two Qtile 0.37.1 bugs (see utils/qtile_patches):
+# applets that send a picture instead of an icon name (such as zapfast) get
+# their alpha premultiplied, or transparent pixels draw white; and closing a
+# tray menu no longer drops the window that reused its id (a dead view in the
+# layouts segfaults the compositor). A patch that fails is logged, not raised.
+apply_qtile_patches()
 
 
 def init_widgets_list(*, include_tray: bool) -> list[Any]:

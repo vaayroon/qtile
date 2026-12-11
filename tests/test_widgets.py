@@ -64,9 +64,6 @@ def widgets_module(monkeypatch, tmp_path):
     before = set(sys.modules)
     try:
         spec.loader.exec_module(module)
-        # No battery unless a test says so: the bar must not depend on the
-        # machine running the tests.
-        monkeypatch.setattr(module, "first_battery", lambda: None)
         yield module
     finally:
         for name in set(sys.modules) - before:
@@ -136,11 +133,12 @@ def test_tray_finds_icons_that_applets_send_by_name(widgets_module):
 
     assert has_xdg, "pyxdg is missing: the tray cannot look icons up by name"
     tray = next(w for w in _bar(widgets_module) if type(w).__name__ == "StatusNotifier")
-    # gnome has full-color status icons (audio-volume-high, nm-device-wired),
-    # which Yaru and Adwaita only ship as symbolic.
-    assert tray.icon_theme == "gnome"
-    packages = (SRC.parent / "packages" / "apt.txt").read_text().split()
-    assert "gnome-icon-theme" in packages
+    # Tela-dark has light panel icons for the black bar and names gnome lacks
+    # (udiskie's drive-removable-media-usb-panel); Yaru and Adwaita only ship
+    # status icons as symbolic.
+    assert tray.icon_theme == "Tela-dark"
+    guide = (SRC.parent / "docs" / "setup" / "ubuntu.md").read_text()
+    assert "Tela-icon-theme/install.sh" in guide
 
 
 def test_tray_opens_the_applet_menus_on_right_click(widgets_module):
@@ -268,22 +266,7 @@ def test_click_spawns_the_widget_tool(
 # --- battery -----------------------------------------------------------------
 
 
-def test_battery_segment_follows_the_network_when_a_battery_is_found(
-    widgets_module, monkeypatch
-):
-    monkeypatch.setattr(widgets_module, "first_battery", lambda: "BAT1")
-
-    pairs = _segments(widgets_module, _bar(widgets_module))
-
-    names = [_names(seg) for _, seg in pairs]
-    assert names[names.index(["Net"]) + 1] == ["Battery"]
-    (battery,) = [w for _, seg in pairs for w in seg if type(w).__name__ == "Battery"]
-    # The detected name, not Qtile's BAT0 default; warn below 15 %, as the
-    # cbatticon it replaces did.
-    assert battery.battery == "BAT1"
-    assert battery.notify_below == 15
-    assert battery.low_percentage == 0.15
-
-
-def test_no_battery_means_no_battery_widget(widgets_module):
-    assert "Battery" not in _names(_bar(widgets_module))
+@pytest.mark.parametrize("include_tray", [True, False])
+def test_no_battery_widget_even_on_a_laptop(widgets_module, include_tray):
+    # upowertray, a tray applet started by autostart.sh, shows the battery.
+    assert "Battery" not in _names(_bar(widgets_module, include_tray=include_tray))
