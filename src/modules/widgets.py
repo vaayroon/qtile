@@ -11,6 +11,7 @@ from settings import colors, colors2, popup_terminal
 from utils.env import env_flag
 from utils.network import get_my_net_ip
 from utils.power import first_battery
+from utils.qtile_patches import premultiply_tray_pixmaps
 from widgets.phone_mirror import PhoneMirrorWidget
 
 qtile: Any = _qtile_raw
@@ -273,11 +274,16 @@ def _segments(enabled: dict[str, bool]) -> list[Segment]:
     return segments
 
 
-# Applets such as pasystray and nm-applet send an icon name, which the tray
-# looks up with pyxdg in this theme. gnome (gnome-icon-theme) has full-color
-# status icons; Yaru and Adwaita only ship them as symbolic, so the tray would
-# draw its "?" fallback.
-TRAY_ICON_THEME = "gnome"
+# Applets such as pasystray, nm-applet and udiskie send an icon name, which the
+# tray looks up with pyxdg in this theme. Tela-dark has light panel icons for
+# the black bar, and the names gnome lacks (udiskie's
+# drive-removable-media-usb-panel); Yaru and Adwaita only ship symbolic status
+# icons, so the tray would draw its "?" fallback.
+TRAY_ICON_THEME = "Tela-dark"
+
+# Applets that send a picture instead (such as zapfast) need its alpha
+# premultiplied, or their transparent pixels draw white.
+premultiply_tray_pixmaps()
 
 
 def init_widgets_list(*, include_tray: bool) -> list[Any]:

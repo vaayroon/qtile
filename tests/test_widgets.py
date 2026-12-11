@@ -136,11 +136,12 @@ def test_tray_finds_icons_that_applets_send_by_name(widgets_module):
 
     assert has_xdg, "pyxdg is missing: the tray cannot look icons up by name"
     tray = next(w for w in _bar(widgets_module) if type(w).__name__ == "StatusNotifier")
-    # gnome has full-color status icons (audio-volume-high, nm-device-wired),
-    # which Yaru and Adwaita only ship as symbolic.
-    assert tray.icon_theme == "gnome"
-    packages = (SRC.parent / "packages" / "apt.txt").read_text().split()
-    assert "gnome-icon-theme" in packages
+    # Tela-dark has light panel icons for the black bar and names gnome lacks
+    # (udiskie's drive-removable-media-usb-panel); Yaru and Adwaita only ship
+    # status icons as symbolic.
+    assert tray.icon_theme == "Tela-dark"
+    guide = (SRC.parent / "docs" / "setup" / "ubuntu.md").read_text()
+    assert "Tela-icon-theme/install.sh" in guide
 
 
 def test_tray_opens_the_applet_menus_on_right_click(widgets_module):
