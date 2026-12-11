@@ -748,7 +748,7 @@ def test_leader_is_free_shift_mod_combo_does_not_collide() -> None:
 
 
 def test_leader_is_free_mod_mod1_combo_does_not_collide() -> None:
-    # keys.py:168 — Key([mod, "mod1"], "s", ...) is code-insiders.
+    # A mod+alt+s launcher must not block the mod+s chord leader.
     taken = {(frozenset(["mod4", "mod1"]), "s")}
 
     assert leader_is_free(taken, ["mod4"], "s") is True

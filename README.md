@@ -314,16 +314,10 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + Alt + Return` | Launches Virtual Kitty |
 | `XF86Explorer` | Private Brave window |
 | `Ctrl + Alt + t` | Open Trash |
-| `mod + Alt + n` | Take Notes |
-| `mod + Alt + a` | AnyDesk Remote Desktop |
 | `mod + Alt + r` | Remmina Remote Desktop Client |
-| `mod + Alt + t` | RustDesk Remote Desktop |
-| `mod + Alt + e` | Spotify Music Player |
-| `mod + Alt + m` | Microsoft Edge Developer |
 | `mod + Alt + p` | Volume Control Utility |
-| `mod + Alt + s` | Visual Studio Code Insiders |
 | `mod + Alt + v` | VMware Workstation Player |
-| `mod + Alt + w` | WPS Office Suite |
+| `mod + Alt + w` | ONLYOFFICE Desktop Editors |
 
 ### Scratchpad keys
 
@@ -390,16 +384,16 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 
 ## App launchers
 
-App keys such as `mod + Alt + e` (Spotify) are declared in [`launchers.toml`](launchers.toml), one `[[launcher]]` table per app. Keep your changes in [`launchers.local.toml`](#local-launchers), then reload with `mod + Shift + r`.
+App keys such as `mod + Alt + r` (Remmina) are declared in [`launchers.toml`](launchers.toml), one `[[launcher]]` table per app. Keep your changes in [`launchers.local.toml`](#local-launchers), then reload with `mod + Shift + r`.
 
 The core launchers stay in [`src/modules/keys.py`](src/modules/keys.py), so a broken registry never takes them away: the terminal (`mod + Return`), the rofi command runner (`mod + Shift + Return`), the rofi app menu (`Menu`, `XF86Favorites`, `XF86HomePage`) and the Bitwarden passwords menu (`Ctrl + Alt + p`).
 
 ```toml
 [[launcher]]
-name = "spotify"
-command = "spotify"
-keys = ["mod+alt+e"]
-desc = "Spotify Music Player"
+name = "remmina"
+command = "remmina"
+keys = ["mod+alt+r"]
+desc = "Remmina Remote Desktop Client"
 ```
 
 | Field | Default | Notes |
@@ -422,10 +416,10 @@ Put machine-specific launchers in `launchers.local.toml`, next to `launchers.tom
 
 # Same name as a shipped entry: replaces it completely.
 [[launcher]]
-name = "edge"
-command = "microsoft-edge-stable"
-keys = ["mod+alt+m"]
-desc = "Microsoft Edge"
+name = "onlyoffice"
+command = "flatpak run org.onlyoffice.desktopeditors"
+keys = ["mod+alt+w"]
+desc = "ONLYOFFICE (Flatpak)"
 
 # New name: appended after the shipped entries.
 [[launcher]]
@@ -646,7 +640,7 @@ On another distro, install the equivalent packages with your package manager.
 
 **Phone mirroring:** [`adb`](https://developer.android.com/tools/adb) and [`scrcpy`](https://github.com/Genymobile/scrcpy) (the config expects them under `/opt/genymobile/`; override via `.env`), and `zenity` (in `packages/apt.txt`) for its forms. See [Phone mirror tools](docs/setup/ubuntu.md#phone-mirror-tools).
 
-Other optional integrations referenced in keybindings: `nautilus`, `pavucontrol`, `psensor`, `cointop`, `gnome-calendar`, `brave-browser`, `code-insiders`, `spotify`, and remote-desktop clients. None are required — unbound tools simply do nothing when their key is pressed.
+Other optional integrations referenced in keybindings: `nautilus`, `pavucontrol`, `psensor`, `cointop`, `gnome-calendar`, `brave-browser`, `onlyoffice-desktopeditors`, `vmware` and `remmina`. None are required — unbound tools simply do nothing when their key is pressed.
 
 ---
 
