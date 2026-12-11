@@ -64,9 +64,6 @@ def widgets_module(monkeypatch, tmp_path):
     before = set(sys.modules)
     try:
         spec.loader.exec_module(module)
-        # No battery unless a test says so: the bar must not depend on the
-        # machine running the tests.
-        monkeypatch.setattr(module, "first_battery", lambda: None)
         yield module
     finally:
         for name in set(sys.modules) - before:
@@ -269,22 +266,10 @@ def test_click_spawns_the_widget_tool(
 # --- battery -----------------------------------------------------------------
 
 
-def test_battery_segment_follows_the_network_when_a_battery_is_found(
-    widgets_module, monkeypatch
-):
-    monkeypatch.setattr(widgets_module, "first_battery", lambda: "BAT1")
+@pytest.mark.parametrize("include_tray", [True, False])
+def test_no_battery_widget_even_on_a_laptop(widgets_module, monkeypatch, include_tray):
+    # upowertray, a tray applet started by autostart.sh, shows the battery.
+    # raising=False: the bar must not look a battery up at all.
+    monkeypatch.setattr(widgets_module, "first_battery", lambda: "BAT1", raising=False)
 
-    pairs = _segments(widgets_module, _bar(widgets_module))
-
-    names = [_names(seg) for _, seg in pairs]
-    assert names[names.index(["Net"]) + 1] == ["Battery"]
-    (battery,) = [w for _, seg in pairs for w in seg if type(w).__name__ == "Battery"]
-    # The detected name, not Qtile's BAT0 default; warn below 15 %, as the
-    # cbatticon it replaces did.
-    assert battery.battery == "BAT1"
-    assert battery.notify_below == 15
-    assert battery.low_percentage == 0.15
-
-
-def test_no_battery_means_no_battery_widget(widgets_module):
-    assert "Battery" not in _names(_bar(widgets_module))
+    assert "Battery" not in _names(_bar(widgets_module, include_tray=include_tray))

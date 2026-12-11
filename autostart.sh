@@ -51,8 +51,6 @@ start mako
 
 ##### Tray applets (StatusNotifierItem) #####
 
-# The battery is the bar's Battery widget, not a tray applet.
-
 ### Volume icon
 # Only new-device pop-ups: the default one on scroll covers the icon and
 # blocks further scrolling.
@@ -67,3 +65,9 @@ start nm-applet
 
 ### Bluetooth
 start blueman-applet
+
+### Battery
+# Battery charge and power settings (upowertray, built from source: see
+# docs/setup/ubuntu.md). UPower still runs the critical action itself
+# (CriticalPowerAction in /etc/UPower/UPower.conf).
+start upowertray
