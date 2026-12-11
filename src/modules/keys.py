@@ -132,6 +132,34 @@ key_sections: dict[str, list[Key]] = {
             desc="Toggle window between minimum and maximum sizes",
         ),
         Key([mod, "shift"], "f", lazy.window.toggle_floating(), desc="Toggle floating"),
+        # Unlike mod+j/k, these cycle the floating windows too, and raise the
+        # one they focus so it is not left behind another float.
+        Key(
+            [mod],
+            "Page_Down",
+            lazy.group.next_window(),
+            lazy.window.move_to_top(),
+            desc="Focus and raise the next window, floating ones included",
+        ),
+        Key(
+            [mod],
+            "Page_Up",
+            lazy.group.prev_window(),
+            lazy.window.move_to_top(),
+            desc="Focus and raise the previous window, floating ones included",
+        ),
+        Key(
+            [mod, "shift"],
+            "Page_Up",
+            lazy.window.move_to_top(),
+            desc="Bring window to the front",
+        ),
+        Key(
+            [mod, "shift"],
+            "Page_Down",
+            lazy.window.move_to_bottom(),
+            desc="Send window to the back",
+        ),
         Key(
             [mod, "shift"],
             "m",

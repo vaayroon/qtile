@@ -98,6 +98,7 @@ def hooks_module(monkeypatch, request):
             hook.unsubscribe.startup_once(module.start_once)
             hook.unsubscribe.startup(module.on_startup)
             hook.unsubscribe.screen_change(module.on_screen_change)
+            hook.unsubscribe.client_focus_by_click(module.raise_clicked_float)
     finally:
         for name in set(sys.modules) - before:
             if name == "utils" or name.startswith("utils."):
@@ -413,3 +414,31 @@ def test_on_startup_isolates_a_raising_refresh(
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert len(errors) == 1
     assert errors[0].exc_info[0] is RuntimeError
+
+
+class _Clicked:
+    def __init__(self, floating: bool) -> None:
+        self.floating = floating
+        self.raised = 0
+
+    def move_to_top(self) -> None:
+        self.raised += 1
+
+
+def test_a_click_raise_is_subscribed(hooks_module) -> None:
+    from libqtile import hook
+
+    subscribers = hook.subscriptions["qtile"]["client_focus_by_click"]
+    assert hooks_module.raise_clicked_float in subscribers
+
+
+def test_a_clicked_floating_window_comes_to_the_front(hooks_module) -> None:
+    window = _Clicked(floating=True)
+    hooks_module.raise_clicked_float(window)
+    assert window.raised == 1
+
+
+def test_a_clicked_tiled_window_stays_where_it_is(hooks_module) -> None:
+    window = _Clicked(floating=False)
+    hooks_module.raise_clicked_float(window)
+    assert window.raised == 0

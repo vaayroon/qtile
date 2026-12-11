@@ -263,6 +263,10 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 | `mod + n` | Normalize window size ratios |
 | `mod + m` | Toggle window between minimum and maximum sizes |
 | `mod + Shift + f` | Toggle floating |
+| `mod + Page_Down` | Focus and raise the next window, floating ones included |
+| `mod + Page_Up` | Focus and raise the previous window, floating ones included |
+| `mod + Shift + Page_Up` | Bring window to the front |
+| `mod + Shift + Page_Down` | Send window to the back |
 | `mod + Shift + m` | Toggle fullscreen |
 | `mod + Shift + space` | Switch which side main pane occupies (XmonadTall) |
 | `mod + space` | Switch window focus to other pane(s) of stack |
@@ -379,6 +383,19 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 > The `mod + s` sub-keys come from the shipped `scratchpads.toml`, so entries from your `scratchpads.local.toml` are not listed here. `mod + F1` shows the live list, local entries included, in a rofi popup. See [Scratchpads](#scratchpads) to add your own and [Size presets](#size-presets) for the grow/shrink keys.
 >
 > Likewise, the Launchers table lists the core launchers and the shipped [`launchers.toml`](launchers.toml), not your `launchers.local.toml`. See [App launchers](#app-launchers).
+
+### Floating windows
+
+Floating windows stay above the tiled ones. Among themselves, the last one raised is on top.
+
+| Action | Effect |
+|---|---|
+| Click a floating window | Focuses it and brings it to the front |
+| `mod` + left drag | Moves a floating window |
+| `mod` + right drag | Resizes a floating window |
+| `mod` + middle click | Brings the window to the front |
+
+`mod + j`/`mod + k` only cycle the tiled windows. `mod + Page_Down` and `mod + Page_Up` cycle every window of the group, floating ones included, and raise the one they focus. `mod + Shift + Page_Up` and `mod + Shift + Page_Down` bring the focused window to the front or send it to the back.
 
 ---
 

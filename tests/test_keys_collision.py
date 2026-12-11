@@ -533,3 +533,21 @@ def test_zoom_key_opens_wooz_on_the_monitor_under_the_pointer(init_keys):
 
 def test_the_x11_only_boomer_is_no_longer_a_launcher():
     assert "boomer" not in (ROOT / "launchers.toml").read_text()
+
+
+def _calls(key):
+    return [(command.selectors[0][0], command.name) for command in key.commands]
+
+
+@pytest.mark.parametrize(
+    ("modifiers", "keysym", "calls"),
+    [
+        ({"mod4"}, "Page_Down", [("group", "next_window"), ("window", "move_to_top")]),
+        ({"mod4"}, "Page_Up", [("group", "prev_window"), ("window", "move_to_top")]),
+        ({"mod4", "shift"}, "Page_Up", [("window", "move_to_top")]),
+        ({"mod4", "shift"}, "Page_Down", [("window", "move_to_bottom")]),
+    ],
+)
+def test_window_stacking_keys(init_keys, modifiers, keysym, calls):
+    by_combo = {_combo(k): k for k in init_keys()}
+    assert _calls(by_combo[(frozenset(modifiers), keysym)]) == calls

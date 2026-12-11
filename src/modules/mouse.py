@@ -15,7 +15,9 @@ mouse: list[Any] = [
     Drag(
         [mod], "Button3", lazy.window.set_size_floating(), start=lazy.window.get_size()
     ),
-    Click([mod], "Button2", lazy.window.bring_to_front()),
+    # move_to_top, not bring_to_front: under Wayland bring_to_front moves the
+    # window to a layer above every other float and leaves it there for good.
+    Click([mod], "Button2", lazy.window.move_to_top()),
 ]
 
 
