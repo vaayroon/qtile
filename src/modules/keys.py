@@ -76,18 +76,16 @@ def show_cheatsheet(qtile: Any) -> None:
     qtile.spawn(rofi_command(path))
 
 
-# OpenWhispr's D-Bus `Toggle` does nothing unless its own hotkey is set, so
-# read the dictation state and call Start or Stop, which always work. While it
-# transcribes ("processing") the press is ignored, as OpenWhispr's hotkey does.
-OPENWHISPR_TOGGLE = """
-app=com.openwhispr.App
-call() { busctl --user call "$app" /com/openwhispr/App "$app" "$1"; }
-case "$(call GetStatus)" in
-  *'"recording"'*) call StopDictation ;;
-  *'"processing"'*) ;;
-  *) call StartDictation ;;
-esac
-"""
+# A second OpenWhispr instance hands --toggle-dictation to the running one,
+# which then takes the same path as its own hotkey: it remembers the focused
+# window and pastes the text there. The `open-whispr` wrapper and D-Bus are no
+# use here: the wrapper sends D-Bus `Toggle`, which only works on GNOME, KDE,
+# Hyprland and COSMIC, and D-Bus StartDictation/StopDictation never paste.
+OPENWHISPR_TOGGLE = [
+    "/opt/OpenWhispr/open-whispr-app",
+    "--ozone-platform=x11",
+    "--toggle-dictation",
+]
 
 GROUPS_SECTION = "Groups (workspaces)"
 LAUNCHERS_SECTION = "Launchers"
@@ -300,12 +298,12 @@ key_sections: dict[str, list[Key]] = {
         # OpenWhispr's own hotkey reads /dev/input without grabbing it, so the
         # key also reaches Qtile and the focused app (its Ctrl+Super default
         # collides with every mod+ctrl key). Qtile owns this key instead and
-        # drives the running app over D-Bus. Qtile keys fire on press only, so
+        # tells the running app to toggle. Qtile keys fire on press only, so
         # this is tap-to-toggle; hold-to-talk is not available.
         Key(
             [mod],
             "d",
-            lazy.spawn(["sh", "-c", OPENWHISPR_TOGGLE]),
+            lazy.spawn(OPENWHISPR_TOGGLE),
             desc="Toggle OpenWhispr dictation",
         ),
         Key(

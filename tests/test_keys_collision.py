@@ -6,8 +6,6 @@ binding that clashes with another one fails loudly.
 """
 
 import importlib.util
-import os
-import subprocess
 import sys
 import types
 from pathlib import Path
@@ -555,36 +553,14 @@ def test_window_stacking_keys(init_keys, modifiers, keysym, calls):
     assert _calls(by_combo[(frozenset(modifiers), keysym)]) == calls
 
 
-def _press_mod_d(init_keys, tmp_path, status):
-    # Run the key's command against a fake busctl that answers GetStatus with
-    # `status` and logs every method it is asked to call.
+def test_mod_d_toggles_openwhispr_dictation(init_keys):
+    # A second app instance hands --toggle-dictation to the running one, which
+    # takes the same path as its own hotkey: it remembers the focused window
+    # and pastes there. Its D-Bus Toggle only works on GNOME, KDE, Hyprland and
+    # COSMIC, and D-Bus StartDictation/StopDictation never paste.
     (binding,) = [k for k in init_keys() if _combo(k) == ({"mod4"}, "d")]
-    log = tmp_path / "calls"
-    busctl = tmp_path / "busctl"
-    busctl.write_text(
-        "#!/bin/sh\n"
-        f'echo "$*" >> {log}\n'
-        f'case "$*" in *GetStatus) echo \'s "{status}"\';; esac\n'
+    assert _spawned(binding) == (
+        "/opt/OpenWhispr/open-whispr-app",
+        "--ozone-platform=x11",
+        "--toggle-dictation",
     )
-    busctl.chmod(0o755)
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
-    subprocess.run(list(_spawned(binding)), env=env, check=True, timeout=5)
-    prefix = "--user call com.openwhispr.App /com/openwhispr/App com.openwhispr.App "
-    return [line.removeprefix(prefix) for line in log.read_text().splitlines()]
-
-
-@pytest.mark.parametrize(
-    ("status", "calls"),
-    [
-        # OpenWhispr's D-Bus Toggle only works while its own hotkey is set, so
-        # the key reads the state and calls Start or Stop, which always work.
-        ("idle", ["GetStatus", "StartDictation"]),
-        ("recording", ["GetStatus", "StopDictation"]),
-        # OpenWhispr ignores its own hotkey while it transcribes.
-        ("processing", ["GetStatus"]),
-    ],
-)
-def test_mod_d_toggles_openwhispr_dictation_over_dbus(
-    init_keys, tmp_path, status, calls
-):
-    assert _press_mod_d(init_keys, tmp_path, status) == calls
