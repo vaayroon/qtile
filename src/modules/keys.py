@@ -76,6 +76,17 @@ def show_cheatsheet(qtile: Any) -> None:
     qtile.spawn(rofi_command(path))
 
 
+# A second OpenWhispr instance hands --toggle-dictation to the running one,
+# which then takes the same path as its own hotkey: it remembers the focused
+# window and pastes the text there. The `open-whispr` wrapper and D-Bus are no
+# use here: the wrapper sends D-Bus `Toggle`, which only works on GNOME, KDE,
+# Hyprland and COSMIC, and D-Bus StartDictation/StopDictation never paste.
+OPENWHISPR_TOGGLE = [
+    "/opt/OpenWhispr/open-whispr-app",
+    "--ozone-platform=x11",
+    "--toggle-dictation",
+]
+
 GROUPS_SECTION = "Groups (workspaces)"
 LAUNCHERS_SECTION = "Launchers"
 SCRATCHPADS_SECTION = "Scratchpad keys"
@@ -132,6 +143,34 @@ key_sections: dict[str, list[Key]] = {
             desc="Toggle window between minimum and maximum sizes",
         ),
         Key([mod, "shift"], "f", lazy.window.toggle_floating(), desc="Toggle floating"),
+        # Unlike mod+j/k, these cycle the floating windows too, and raise the
+        # one they focus so it is not left behind another float.
+        Key(
+            [mod],
+            "Page_Down",
+            lazy.group.next_window(),
+            lazy.window.move_to_top(),
+            desc="Focus and raise the next window, floating ones included",
+        ),
+        Key(
+            [mod],
+            "Page_Up",
+            lazy.group.prev_window(),
+            lazy.window.move_to_top(),
+            desc="Focus and raise the previous window, floating ones included",
+        ),
+        Key(
+            [mod, "shift"],
+            "Page_Up",
+            lazy.window.move_to_top(),
+            desc="Bring window to the front",
+        ),
+        Key(
+            [mod, "shift"],
+            "Page_Down",
+            lazy.window.move_to_bottom(),
+            desc="Send window to the back",
+        ),
         Key(
             [mod, "shift"],
             "m",
@@ -256,6 +295,17 @@ key_sections: dict[str, list[Key]] = {
         ),
     ],
     "Media, audio & brightness": [
+        # OpenWhispr's own hotkey reads /dev/input without grabbing it, so the
+        # key also reaches Qtile and the focused app (its Ctrl+Super default
+        # collides with every mod+ctrl key). Qtile owns this key instead and
+        # tells the running app to toggle. Qtile keys fire on press only, so
+        # this is tap-to-toggle; hold-to-talk is not available.
+        Key(
+            [mod],
+            "d",
+            lazy.spawn(OPENWHISPR_TOGGLE),
+            desc="Toggle OpenWhispr dictation",
+        ),
         Key(
             [],
             "XF86AudioMute",

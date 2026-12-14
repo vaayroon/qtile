@@ -41,7 +41,7 @@ dgroups_key_binder = None
 dgroups_app_rules: list[Rule] = []
 main = None
 follow_mouse_focus = True
-bring_front_click = False
+bring_front_click = False  # a clicked float is raised by modules/hooks.py
 floats_kept_above = True
 cursor_warp = False
 

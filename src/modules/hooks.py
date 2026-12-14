@@ -1,4 +1,5 @@
 import asyncio
+from typing import Any
 
 from libqtile import hook, qtile
 from libqtile.log_utils import logger
@@ -93,6 +94,15 @@ def _refresh_launchers() -> None:
         logger.info(
             "Rofi launchers written=%s removed=%s", report.written, report.removed
         )
+
+
+@hook.subscribe.client_focus_by_click
+def raise_clicked_float(client: Any) -> None:
+    # bring_front_click = "floating_only" would do this with bring_to_front,
+    # which under Wayland pins the window above every other float. move_to_top
+    # keeps all floats in one layer, ordered by the last raise (click or key).
+    if getattr(client, "floating", False):
+        client.move_to_top()
 
 
 @hook.subscribe.startup
