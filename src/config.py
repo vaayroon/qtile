@@ -72,10 +72,8 @@ floating_layout = layout.Floating(
         # rusty-teams package installs the binary as `teams`.
         Match(wm_class="rusty-teams"),
         Match(func=from_process("teams")),
-        Match(wm_class="endeavour"),
         Match(wm_class="nm-connection-editor"),
         Match(wm_class="phone-pair-qr"),  # QR window of the phone pairing
-        Match(wm_class="Todoist"),
         Match(wm_class="xfce4-appfinder"),
         Match(wm_class=POPUP_WM_CLASS),  # bar widget popups (kitty --class)
         Match(func=lambda c: bool(c.is_transient_for())),
