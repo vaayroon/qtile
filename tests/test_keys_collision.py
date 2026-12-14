@@ -551,3 +551,18 @@ def _calls(key):
 def test_window_stacking_keys(init_keys, modifiers, keysym, calls):
     by_combo = {_combo(k): k for k in init_keys()}
     assert _calls(by_combo[(frozenset(modifiers), keysym)]) == calls
+
+
+def test_mod_d_toggles_openwhispr_dictation_over_dbus(init_keys):
+    # Qtile owns the key, so it never reaches the focused app; OpenWhispr's
+    # own hotkey (Ctrl+Super by default) collides with the mod+ctrl keys.
+    (binding,) = [k for k in init_keys() if _combo(k) == ({"mod4"}, "d")]
+    assert _spawned(binding) == (
+        "busctl",
+        "--user",
+        "call",
+        "com.openwhispr.App",
+        "/com/openwhispr/App",
+        "com.openwhispr.App",
+        "Toggle",
+    )

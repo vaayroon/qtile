@@ -340,6 +340,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 
 | Keys | Action |
 |---|---|
+| `mod + d` | Toggle OpenWhispr dictation |
 | `XF86AudioMute` | Toggle Mute |
 | `XF86AudioLowerVolume` | Lower Volume |
 | `XF86AudioRaiseVolume` | Raise Volume |

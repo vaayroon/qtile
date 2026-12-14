@@ -284,6 +284,27 @@ key_sections: dict[str, list[Key]] = {
         ),
     ],
     "Media, audio & brightness": [
+        # OpenWhispr's own hotkey reads /dev/input without grabbing it, so the
+        # key also reaches Qtile and the focused app (its Ctrl+Super default
+        # collides with every mod+ctrl key). Qtile owns this key instead and
+        # asks the running app to toggle over D-Bus. Qtile keys fire on press
+        # only, so this is tap-to-toggle; hold-to-talk is not available.
+        Key(
+            [mod],
+            "d",
+            lazy.spawn(
+                [
+                    "busctl",
+                    "--user",
+                    "call",
+                    "com.openwhispr.App",
+                    "/com/openwhispr/App",
+                    "com.openwhispr.App",
+                    "Toggle",
+                ]
+            ),
+            desc="Toggle OpenWhispr dictation",
+        ),
         Key(
             [],
             "XF86AudioMute",
