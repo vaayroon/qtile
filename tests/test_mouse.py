@@ -27,4 +27,8 @@ def mouse(monkeypatch):
 
 def test_mod_middle_click_raises_without_pinning_above_other_floats(mouse):
     (click,) = [m for m in mouse if m.button == "Button2"]
-    assert [command.name for command in click.commands] == ["move_to_top"]
+    # mod is required: a bare middle click must still paste and open links.
+    assert click.modifiers == ["mod4"]
+    assert [(c.selectors[0][0], c.name) for c in click.commands] == [
+        ("window", "move_to_top")
+    ]
