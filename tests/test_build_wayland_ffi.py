@@ -16,7 +16,9 @@ SCRIPT = ROOT / "tools" / "build_wayland_ffi.py"
 
 FAKE_BUILD = """
 import os
+from pathlib import Path
 
+QW_PATH = Path(__file__).parent.parent / "qw"
 LOG = os.environ["FAKE_BUILD_LOG"]
 FAIL = os.environ.get("FAKE_BUILD_FAIL", "")
 # Same rule as Qtile's build.py: the env value, else its own default.
@@ -46,6 +48,8 @@ def generate_protocols():
 
 def build_c_objects(config, **kwargs):
     _record("build_c_objects", config)
+    # What the compiler would see.
+    Path(LOG).with_name("compiled.c").write_text((QW_PATH / "server.c").read_text())
 
 
 def compile_ffi(config, **kwargs):
@@ -61,25 +65,53 @@ def ffi_compile(**kwargs):
 """
 
 
-def _fake_libqtile(base: Path) -> None:
+# The part of Qtile 0.37's qw/server.c the explicit sync patch looks for.
+SERVER_C = """\
+#include <wlr/types/wlr_input_device.h>
+#include "server.h"
+
+bool qw_server_init(struct qw_server *server) {
+    if (!wlr_renderer_init_wl_display(server->renderer, server->display)) {
+        wlr_log(WLR_ERROR, "failed to initialize wl_display");
+        return false;
+    }
+
+    server->allocator = wlr_allocator_autocreate(server->backend, server->renderer);
+    return true;
+}
+"""
+
+
+def _server_c(tmp_path: Path) -> Path:
+    return tmp_path / "site" / "libqtile" / "backend" / "wayland" / "qw" / "server.c"
+
+
+def _fake_libqtile(base: Path, server_c: str) -> None:
     package = base / "libqtile" / "backend" / "wayland" / "cffi"
     package.mkdir(parents=True)
     for directory in (base / "libqtile", package.parent.parent, package.parent):
         (directory / "__init__.py").write_text("")
     (package / "build.py").write_text(FAKE_BUILD)
+    sources = package.parent / "qw"
+    sources.mkdir()
+    # Like uv, which hardlinks the installed files to its cache.
+    cached = base / "uv-cache-server.c"
+    cached.write_text(server_c)
+    (sources / "server.c").hardlink_to(cached)
 
 
 def _wlroots(tmp_path: Path) -> Path:
     headers = tmp_path / "wlroots-0.20"
-    (headers / "wlr").mkdir(parents=True)
+    (headers / "wlr").mkdir(parents=True, exist_ok=True)
     (headers / "wlr" / "config.h").write_text("#define WLR_HAS_XWAYLAND 1\n")
     return headers
 
 
 def _run(
-    tmp_path: Path, **env: str
+    tmp_path: Path, *, server_c: str = SERVER_C, **env: str
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    _fake_libqtile(tmp_path / "site")
+    if not (tmp_path / "site").exists():
+        _fake_libqtile(tmp_path / "site", server_c)
     log = tmp_path / "steps.log"
     result = subprocess.run(
         [sys.executable, str(SCRIPT)],
@@ -138,3 +170,52 @@ def test_missing_wlroots_headers_fail_before_any_step(tmp_path: Path) -> None:
     assert "QTILE_WLROOTS_PATH" in result.stderr
     assert "Traceback" not in result.stderr
     assert steps == []
+
+
+# --- Explicit sync ------------------------------------------------------------
+
+
+def test_compiles_the_backend_with_explicit_sync(tmp_path: Path) -> None:
+    result, _ = _run(tmp_path)
+    assert result.returncode == 0, result.stderr
+    compiled = (tmp_path / "compiled.c").read_text()
+    assert "#include <wlr/types/wlr_linux_drm_syncobj_v1.h>" in compiled
+    created = compiled.index("wlr_linux_drm_syncobj_manager_v1_create(")
+    # After the renderer is ready, and only where both ends support timelines.
+    assert compiled.index("wlr_renderer_init_wl_display(") < created
+    assert created < compiled.index("wlr_allocator_autocreate(")
+    assert "server->renderer->features.timeline" in compiled
+    assert "server->backend->features.timeline" in compiled
+    assert "wlr_renderer_get_drm_fd(server->renderer)" in compiled
+
+
+def test_explicit_sync_is_added_once(tmp_path: Path) -> None:
+    _run(tmp_path)
+    first = _server_c(tmp_path).read_text()
+    result, _ = _run(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert _server_c(tmp_path).read_text() == first
+    assert first.count("wlr_linux_drm_syncobj_manager_v1_create(") == 1
+
+
+def test_the_uv_cache_copy_of_the_source_is_left_alone(tmp_path: Path) -> None:
+    _run(tmp_path)
+    assert "syncobj" in _server_c(tmp_path).read_text()
+    assert (tmp_path / "site" / "uv-cache-server.c").read_text() == SERVER_C
+
+
+def test_a_qtile_with_its_own_explicit_sync_is_not_patched(tmp_path: Path) -> None:
+    own = SERVER_C + "// wlr_linux_drm_syncobj_manager_v1_create(display, 1, fd);\n"
+    result, _ = _run(tmp_path, server_c=own)
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert _server_c(tmp_path).read_text() == own
+
+
+def test_an_unknown_server_source_warns_and_still_compiles(tmp_path: Path) -> None:
+    other = "bool qw_server_init(void) { return true; }\n"
+    result, steps = _run(tmp_path, server_c=other)
+    assert result.returncode == 0, result.stderr
+    assert "explicit sync" in result.stderr
+    assert _server_c(tmp_path).read_text() == other
+    assert steps[-1] == "compile_ffi config"

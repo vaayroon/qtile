@@ -97,6 +97,12 @@ To update wlroots, check out the new tag, put its commit in the `test` line
 above once you have checked it, rebuild and reinstall it, then run
 `./install.sh` again.
 
+The build also adds explicit sync (`linux-drm-syncobj-v1`) to Qtile, which
+0.37 does not offer. Without it, part of a window can turn black or show old
+content on NVIDIA each time the bar updates. It takes effect at the next login,
+not on a config reload. To rule it out when debugging, start the session with
+`WLR_RENDER_NO_EXPLICIT_SYNC=1`.
+
 ## Audio
 
 Ubuntu 26.04 ships PipeWire as the sound server. `pipewire-pulse` provides the
