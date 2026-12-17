@@ -155,7 +155,7 @@ def test_region_opens_in_satty(sandbox: Sandbox) -> None:
     grim = sandbox.args("grim")
     assert grim is not None
     *grim_options, capture = grim.split()
-    assert grim_options == ["-g", *GEOMETRY.split(), "-t", "ppm"]
+    assert grim_options == ["-g", *GEOMETRY.split(), "-l", "1"]
     assert Path(capture).parent == sandbox.tmp
     assert sandbox.satty_input() == "IMAGE"
     satty = sandbox.args("satty")
@@ -170,8 +170,11 @@ def test_region_opens_in_satty(sandbox: Sandbox) -> None:
     assert output.parent.is_dir()
     assert output.name == f"screenshot-{STAMP}.png"
     assert sandbox.args("date") == "+%Y-%m-%d_%H-%M-%S"
-    # satty saves and copies only when the user asks it to.
-    assert sandbox.args("wl-copy") is None
+    # The capture is in the clipboard from the start, and satty copies it again
+    # after each annotation. It saves only when the user asks it to.
+    assert sandbox.args("wl-copy") == "--type image/png"
+    assert sandbox.stdin("wl-copy") == "IMAGE"
+    assert "--auto-copy" in argv
     assert sandbox.saved() == []
 
 
@@ -181,9 +184,68 @@ def test_full_captures_every_output_into_satty(sandbox: Sandbox) -> None:
     assert result.returncode == 0, result.stderr
     grim = sandbox.args("grim")
     assert grim is not None
-    assert grim.split()[:2] == ["-t", "ppm"]
+    assert grim.split()[:2] == ["-l", "1"]
     assert sandbox.args("slurp") is None
     assert sandbox.satty_input() == "IMAGE"
+    assert sandbox.stdin("wl-copy") == "IMAGE"
+
+
+def test_satty_still_opens_when_the_copy_fails_and_it_is_announced(
+    sandbox: Sandbox,
+) -> None:
+    (sandbox.fakebin / "wl-copy").write_text("#!/bin/sh\nexit 1\n")
+
+    result = sandbox.run("full")
+
+    assert result.returncode == 0, result.stderr
+    assert sandbox.satty_input() == "IMAGE"
+    assert sandbox.args("notify-send") == (
+        "Screenshot The capture could not be copied to the clipboard"
+    )
+
+
+@pytest.mark.parametrize(
+    ("copy_fails", "copied"), [(False, "copied"), (True, "not copied")]
+)
+def test_a_satty_failure_saves_the_capture(
+    sandbox: Sandbox, copy_fails: bool, copied: str
+) -> None:
+    # Such as a satty older than 0.21, which rejects --auto-copy.
+    (sandbox.fakebin / "satty").write_text("#!/bin/sh\nexit 2\n")
+    if copy_fails:
+        (sandbox.fakebin / "wl-copy").write_text("#!/bin/sh\nexit 1\n")
+
+    result = sandbox.run("full")
+
+    (saved,) = sandbox.saved()
+    assert saved.read_text() == "IMAGE"
+    message = f"satty failed; saved {saved} ({copied})"
+    assert result.returncode == 1
+    assert result.stderr == f"screenshot: {message}\n"
+    assert sandbox.args("notify-send") == f"Screenshot {message}"
+    assert list(sandbox.tmp.iterdir()) == []
+
+
+def test_a_satty_failure_keeps_what_satty_already_saved(sandbox: Sandbox) -> None:
+    (sandbox.fakebin / "satty").write_text(
+        '#!/bin/sh\nprintf ANNOTATED > "$4"\nexit 1\n'
+    )
+
+    result = sandbox.run("full")
+
+    assert result.returncode == 1
+    (saved,) = sandbox.saved()
+    assert saved.read_text() == "ANNOTATED"
+
+
+def test_closing_satty_without_saving_saves_and_announces_nothing(
+    sandbox: Sandbox,
+) -> None:
+    result = sandbox.run("full")
+
+    assert result.returncode == 0, result.stderr
+    assert sandbox.saved() == []
+    assert sandbox.args("notify-send") is None
 
 
 # --- Without satty: save to a file and copy to the clipboard ------------------
@@ -206,6 +268,18 @@ def test_without_satty_the_capture_is_saved_and_copied(
     assert sandbox.args("grim") == f"{grim_prefix}{saved}"
     assert sandbox.args("wl-copy") == "--type image/png"
     assert sandbox.stdin("wl-copy") == "IMAGE"
+    assert sandbox.args("notify-send") == f"Screenshot saved {saved} (copied)"
+
+
+def test_without_satty_a_failed_copy_is_announced(sandbox: Sandbox) -> None:
+    sandbox.remove_program("satty")
+    (sandbox.fakebin / "wl-copy").write_text("#!/bin/sh\nexit 1\n")
+
+    result = sandbox.run("full")
+
+    assert result.returncode == 1
+    (saved,) = sandbox.saved()
+    assert sandbox.args("notify-send") == f"Screenshot saved {saved} (not copied)"
 
 
 # --- Where captures go ---------------------------------------------------------
@@ -244,8 +318,12 @@ def test_cancelled_selection_takes_no_capture(sandbox: Sandbox) -> None:
     ("mode", "missing"),
     [("region", "grim"), ("full", "grim"), ("region", "slurp"), ("region", "wl-copy")],
 )
-def test_missing_tool_is_reported(sandbox: Sandbox, mode: str, missing: str) -> None:
-    sandbox.remove_program("satty")
+@pytest.mark.parametrize("with_satty", [True, False], ids=["satty", "no-satty"])
+def test_missing_tool_is_reported(
+    sandbox: Sandbox, mode: str, missing: str, with_satty: bool
+) -> None:
+    if not with_satty:
+        sandbox.remove_program("satty")
     sandbox.remove_program(missing)
 
     result = sandbox.run(mode)

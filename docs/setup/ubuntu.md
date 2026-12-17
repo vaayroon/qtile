@@ -172,8 +172,10 @@ copied to the clipboard.
 
 To annotate them before saving, install [satty](https://github.com/Satty-org/Satty)
 (optional). It is not packaged for Ubuntu 26.04, so take the prebuilt x86-64
-binary from its releases page. With satty installed, every capture opens in its
-editor instead: save to the same folder with `Ctrl + s`, copy with `Ctrl + c`.
+binary from its releases page. With satty installed, every capture is
+copied and opens in its editor. satty copies it again after each annotation, and
+saves it to the same folder only when you press `Ctrl + s`. The script needs satty
+0.21 or newer; if satty fails, the capture is saved without it.
 
 1. Download `satty-x86_64-unknown-linux-gnu.tar.gz` from the
    [latest release](https://github.com/Satty-org/Satty/releases/latest) and
@@ -198,6 +200,16 @@ editor instead: save to the same folder with `Ctrl + s`, copy with `Ctrl + c`.
 satty needs GTK 4 and libadwaita (`libgtk-4-1`, `libadwaita-1-0`,
 `libepoxy0`), which an Ubuntu desktop already has. To update it, repeat both
 steps with the newer release; to remove it, delete `~/.local/bin/satty`.
+
+## Screen recording
+
+`mod + Alt + s` records a region you select, without sound. Press it again to
+stop. The video goes to `~/Videos/Recordings` (your XDG Videos folder) as an
+H.264 MP4, and its path is copied to the clipboard.
+
+`record.sh` uses `slurp` and `wf-recorder` (installed from `packages/apt.txt`).
+It encodes on the NVIDIA GPU, and on the CPU when the GPU encoder cannot start:
+on other GPUs, or for a region too small for NVENC.
 
 ## Screen zoom
 
@@ -542,7 +554,8 @@ Qtile, see [laptop-keys.md](laptop-keys.md).
 - [ ] GTK apps (such as Nautilus) use Orchis-Dark and the Tela-dark icons.
 - [ ] Qt apps (such as `qt5ct` itself) use the KvAdaptaDark Kvantum theme.
 - [ ] The tray shows the volume, network and battery (`upowertray`) icons.
-- [ ] `mod + Shift + s` lets you select a region and saves it to `~/Pictures/Screenshots` (or opens it in satty).
+- [ ] `mod + Shift + s` lets you select a region and saves it to `~/Pictures/Screenshots` (or opens it in satty). Either way it can be pasted right away.
+- [ ] `mod + Alt + s` records a region and, pressed again, saves it to `~/Videos/Recordings`.
 - [ ] Screen sharing works in a call (for example in rusty-teams): the app
       asks which output to share. If nothing is offered, see
       [Screen sharing](#screen-sharing).

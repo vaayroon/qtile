@@ -68,7 +68,8 @@ xdg-desktop-portal-gtk
 # Monitor layout under Wayland (wlr-output-management)
 wlr-randr
 
-# Keybinding targets: terminal, launchers, audio, media, brightness, lock, screenshots
+# Keybinding targets: terminal, launchers, audio, media, brightness, lock, screenshots,
+# screen recording
 kitty
 rofi
 suckless-tools
@@ -78,6 +79,7 @@ brightnessctl
 swaylock
 grim
 slurp
+wf-recorder
 wl-clipboard
 
 # Bar widgets and their click actions

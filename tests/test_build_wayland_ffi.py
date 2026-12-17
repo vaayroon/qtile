@@ -5,6 +5,7 @@ The script runs in a subprocess whose ``PYTHONPATH`` puts a fake
 and with what, so no compiler, wlroots or pkg-config is involved.
 """
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -219,3 +220,23 @@ def test_an_unknown_server_source_warns_and_still_compiles(tmp_path: Path) -> No
     assert "explicit sync" in result.stderr
     assert _server_c(tmp_path).read_text() == other
     assert steps[-1] == "compile_ffi config"
+
+
+def test_the_installed_qtile_can_still_be_patched():
+    # SERVER_C above is an excerpt. When a Qtile update moves the real code, the
+    # build only warns and NVIDIA would silently lose explicit sync.
+    spec = importlib.util.spec_from_file_location("build_wayland_ffi", SCRIPT)
+    assert spec is not None
+    assert spec.loader is not None
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    package = importlib.util.find_spec("libqtile")
+    assert package is not None
+    assert package.submodule_search_locations
+    root = Path(package.submodule_search_locations[0])
+    source = (root / "backend" / "wayland" / "qw" / "server.c").read_text()
+
+    anchors = (builder.INCLUDE_ANCHOR, builder.INIT_ANCHOR)
+    assert builder.SYNC_MANAGER in source or all(
+        source.count(anchor) == 1 for anchor in anchors
+    )

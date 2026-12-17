@@ -45,6 +45,8 @@ def _layout_cmd(name: str) -> Any:
 
 # grim + slurp, with the optional satty editor: see the script.
 SCREENSHOT_SCRIPT = Path(__file__).resolve().parents[2] / "screenshot.sh"
+# slurp + wf-recorder, starts and stops a recording: see the script.
+RECORD_SCRIPT = Path(__file__).resolve().parents[2] / "record.sh"
 # rofi-rbw on the Bitwarden vault, after picking the rbw profile: see the script.
 PASSWORDS_SCRIPT = Path(__file__).resolve().parents[2] / "passwords.sh"
 
@@ -369,6 +371,12 @@ key_sections: dict[str, list[Key]] = {
             "f",
             lazy.spawn([str(SCREENSHOT_SCRIPT), "full"]),
             desc="Screenshot of every monitor",
+        ),
+        Key(
+            [mod, "mod1"],
+            "s",
+            lazy.spawn([str(RECORD_SCRIPT)]),
+            desc="Record a selected region, or stop the recording",
         ),
         Key(
             ["control"],

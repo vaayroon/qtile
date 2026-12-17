@@ -402,6 +402,15 @@ def test_screenshot_keys_run_the_repo_script(init_keys, combo, mode):
     assert command.args[0] == [str(ROOT / "screenshot.sh"), mode]
 
 
+def test_recording_key_runs_the_repo_script(init_keys):
+    combo = (frozenset({"mod4", "mod1"}), "s")
+    (binding,) = [k for k in init_keys() if _combo(k) == combo]
+    (command,) = binding.commands
+    assert command.name == "spawn"
+    assert command.args[0] == [str(ROOT / "record.sh")]
+    assert "wf-recorder" in (ROOT / "packages" / "apt.txt").read_text().split()
+
+
 def test_screenshot_tools_are_packaged_and_flameshot_is_gone():
     packages = (ROOT / "packages" / "apt.txt").read_text().split()
     assert {"grim", "slurp", "wl-clipboard"} <= set(packages)
