@@ -201,6 +201,16 @@ satty needs GTK 4 and libadwaita (`libgtk-4-1`, `libadwaita-1-0`,
 `libepoxy0`), which an Ubuntu desktop already has. To update it, repeat both
 steps with the newer release; to remove it, delete `~/.local/bin/satty`.
 
+## Screen recording
+
+`mod + Alt + s` records a region you select, without sound. Press it again to
+stop. The video goes to `~/Videos/Recordings` (your XDG Videos folder) as an
+H.264 MP4, and its path is copied to the clipboard.
+
+`record.sh` uses `slurp` and `wf-recorder` (installed from `packages/apt.txt`).
+It encodes on the NVIDIA GPU, and on the CPU when the GPU encoder cannot start:
+on other GPUs, or for a region too small for NVENC.
+
 ## Screen zoom
 
 `ctrl + 1` zooms into the monitor under the mouse with
@@ -545,6 +555,7 @@ Qtile, see [laptop-keys.md](laptop-keys.md).
 - [ ] Qt apps (such as `qt5ct` itself) use the KvAdaptaDark Kvantum theme.
 - [ ] The tray shows the volume, network and battery (`upowertray`) icons.
 - [ ] `mod + Shift + s` lets you select a region and saves it to `~/Pictures/Screenshots` (or opens it in satty). Either way it can be pasted right away.
+- [ ] `mod + Alt + s` records a region and, pressed again, saves it to `~/Videos/Recordings`.
 - [ ] Screen sharing works in a call (for example in rusty-teams): the app
       asks which output to share. If nothing is offered, see
       [Screen sharing](#screen-sharing).

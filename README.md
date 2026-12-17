@@ -364,6 +364,7 @@ Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
 |---|---|
 | `mod + Shift + s` | Screenshot of a selected region |
 | `mod + Alt + f` | Screenshot of every monitor |
+| `mod + Alt + s` | Record a selected region, or stop the recording |
 | `Ctrl + 1` | Toggle a zoom of the monitor under the mouse (wooz) |
 
 ### Session
@@ -891,6 +892,7 @@ uv.lock              # Generated uv lock file (exact versions of every package)
 install.sh           # Bootstrap script (apt packages, uv sync, Wayland backend, .env, Wayland session, rofi launchers)
 autostart.sh         # Keyring and tray applets, run once per login (POSIX sh)
 screenshot.sh        # Screenshot keys: grim + slurp, copied, and opened in satty when installed (POSIX sh)
+record.sh            # Screen recording key: slurp + wf-recorder, no sound (POSIX sh)
 passwords.sh         # Passwords key: pick an rbw profile, then rofi-rbw (POSIX sh)
 packages/apt.txt     # System packages for Ubuntu 26.04 (install.sh --system-packages)
 test-nested.sh       # Validate the config and run it as a nested Wayland compositor
