@@ -4,9 +4,10 @@
 #   screenshot.sh region   select a region with slurp
 #   screenshot.sh full     capture every output
 #
-# With satty installed (optional, see docs/setup/ubuntu.md) the capture opens
-# in its editor, which saves to the file below and copies with wl-copy on
-# request. Without it, the capture is saved and copied to the clipboard.
+# Every capture is copied to the clipboard. With satty installed (optional, see
+# docs/setup/ubuntu.md) it also opens in its editor, which copies it again after
+# each annotation and saves on request. Without satty, or if satty fails, it is
+# saved right away.
 # Errors also go to notify-send, as nobody reads stderr from a key binding.
 
 usage() {
@@ -14,11 +15,15 @@ usage() {
     exit 2
 }
 
+notify() {
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send "$@"
+    fi
+}
+
 fail() {
     echo "screenshot: $1" >&2
-    if command -v notify-send >/dev/null 2>&1; then
-        notify-send "Screenshot" "$1"
-    fi
+    notify "Screenshot" "$1"
     exit 1
 }
 
@@ -35,12 +40,10 @@ case $1 in
     *) usage ;;
 esac
 
+require grim wl-copy
+editor=
 if command -v satty >/dev/null 2>&1; then
     editor=satty
-    require grim
-else
-    editor=
-    require grim wl-copy
 fi
 [ "$mode" = region ] && require slurp
 
@@ -78,18 +81,36 @@ if [ -n "$editor" ]; then
     # A file, not a pipe: sh has no pipefail, and satty must not open on a
     # failed capture.
     capture_file=$(mktemp) || fail "cannot create a temporary file"
-    if ! capture -t ppm "$capture_file"; then
+    # PNG for the clipboard, at the fastest level: the file is temporary.
+    if ! capture -l 1 "$capture_file"; then
         rm -f "$capture_file"
         fail "grim could not capture the screen"
     fi
-    satty --filename "$capture_file" --output-filename "$file" --copy-command wl-copy
+    copied="copied"
+    if ! wl-copy --type image/png <"$capture_file"; then
+        copied="not copied"
+        notify "Screenshot" "The capture could not be copied to the clipboard"
+    fi
+    satty --filename "$capture_file" --output-filename "$file" \
+        --copy-command wl-copy --auto-copy
     status=$?
+    # cat, not mv: the temporary file is private and the capture should not be.
+    if [ "$status" -ne 0 ] && [ ! -e "$file" ] && ! cat "$capture_file" >"$file"; then
+        rm -f "$capture_file" "$file"
+        fail "satty failed and the capture could not be saved ($copied)"
+    fi
     rm -f "$capture_file"
-    exit "$status"
+    [ "$status" -eq 0 ] || fail "satty failed; saved $file ($copied)"
+    exit 0
 fi
 
 if ! capture "$file"; then
     rm -f "$file"
     fail "grim could not capture the screen"
 fi
-wl-copy --type image/png <"$file"
+if wl-copy --type image/png <"$file"; then
+    notify "Screenshot saved" "$file (copied)"
+else
+    notify "Screenshot saved" "$file (not copied)"
+    exit 1
+fi

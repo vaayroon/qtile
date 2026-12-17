@@ -890,7 +890,7 @@ uv.lock              # Generated uv lock file (exact versions of every package)
 .env.example         # Template for runtime configuration
 install.sh           # Bootstrap script (apt packages, uv sync, Wayland backend, .env, Wayland session, rofi launchers)
 autostart.sh         # Keyring and tray applets, run once per login (POSIX sh)
-screenshot.sh        # Screenshot keys: grim + slurp, opened in satty when installed (POSIX sh)
+screenshot.sh        # Screenshot keys: grim + slurp, copied, and opened in satty when installed (POSIX sh)
 passwords.sh         # Passwords key: pick an rbw profile, then rofi-rbw (POSIX sh)
 packages/apt.txt     # System packages for Ubuntu 26.04 (install.sh --system-packages)
 test-nested.sh       # Validate the config and run it as a nested Wayland compositor
