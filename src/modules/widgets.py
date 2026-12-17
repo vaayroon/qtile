@@ -253,9 +253,10 @@ TRAY_ICON_THEME = "Tela-dark"
 # Importing this module patches Qtile 0.37.1 (see utils/qtile_patches): applets
 # that send a picture instead of an icon name get their alpha premultiplied, or
 # transparent pixels draw white (zapfast), and a black-only picture is drawn in
-# white, or the black bar hides it (Claude Desktop); and closing a tray menu no
+# white, or the black bar hides it (Claude Desktop); closing a tray menu no
 # longer drops the window that reused its id (a dead view in the layouts
-# segfaults the compositor). A patch that fails is logged, not raised.
+# segfaults the compositor); and the GPG password prompt no longer hides an open
+# scratchpad. A patch that fails is logged, not raised.
 apply_qtile_patches()
 
 

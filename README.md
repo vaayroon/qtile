@@ -489,7 +489,7 @@ key = "t"
 | `x`, `y` | `0.25`, `0.15` | Top-left corner, as a fraction of the screen (`0` to `1`). |
 | `width`, `height` | `0.5`, `0.6` | Size, as a fraction of the screen (`0 < v <= 1`). |
 | `opacity` | `1.0` | Window opacity (`0` to `1`). |
-| `on_focus_lost_hide` | `true` | Hide the dropdown when it loses focus. |
+| `on_focus_lost_hide` | `true` | Hide the dropdown when it loses focus. The GPG password prompt does not count. |
 | `warp_pointer` | `true` | Move the pointer to the dropdown when it appears. |
 | `match_wm_class` | _(empty)_ | Window class Qtile uses to identify the app's window. |
 | `match_title_regex` | _(empty)_ | Regex on the window title, to tell apart windows of one class. Must compile, and needs `match_wm_class` or `profile_dir`. |

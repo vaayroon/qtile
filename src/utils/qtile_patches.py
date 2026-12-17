@@ -17,7 +17,11 @@ _PATCHES = (
     "premultiply_tray_pixmaps",
     "lighten_black_tray_pixmaps",
     "guard_internal_kill",
+    "keep_scratchpad_under_prompt",
 )
+
+# app_id of the window pinentry-gnome3 (GPG) and the GNOME keyring ask in.
+PROMPT_APP_ID = "gcr-prompter"
 
 
 def premultiply_tray_pixmaps() -> None:
@@ -115,6 +119,30 @@ def guard_internal_kill() -> None:
 
     kill._guarded = True  # type: ignore[attr-defined]
     Internal.kill = kill  # type: ignore[method-assign]
+
+
+def keep_scratchpad_under_prompt() -> None:
+    """Keep an open scratchpad while the GPG password prompt has the focus.
+
+    ``on_focus_lost_hide`` hides a dropdown when any window takes the focus.
+    The prompt takes it only to ask for a password, often for a command running
+    in that very dropdown, and Qtile has no option to exempt a window.
+    """
+    from libqtile.scratchpad import WindowVisibilityToggler
+
+    original = WindowVisibilityToggler.on_focus_change
+    if getattr(original, "_keeps_under_prompt", False):
+        return
+
+    @functools.wraps(original)
+    def on_focus_change(self: Any, *args: Any, **kwargs: Any) -> None:
+        focused = self.window.qtile.current_window
+        if focused is not None and PROMPT_APP_ID in (focused.get_wm_class() or []):
+            return
+        original(self, *args, **kwargs)
+
+    on_focus_change._keeps_under_prompt = True  # type: ignore[attr-defined]
+    WindowVisibilityToggler.on_focus_change = on_focus_change  # type: ignore[method-assign]
 
 
 def apply_all() -> list[str]:

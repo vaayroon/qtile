@@ -6,7 +6,9 @@ attributes, and loading ``widgets.py`` elsewhere in the suite applies them) and
 """
 
 import inspect
+from types import SimpleNamespace
 
+import libqtile.core.manager  # noqa: F401  (as in Qtile: scratchpad imports cleanly)
 import pytest
 
 pytest.importorskip("libqtile.widget.helpers.status_notifier.statusnotifier")
@@ -119,6 +121,75 @@ def test_reapplying_both_tray_patches_changes_nothing():
     assert StatusNotifierItem._reorder_bytes is patched
 
 
+# --- scratchpads and the password prompt -------------------------------------
+
+
+@pytest.fixture
+def toggler(monkeypatch):
+    """A shown dropdown whose class has Qtile's own ``on_focus_change`` again."""
+    from libqtile.scratchpad import WindowVisibilityToggler
+
+    monkeypatch.setattr(
+        WindowVisibilityToggler,
+        "on_focus_change",
+        _unpatched(WindowVisibilityToggler, "on_focus_change"),
+    )
+    group = SimpleNamespace(name="a", current_window=None)
+    qtile = SimpleNamespace(current_group=group, current_window=None)
+    item = object.__new__(WindowVisibilityToggler)
+    item.window = SimpleNamespace(group=group, qtile=qtile)
+    item.shown = True
+    item.on_focus_lost_hide = True
+    item.hidden = 0
+    monkeypatch.setattr(
+        WindowVisibilityToggler,
+        "hide",
+        lambda self: setattr(self, "hidden", self.hidden + 1),
+    )
+    return item
+
+
+def _focus(toggler, *wm_class):
+    window = SimpleNamespace(get_wm_class=lambda: list(wm_class) or None)
+    toggler.window.qtile.current_window = window
+    toggler.window.qtile.current_group.current_window = window
+    toggler.on_focus_change()
+
+
+def test_password_prompt_does_not_hide_the_scratchpad(toggler):
+    qtile_patches.keep_scratchpad_under_prompt()
+
+    _focus(toggler, "gcr-prompter")
+
+    assert toggler.hidden == 0
+
+
+@pytest.mark.parametrize("wm_class", [("firefox",), ()])
+def test_any_other_window_still_hides_the_scratchpad(toggler, wm_class):
+    qtile_patches.keep_scratchpad_under_prompt()
+
+    _focus(toggler, *wm_class)
+
+    assert toggler.hidden == 1
+
+
+def test_focusing_nothing_still_hides_the_scratchpad(toggler):
+    qtile_patches.keep_scratchpad_under_prompt()
+
+    toggler.on_focus_change()
+
+    assert toggler.hidden == 1
+
+
+def test_keeping_the_scratchpad_twice_patches_once(toggler):
+    qtile_patches.keep_scratchpad_under_prompt()
+    patched = type(toggler).on_focus_change
+
+    qtile_patches.keep_scratchpad_under_prompt()
+
+    assert type(toggler).on_focus_change is patched
+
+
 # --- internal window kill ----------------------------------------------------
 
 
@@ -206,20 +277,22 @@ class _Logger:
 
 
 @pytest.mark.usefixtures("tray_item")
-def test_apply_all_applies_every_patch(internal_class):
+def test_apply_all_applies_every_patch(internal_class, toggler):
     applied = qtile_patches.apply_all()
 
     assert applied == [
         "premultiply_tray_pixmaps",
         "lighten_black_tray_pixmaps",
         "guard_internal_kill",
+        "keep_scratchpad_under_prompt",
     ]
     assert getattr(StatusNotifierItem._reorder_bytes, "_premultiplied", False)
     assert getattr(StatusNotifierItem._reorder_bytes, "_lightened", False)
+    assert getattr(type(toggler).on_focus_change, "_keeps_under_prompt", False)
     assert getattr(internal_class.kill, "_guarded", False)
 
 
-@pytest.mark.usefixtures("tray_item")
+@pytest.mark.usefixtures("tray_item", "toggler")
 def test_a_failing_patch_is_logged_and_the_others_still_apply(
     internal_class, monkeypatch
 ):
@@ -237,6 +310,7 @@ def test_a_failing_patch_is_logged_and_the_others_still_apply(
     assert applied == [
         "lighten_black_tray_pixmaps",
         "guard_internal_kill",
+        "keep_scratchpad_under_prompt",
     ]
     assert getattr(internal_class.kill, "_guarded", False)
     assert len(log.errors) == 1

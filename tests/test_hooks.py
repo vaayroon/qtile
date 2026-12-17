@@ -99,6 +99,7 @@ def hooks_module(monkeypatch, request):
             hook.unsubscribe.startup(module.on_startup)
             hook.unsubscribe.screen_change(module.on_screen_change)
             hook.unsubscribe.client_focus_by_click(module.raise_clicked_float)
+            hook.unsubscribe.client_focus(module.raise_password_prompt)
     finally:
         for name in set(sys.modules) - before:
             if name == "utils" or name.startswith("utils."):
@@ -442,3 +443,39 @@ def test_a_clicked_tiled_window_stays_where_it_is(hooks_module) -> None:
     window = _Clicked(floating=False)
     hooks_module.raise_clicked_float(window)
     assert window.raised == 0
+
+
+# --- the GPG password prompt over a scratchpad -------------------------------
+
+
+class _Focused:
+    def __init__(self, wm_class: list[str] | None) -> None:
+        self._wm_class = wm_class
+        self.fronted = 0
+
+    def get_wm_class(self) -> list[str] | None:
+        return self._wm_class
+
+    def bring_to_front(self) -> None:
+        self.fronted += 1
+
+
+def test_the_prompt_raise_is_subscribed(hooks_module) -> None:
+    from libqtile import hook
+
+    subscribers = hook.subscriptions["qtile"]["client_focus"]
+    assert hooks_module.raise_password_prompt in subscribers
+
+
+def test_the_password_prompt_comes_to_the_front(hooks_module) -> None:
+    # Scratchpads live in a layer above the other floats and would cover it.
+    window = _Focused(["gcr-prompter"])
+    hooks_module.raise_password_prompt(window)
+    assert window.fronted == 1
+
+
+@pytest.mark.parametrize("wm_class", [["firefox"], None])
+def test_other_windows_keep_their_layer_on_focus(hooks_module, wm_class) -> None:
+    window = _Focused(wm_class)
+    hooks_module.raise_password_prompt(window)
+    assert window.fronted == 0
