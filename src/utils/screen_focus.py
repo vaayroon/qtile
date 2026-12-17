@@ -12,6 +12,34 @@ from typing import Any
 from .system import bar_ranks
 
 
+def _focus_screen_with_pointer(qtile: Any, index: int) -> None:
+    """Focus a screen and bring the mouse pointer along.
+
+    Qtile's ``focus_screen`` only moves the pointer to a screen without
+    windows, unless ``cursor_warp`` is on, which would also move it on every
+    focus change inside a screen. A pointer already there stays where it is.
+    """
+    qtile.focus_screen(index)
+    screen = qtile.screens[index]
+
+    def on_screen(x: int, y: int) -> bool:
+        return bool(
+            screen.x <= x < screen.x + screen.width
+            and screen.y <= y < screen.y + screen.height
+        )
+
+    if on_screen(*qtile.core.get_mouse_position()):
+        return
+    target = (screen.x + screen.width // 2, screen.y + screen.height // 2)
+    window = qtile.current_window
+    if window is not None:
+        # Over the focused window, so the next mouse move keeps its focus.
+        centre = (window.x + window.width // 2, window.y + window.height // 2)
+        if on_screen(*centre):
+            target = centre
+    qtile.core.warp_pointer(*target)
+
+
 def focus_screen_from_left(qtile: Any, n: int) -> None:
     """Focus the ``n``-th monitor counting from the left (0-based)."""
     order = sorted(
@@ -19,7 +47,7 @@ def focus_screen_from_left(qtile: Any, n: int) -> None:
         key=lambda index: (qtile.screens[index].x, qtile.screens[index].y),
     )
     if n < len(order):
-        qtile.focus_screen(order[n])
+        _focus_screen_with_pointer(qtile, order[n])
 
 
 def focus_primary_screen(qtile: Any) -> None:
@@ -29,7 +57,7 @@ def focus_primary_screen(qtile: Any) -> None:
         for index, screen in enumerate(qtile.screens)
     ]
     if outputs:
-        qtile.focus_screen(bar_ranks(outputs).index(0))
+        _focus_screen_with_pointer(qtile, bar_ranks(outputs).index(0))
 
 
 def startup_group_order(spec: str, count: int) -> list[int]:

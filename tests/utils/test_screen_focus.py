@@ -15,16 +15,36 @@ from src.utils.screen_focus import (
 
 
 class FakeQtile:
-    def __init__(self, *screens: SimpleNamespace) -> None:
+    def __init__(self, *screens: SimpleNamespace, pointer=(0, 0)) -> None:
         self.screens = list(screens)
         self.focused: list[int] = []
+        self.current_window: SimpleNamespace | None = None
+        self.pointer = pointer
+        self.warps: list[tuple[int, int]] = []
+        self.core = SimpleNamespace(
+            get_mouse_position=lambda: self.pointer, warp_pointer=self._warp
+        )
+
+    def _warp(self, x: int, y: int) -> None:
+        self.pointer = (x, y)
+        self.warps.append((x, y))
 
     def focus_screen(self, n: int) -> None:
         self.focused.append(n)
 
 
 def _screen(x: int, port: str, serial: str | None = None) -> SimpleNamespace:
-    return SimpleNamespace(x=x, y=0, output=SimpleNamespace(port=port, serial=serial))
+    return SimpleNamespace(
+        x=x,
+        y=0,
+        width=1920,
+        height=1080,
+        output=SimpleNamespace(port=port, serial=serial),
+    )
+
+
+def _window(x: int, y: int, width: int, height: int) -> SimpleNamespace:
+    return SimpleNamespace(x=x, y=y, width=width, height=height)
 
 
 @pytest.fixture(autouse=True)
@@ -55,6 +75,55 @@ def test_focus_from_left_without_that_many_monitors_does_nothing():
     focus_screen_from_left(qtile, 2)
 
     assert qtile.focused == []
+
+
+def test_pointer_follows_to_the_focused_window():
+    # Qtile itself only moves the pointer to a monitor without windows.
+    qtile = FakeQtile(_screen(0, "DP-1"), _screen(1920, "DP-2"), pointer=(100, 100))
+    qtile.current_window = _window(1920, 40, 800, 600)
+
+    focus_screen_from_left(qtile, 1)
+
+    assert qtile.warps == [(2320, 340)]
+
+
+def test_pointer_follows_to_the_centre_of_an_empty_monitor():
+    qtile = FakeQtile(_screen(0, "DP-1"), _screen(1920, "DP-2"), pointer=(100, 100))
+
+    focus_screen_from_left(qtile, 1)
+
+    assert qtile.warps == [(2880, 540)]
+
+
+def test_pointer_stays_on_the_monitor_when_the_window_centre_is_outside():
+    qtile = FakeQtile(_screen(0, "DP-1"), _screen(1920, "DP-2"), pointer=(100, 100))
+    qtile.current_window = _window(3800, 0, 800, 600)
+
+    focus_screen_from_left(qtile, 1)
+
+    assert qtile.warps == [(2880, 540)]
+
+
+@pytest.mark.parametrize("x", [1920, 2000, 3839])
+def test_pointer_already_on_the_monitor_does_not_move(x):
+    qtile = FakeQtile(_screen(0, "DP-1"), _screen(1920, "DP-2"), pointer=(x, 5))
+    qtile.current_window = _window(1920, 40, 800, 600)
+
+    focus_screen_from_left(qtile, 1)
+
+    assert qtile.warps == []
+
+
+def test_pointer_follows_to_the_primary_monitor(monkeypatch):
+    monkeypatch.setenv("QTILE_SCREEN_SERIAL_ORDER", "0x2,0x1")
+    monkeypatch.setenv("QTILE_PRIMARY_MONITOR", "0x1")
+    qtile = FakeQtile(
+        _screen(1920, "DP-1", "0x1"), _screen(0, "DP-2", "0x2"), pointer=(100, 100)
+    )
+
+    focus_primary_screen(qtile)
+
+    assert qtile.warps == [(2880, 540)]
 
 
 def test_focus_primary_goes_to_the_configured_monitor(monkeypatch):
