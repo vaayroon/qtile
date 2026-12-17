@@ -6,6 +6,7 @@ from libqtile.log_utils import logger
 from libqtile.utils import create_task
 
 from utils.desktop_entries import refresh_desktop_entries
+from utils.qtile_patches import PROMPT_APP_ID
 from utils.scratchpads import load_scratchpads
 from utils.screen_focus import focus_primary_screen, show_groups_from_left
 from utils.startup import run_autostart, run_steps
@@ -103,6 +104,14 @@ def raise_clicked_float(client: Any) -> None:
     # keeps all floats in one layer, ordered by the last raise (click or key).
     if getattr(client, "floating", False):
         client.move_to_top()
+
+
+@hook.subscribe.client_focus
+def raise_password_prompt(client: Any) -> None:
+    # Qtile shows a scratchpad in a layer above every other float, so the GPG
+    # prompt would open under it. bring_to_front puts it in that same layer.
+    if PROMPT_APP_ID in (client.get_wm_class() or []):
+        client.bring_to_front()
 
 
 @hook.subscribe.startup

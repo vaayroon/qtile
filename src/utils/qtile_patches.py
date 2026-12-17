@@ -1,4 +1,4 @@
-"""Runtime fixes for Qtile 0.37.1 bugs this config runs into.
+"""Runtime fixes for Qtile 0.37.1 bugs and gaps this config runs into.
 
 Each function patches one Qtile class in place. Each one is idempotent:
 calling it again leaves the already patched method alone. The replacement
@@ -13,7 +13,15 @@ from typing import Any
 logger = logging.getLogger("libqtile")
 
 # Applied in this order by apply_all; looked up by name so each stays patchable.
-_PATCHES = ("premultiply_tray_pixmaps", "guard_internal_kill")
+_PATCHES = (
+    "premultiply_tray_pixmaps",
+    "lighten_black_tray_pixmaps",
+    "guard_internal_kill",
+    "keep_scratchpad_under_prompt",
+)
+
+# app_id of the window pinentry-gnome3 (GPG) and the GNOME keyring ask in.
+PROMPT_APP_ID = "gcr-prompter"
 
 
 def premultiply_tray_pixmaps() -> None:
@@ -49,6 +57,41 @@ def premultiply_tray_pixmaps() -> None:
     StatusNotifierItem._reorder_bytes = reorder_and_premultiply  # type: ignore[method-assign]
 
 
+def lighten_black_tray_pixmaps() -> None:
+    """Draw in white the tray pixmaps that are black only (such as Claude's).
+
+    The bar is black. Claude Desktop picks its tray logo from its own theme,
+    not from the desktop's, so with its light theme it sends a black logo that
+    cannot be seen. An icon with any other colour is left alone. Runs after
+    ``premultiply_tray_pixmaps``: it expects premultiplied pixels.
+    """
+    from libqtile.widget.helpers.status_notifier.statusnotifier import (
+        StatusNotifierItem,
+    )
+
+    original = StatusNotifierItem._reorder_bytes
+    if getattr(original, "_lightened", False):
+        return
+
+    # wraps also copies the _premultiplied mark: without it, a config reload
+    # would premultiply a second time.
+    @functools.wraps(original)
+    def reorder_and_lighten(self: Any, icon_bytes: bytes) -> bytearray:
+        arr: bytearray = original(self, icon_bytes)
+        pixels = range(0, len(arr) - 3, 4)
+        # Near black counts as black; + 1 absorbs the premultiply rounding.
+        if any(max(arr[i : i + 3]) > arr[i + 3] // 8 + 1 for i in pixels):
+            return arr
+        for i in pixels:
+            alpha = arr[i + 3]
+            for channel in range(i, i + 3):
+                arr[channel] = max(alpha - arr[channel], 0)
+        return arr
+
+    reorder_and_lighten._lightened = True  # type: ignore[attr-defined]
+    StatusNotifierItem._reorder_bytes = reorder_and_lighten  # type: ignore[method-assign]
+
+
 def guard_internal_kill() -> None:
     """Keep ``Internal.kill`` from dropping another window's ``windows_map`` entry.
 
@@ -76,6 +119,30 @@ def guard_internal_kill() -> None:
 
     kill._guarded = True  # type: ignore[attr-defined]
     Internal.kill = kill  # type: ignore[method-assign]
+
+
+def keep_scratchpad_under_prompt() -> None:
+    """Keep an open scratchpad while the GPG password prompt has the focus.
+
+    ``on_focus_lost_hide`` hides a dropdown when any window takes the focus.
+    The prompt takes it only to ask for a password, often for a command running
+    in that very dropdown, and Qtile has no option to exempt a window.
+    """
+    from libqtile.scratchpad import WindowVisibilityToggler
+
+    original = WindowVisibilityToggler.on_focus_change
+    if getattr(original, "_keeps_under_prompt", False):
+        return
+
+    @functools.wraps(original)
+    def on_focus_change(self: Any, *args: Any, **kwargs: Any) -> None:
+        focused = self.window.qtile.current_window
+        if focused is not None and PROMPT_APP_ID in (focused.get_wm_class() or []):
+            return
+        original(self, *args, **kwargs)
+
+    on_focus_change._keeps_under_prompt = True  # type: ignore[attr-defined]
+    WindowVisibilityToggler.on_focus_change = on_focus_change  # type: ignore[method-assign]
 
 
 def apply_all() -> list[str]:
