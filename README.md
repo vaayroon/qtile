@@ -128,6 +128,21 @@ CHECK_ONLY=1 ./test-nested.sh          # validate only, do not launch (no X need
 
 The script needs `.venv/bin/qtile` with the Wayland backend (run `./install.sh` first) and an X display (`DISPLAY`). It unsets `WAYLAND_DISPLAY`, so wlroots never looks for its wayland backend. Super shortcuts may not reach the nested session while the host window manager grabs Super.
 
+### Take a screenshot without a session
+
+`tools/headless-shot.sh` runs the config in a headless Qtile and saves what it draws. It uses a copy of the repo with its own HOME, XDG directories and D-Bus session, so your session, files and `.env` stay out of it. It needs `grim` and `wlr-randr`.
+
+```bash
+tools/headless-shot.sh out.png                        # the working tree, one monitor
+tools/headless-shot.sh -r main -n 3 out.png           # another git ref, three monitors
+tools/headless-shot.sh -t tahoe -m light out.png      # a theme and mode
+tools/headless-shot.sh -s "Nightcall/Kavinsky" out.png  # with a song playing
+# Change the primary monitor and reload; also saves out-before.png.
+tools/headless-shot.sh -n 2 -E QTILE_PRIMARY_MONITOR=HEADLESS-2 out.png
+```
+
+The monitors are named `HEADLESS-1`, `HEADLESS-2` and so on. Widgets that need the network, a sensor or a phone are off; `-e QTILE_WIDGET_CRYPTO=1` turns one on. At the end the script prints the warnings and errors Qtile logged. It cannot show NVIDIA rendering problems, because it draws in software.
+
 ### Upgrading from a pip-based install
 
 If your clone's `.venv` was created by an older `install.sh` (pip and
@@ -965,7 +980,7 @@ scratchpads.toml     # Scratchpad registry (personal overrides go in scratchpads
 launchers.toml       # App launcher registry (personal launchers go in launchers.local.toml, gitignored)
 themes/              # Theme files: classic (default), tahoe, tahoe-purple, nord (personal themes go in themes.local/, gitignored)
 .github/             # CI workflow (workflows/ci.yml) and Dependabot config
-tools/               # build_wayland_ffi.py (Qtile Wayland backend, run by install.sh) · check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers)
+tools/               # build_wayland_ffi.py (Qtile Wayland backend, run by install.sh) · check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers) · headless-shot.sh (screenshot of the config in an isolated Qtile)
 .pre-commit-config.yaml  # Local hooks (ruff, uv lock --check, mypy)
 pyproject.toml       # Project metadata + dependency declarations (source of truth)
 uv.lock              # Generated uv lock file (exact versions of every package)
