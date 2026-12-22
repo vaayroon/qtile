@@ -179,7 +179,7 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 |---|---|---|
 | `QTILE_SCREEN_SERIAL_ORDER` | _(empty)_ | Comma-separated monitor serials, highest priority for ordering. Use the `serial` that `wlr-randr --json` prints. |
 | `QTILE_SCREEN_PORT_ORDER` | _(empty: alphabetical)_ | Port-name fallback order when serials are missing. Use the `name` that `wlr-randr` prints, such as `DP-1` or `HDMI-A-1`. |
-| `QTILE_PRIMARY_MONITOR` | _(empty: the leftmost)_ | Monitor that gets the main bar (tray) and the focus at login, by serial or port name. Position does not change: the order variables still place it. |
+| `QTILE_PRIMARY_MONITOR` | _(empty: the leftmost)_ | Monitor that gets the main bar (tray) and the focus at login, by serial or port name. Position does not change: the order variables still place it. A change takes effect on a config reload (`mod + Shift + r`): the main bar moves, the keyboard focus stays where it is. To go back to the leftmost, leave the value empty; deleting the line keeps the old value until Qtile restarts. |
 | `QTILE_SCREEN_GROUPS` | _(empty: 1, 2, 3...)_ | Workspace numbers shown at login on the monitors from left to right, such as `2,1`. Unlisted workspaces follow in order; plugging a monitor in later never moves them. |
 | `QTILE_INTERNAL_OUTPUTS` | `eDP-1` | Outputs treated as the internal laptop panel. |
 
@@ -209,7 +209,7 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 
 The script is started in the background; a missing or non-executable script only logs a warning. Its output is written to `$XDG_DATA_HOME/qtile/autostart.log` (default `~/.local/share/qtile/autostart.log`) and truncated each session.
 
-The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring, the `mako` notification daemon and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`, `upowertray`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`. Applets that send an icon name (`pasystray`, `nm-applet`, `udiskie`) get it through `pyxdg` from the theme's MacTahoe icon theme when it is installed, otherwise from `Tela-dark` on a dark bar or `Tela-light` on a light one (installed as in [the Ubuntu guide](docs/setup/ubuntu.md)); without an icon theme the tray draws a `?`. Applets that send a picture instead get its alpha premultiplied (`src/utils/qtile_patches.py`), so their transparent pixels do not draw white, and on a dark bar a black-only picture (Claude Desktop's logo) is drawn in white.
+The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring, the `mako` notification daemon and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`, `upowertray`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`. Applets that send an icon name (`pasystray`, `nm-applet`, `udiskie`) get it through `pyxdg` from the theme's MacTahoe icon theme when it is installed, otherwise from `Tela-dark` on a dark bar or `Tela-light` on a light one (installed as in [the Ubuntu guide](docs/setup/ubuntu.md#desktop-theme)); without an icon theme the tray draws a `?`. Applets that send a picture instead get its alpha premultiplied (`src/utils/qtile_patches.py`), so their transparent pixels do not draw white, and on a dark bar a black-only picture (Claude Desktop's logo) is drawn in white.
 
 The battery is the `upowertray` tray applet (battery charge and a power settings dialog). Ubuntu 26.04 does not package it; [Battery tray](docs/setup/ubuntu.md#battery-tray) builds it from source. The critical action (for example hibernating) is UPower's own, set by `CriticalPowerAction` in `/etc/UPower/UPower.conf`.
 
@@ -277,7 +277,27 @@ The scratchpad terminal already reads its colour file. kitty, rofi and mako conf
 
 mako does not start when the file its `include` names is missing, so add that line only once the file exists. Qt apps follow the Kvantum theme once Qt uses Kvantum (`QT_QPA_PLATFORMTHEME=qt5ct` with the kvantum style).
 
+#### Adding a theme
+
 A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
+
+The quickest start is a copy of a shipped theme:
+
+```bash
+mkdir -p themes.local
+cp themes/nord.toml themes.local/forest.toml
+```
+
+Change its `name` and colours, then pick it by its file name:
+
+```bash
+.venv/bin/python tools/theme.py set forest dark
+```
+
+Each mode can also have:
+
+- A `[<mode>.desktop]` table with the `gtk_theme`, `icon_theme`, `cursor_theme` and `kvantum_theme` to apply with it, by their installed names. Without it, the switch leaves GTK and Qt as they are.
+- A `[<mode>.wallpaper]` table, described below.
 
 #### Wallpapers
 

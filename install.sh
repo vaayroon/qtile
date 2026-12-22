@@ -8,8 +8,10 @@
 # sets up the .env file, registers a Wayland session entry so your display
 # manager can launch Qtile from this repo's venv, and installs the portal config
 # apps need for screen sharing and the notification timeouts. With --system-packages it
-# first installs the apt packages listed in packages/apt.txt; with --nerd-font
-# it installs the bar's Nerd Font for the current user.
+# first installs the apt packages listed in packages/apt.txt. For the current
+# user, --nerd-font installs the Nerd Font TreeTab and the scratchpad terminal
+# use, --fonts the bar's Inter and JetBrains Mono, and --desktop-themes the
+# MacTahoe themes the theme files name.
 #
 # Requires uv (https://docs.astral.sh/uv/). It is never installed from here.
 # Re-runnable: .env is preserved and the venv is converged to uv.lock on every

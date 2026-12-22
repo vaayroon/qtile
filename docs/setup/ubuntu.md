@@ -21,7 +21,7 @@ with [x11-to-wayland.md](x11-to-wayland.md).
 3. Install Qtile with the [README quick start](../../README.md#quick-start):
 
    ```bash
-   ./install.sh --nerd-font
+   ./install.sh --nerd-font --fonts --desktop-themes
    ```
 
 4. Install the desktop extras that [`packages/apt.txt`](../../packages/apt.txt)
@@ -32,7 +32,8 @@ with [x11-to-wayland.md](x11-to-wayland.md).
        qt5ct qt5-style-kvantum qt5-style-kvantum-themes
    ```
 
-5. Install and select the themes ([GTK theme](#gtk-theme) and [Qt theme](#qt-theme)).
+5. Point Qt at Kvantum ([Qt theme](#qt-theme)) and pick a theme
+   ([Desktop theme](#desktop-theme)).
 6. Build the battery tray applet ([Battery tray](#battery-tray)) and, for the
    phone mirror widget, install its tools ([Phone mirror tools](#phone-mirror-tools)).
 7. Log out, pick **Qtile (Wayland)** in GDM ([Display manager](#display-manager)),
@@ -46,6 +47,8 @@ with [x11-to-wayland.md](x11-to-wayland.md).
 | Qtile's Wayland backend, compiled into the venv on every run | `./install.sh` (needs [wlroots 0.20](#wayland-backend)) |
 | System packages: keybinding targets, bar tools, tray applets | `./install.sh --system-packages` ([`packages/apt.txt`](../../packages/apt.txt)) |
 | `CaskaydiaCove Nerd Font` for your user | `./install.sh --nerd-font` |
+| Inter and JetBrains Mono for your user | `./install.sh --fonts` |
+| MacTahoe GTK, icon, cursor and Kvantum themes for your user | `./install.sh --desktop-themes` |
 | Keyring, notifications and tray applets at login | [`autostart.sh`](../../autostart.sh) |
 | Monitor layout | `.env`, see [Monitors](../../README.md#monitors) |
 
@@ -140,7 +143,8 @@ places up to three monitors left to right and turns the others off; with the
 lid closed and an external monitor connected, the laptop
 panel stays off. Wayland has no primary output: `QTILE_PRIMARY_MONITOR` only
 chooses which monitor gets the main bar and the focus at login, wherever it
-sits. `mod + w`, `mod + e` and `mod + r` focus the monitors from left to
+sits. To move the main bar to another monitor, change it in `.env` and reload
+Qtile with `mod + Shift + r`; no new login is needed. `mod + w`, `mod + e` and `mod + r` focus the monitors from left to
 right, and `mod + q` the primary one. At login the monitors show workspaces
 1, 2, 3... from left to right; `QTILE_SCREEN_GROUPS` changes which.
 
@@ -373,56 +377,43 @@ mv ~/.config/rbw-work/config.json ~/.config/rbw-work/config.json.off
 Undo the `mv` to bring it back. Renaming the directory instead would not
 hide it: `rbw-work.off` is a profile named `work.off`.
 
-## GTK theme
+## Desktop theme
 
-The reference desktop is dark: the **Orchis-Dark** GTK theme and the
-**Tela-dark** icons. The bar is black, and apps pick their tray icon color
-from the desktop theme: on a light desktop they send dark icons, which barely
-show on the bar. Both come from their upstream install scripts, which install
-the light and dark variants:
+Each theme in [`themes/`](../../themes) names the GTK, icon, cursor and
+Kvantum themes that match its colours: the **MacTahoe** family by
+vinceliuice, in a light and a dark variant. `./install.sh --desktop-themes`
+installs them for your user, without `sudo` (see the
+[README](../../README.md#quick-start) for what it checks first).
 
-```bash
-mkdir -p ~/.cache/themes && cd ~/.cache/themes
-git clone --depth=1 https://github.com/vinceliuice/Orchis-theme.git
-sudo ./Orchis-theme/install.sh -d /usr/share/themes
-
-git clone --depth=1 https://github.com/vinceliuice/Tela-icon-theme.git
-sudo ./Tela-icon-theme/install.sh -d /usr/share/icons
-```
-
-On a second run, `git -C <dir> pull` instead of cloning again.
-
-> Without `sudo` and `-d`, the scripts install into your home instead
-> (`~/.themes` and `~/.local/share/icons`).
-
-Qtile does not run a settings daemon, so GTK apps read their theme from
-`settings.ini`. Put these lines in both `~/.config/gtk-3.0/settings.ini` and
-`~/.config/gtk-4.0/settings.ini`:
-
-```ini
-[Settings]
-gtk-theme-name=Orchis-Dark
-gtk-icon-theme-name=Tela-dark
-gtk-application-prefer-dark-theme=1
-```
-
-Apps that follow the desktop's color scheme (libadwaita, portals, browsers)
-read it from GSettings:
+`tools/theme.py` applies a theme to the whole desktop at once:
 
 ```bash
-gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+.venv/bin/python tools/theme.py set nord dark
+.venv/bin/python tools/theme.py mode toggle
 ```
 
-Restart the GTK apps to apply it. libadwaita apps (most GTK 4 GNOME apps)
-ignore `gtk-theme-name`. To theme them too, run the Orchis script again
-**without** `sudo` (it refuses `-l` as root and does nothing):
+It sets the GTK, icon and cursor themes and the light or dark preference with
+`gsettings`, selects the Kvantum theme, and writes the colour files for kitty,
+rofi and mako (each needs one line in its config, listed in
+[Themes](../../README.md#themes)). GTK apps under Wayland take the theme from
+GSettings, so an older `~/.config/gtk-3.0/settings.ini` with other theme names
+does not get in the way. Restart open GTK apps to see a change.
+
+libadwaita apps (most GTK 4 GNOME apps) ignore the GTK theme and only follow
+the light or dark preference.
+
+A theme whose MacTahoe variant is missing still switches the bar and the
+terminal colours; `tools/theme.py` names what it skipped. Classic has no
+desktop themes and leaves GTK and Qt as they are.
+
+Without the theme's MacTahoe icons, the tray looks icons up in **Tela**
+(`Tela-dark` on a dark bar, `Tela-light` on a light one), which classic uses
+too. Its own script installs both for your user:
 
 ```bash
-~/.cache/themes/Orchis-theme/install.sh -c dark -l
+git clone --depth=1 https://github.com/vinceliuice/Tela-icon-theme.git ~/.cache/Tela-icon-theme
+~/.cache/Tela-icon-theme/install.sh
 ```
-
-It links the dark theme into `~/.config/gtk-4.0`, and also installs a copy
-into `~/.themes`.
 
 ## Qt theme
 
@@ -437,7 +428,9 @@ Kvantum style engine draws it.
    ```
 
 2. Log out and back in, run `qt5ct`, and set **Style** to `kvantum`.
-3. Run `kvantummanager` and pick a theme. `KvAdaptaDark` matches Orchis-Dark.
+3. Pick a theme with `tools/theme.py` ([Desktop theme](#desktop-theme)): it
+   selects the matching MacTahoe Kvantum theme. Running Qt apps keep their
+   look until they restart.
 
 Use either `qt5ct` or `QT_STYLE_OVERRIDE=kvantum`, not both. The
 [legacy Kali guide](kali.md#qt-tuned-to-kde-and-lxqt) uses the override; it
@@ -551,8 +544,8 @@ Qtile, see [laptop-keys.md](laptop-keys.md).
 - [ ] `wpctl status` lists PipeWire's outputs with your default one marked `*`, and the volume keys work.
 - [ ] `notify-send "Notification test"` shows a pop-up.
 - [ ] `Ctrl + Alt + p` opens the Bitwarden menu ([Passwords](#passwords)).
-- [ ] GTK apps (such as Nautilus) use Orchis-Dark and the Tela-dark icons.
-- [ ] Qt apps (such as `qt5ct` itself) use the KvAdaptaDark Kvantum theme.
+- [ ] GTK apps (such as Nautilus) use the theme's MacTahoe GTK theme and icons, and `.venv/bin/python tools/theme.py mode toggle` switches them, the bar and the wallpaper between light and dark.
+- [ ] Qt apps (such as `qt5ct` itself) use the theme's MacTahoe Kvantum theme.
 - [ ] The tray shows the volume, network and battery (`upowertray`) icons.
 - [ ] `mod + Shift + s` lets you select a region and saves it to `~/Pictures/Screenshots` (or opens it in satty). Either way it can be pasted right away.
 - [ ] `mod + Alt + s` records a region and, pressed again, saves it to `~/Videos/Recordings`.
