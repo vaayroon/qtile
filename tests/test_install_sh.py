@@ -1618,7 +1618,7 @@ done
 # the subshell that runs this installer.
 if [[ -n "${FAKE_GTK_SIGNAL:-}" ]]; then
     read -r _ _ _ install_sh _ < "/proc/$PPID/stat"
-    kill -INT "$install_sh"
+    kill -"$FAKE_GTK_SIGNAL" "$install_sh"
     exit 130
 fi
 dest="$2"
@@ -1821,19 +1821,49 @@ def test_desktop_themes_keeps_a_switcher_you_linked_from_elsewhere(
     assert target.read_text() == "mine\n"
 
 
+@pytest.mark.parametrize(("signal", "status"), [("INT", 130), ("TERM", 143)])
+@pytest.mark.parametrize("had_it", [True, False])
 def test_desktop_themes_puts_your_switcher_back_when_interrupted(
+    sandbox: Sandbox, signal: str, status: int, had_it: bool
+) -> None:
+    switcher = sandbox.home / ".local/bin/gnome-theme-switcher"
+    if had_it:
+        switcher.parent.mkdir(parents=True)
+        switcher.write_text("mine\n")
+    env = _theme_archives(sandbox) | {"FAKE_GTK_SIGNAL": signal}
+
+    result = sandbox.run("--desktop-themes", env_extra=env)
+
+    assert result.returncode == status
+    if had_it:
+        assert switcher.read_text() == "mine\n"
+    else:
+        assert not switcher.exists()
+    assert _logged(sandbox, "icons-install.args") == []
+
+
+def test_desktop_themes_keeps_your_switcher_when_it_cannot_be_put_back(
     sandbox: Sandbox,
 ) -> None:
     switcher = sandbox.home / ".local/bin/gnome-theme-switcher"
     switcher.parent.mkdir(parents=True)
     switcher.write_text("mine\n")
-    env = _theme_archives(sandbox) | {"FAKE_GTK_SIGNAL": "1"}
+    env = _theme_archives(sandbox)
+    # mv fails only for the restore, as on a full disk.
+    real_mv = os.readlink(sandbox.fakebin / "mv")
+    (sandbox.fakebin / "mv").unlink()
+    _write_executable(
+        sandbox.fakebin / "mv",
+        f'#!{BASH}\n[[ "$*" == *.saved.* ]] && exit 1\nexec {real_mv} "$@"\n',
+    )
 
     result = sandbox.run("--desktop-themes", env_extra=env)
 
-    assert result.returncode == 130
-    assert switcher.read_text() == "mine\n"
-    assert _logged(sandbox, "icons-install.args") == []
+    assert result.returncode == 0, result.stderr
+    line = next(x for x in result.stdout.splitlines() if "Could not put back" in x)
+    saved = Path(line.rsplit("Your copy is at ", 1)[1].rstrip("."))
+    assert saved.read_text() == "mine\n"
+    assert not list(switcher.parent.glob("*.saved.*"))
 
 
 def test_desktop_themes_refuses_an_archive_with_an_unexpected_layout(
