@@ -45,10 +45,10 @@ def _phone_state_isolation(
 
 @pytest.fixture
 def distinct_palette() -> dict[str, str]:
-    """A personal "classic" theme with a different colour for every role.
+    """A personal "nord" theme with a different colour for every role.
 
     Loaded before settings.py, it shows which role each widget, border and
-    layout takes: in the shipped classic palette several roles share a value.
+    layout takes: in the shipped palettes several roles share a value.
     """
     import os
     from dataclasses import fields
@@ -63,7 +63,7 @@ def distinct_palette() -> dict[str, str]:
     }
     table = "\n".join(f'{role} = "{colour}"' for role, colour in colours.items())
     local = Path(os.environ["QTILE_THEMES_LOCAL_DIR"])
-    (local / "classic.toml").write_text(
+    (local / "nord.toml").write_text(
         f'name = "Distinct"\ndefault_mode = "dark"\n\n[dark]\n{table}\n'
     )
     return colours

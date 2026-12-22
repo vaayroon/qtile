@@ -180,10 +180,12 @@ def test_output_without_port_still_gets_a_screen(screens_module):
     assert _bar_labels(screens) == ["screen1"]
 
 
-def test_screens_paint_a_black_background(screens_module):
+def test_screens_paint_the_themes_screen_colour(screens_module):
+    from settings import palette
+
     (screen,) = screens_module.generate_screens_module([_output("DP-1")])
 
-    assert screen.background == "#000000"
+    assert screen.background == palette.screen_bg
 
 
 def test_the_bar_is_32px_slightly_see_through_with_a_line_below(screens_module):

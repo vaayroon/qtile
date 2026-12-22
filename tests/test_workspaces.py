@@ -180,3 +180,32 @@ def test_the_widget_reacts_to_what_changes_the_groups():
     from libqtile import hook
 
     assert all(hasattr(hook.subscribe, name) for name in widget.HOOKS)
+
+
+def _bar_widget(groups, screen, *, margin):
+    widget = Workspaces(icons=GROUP_ICONS, margin=margin, **GEOMETRY._asdict())
+    shown = []
+    widget.qtile = SimpleNamespace(groups=groups, current_screen=screen)
+    widget.bar = SimpleNamespace(
+        screen=SimpleNamespace(
+            set_group=lambda group, warp: shown.append((group.name, warp)),
+            **vars(screen),
+        )
+    )
+    return widget, shown
+
+
+def test_the_widget_keeps_its_margin_for_width_and_clicks():
+    screen = SimpleNamespace()
+    groups = [_group("a"), _group("b")]
+    widget, shown = _bar_widget(groups, screen, margin=9)
+    groups[0].screen = widget.bar.screen
+    widget.qtile.current_screen = widget.bar.screen
+
+    # A 30px icon cell and a 20px chip, with 9px on each side.
+    assert widget.calculate_length() == 68
+    for x in (5, 10, 45):
+        widget.button_press(x, 0, 1)
+
+    # A click does not move the pointer.
+    assert shown == [("a", False), ("b", False)]

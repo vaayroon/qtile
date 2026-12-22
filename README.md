@@ -207,7 +207,7 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 
 The script is started in the background; a missing or non-executable script only logs a warning. Its output is written to `$XDG_DATA_HOME/qtile/autostart.log` (default `~/.local/share/qtile/autostart.log`) and truncated each session.
 
-The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring, the `mako` notification daemon and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`, `upowertray`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`. Applets that send an icon name (`pasystray`, `nm-applet`, `udiskie`) get it from the `Tela-dark` icon theme (set as `TRAY_ICON_THEME` in `src/modules/widgets.py`, installed as in [the Ubuntu guide](docs/setup/ubuntu.md)) through `pyxdg`; without them the tray draws a `?`. Its light panel icons suit the black bar. Applets that send a picture instead get its alpha premultiplied (`src/utils/qtile_patches.py`), so their transparent pixels do not draw white.
+The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring, the `mako` notification daemon and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`, `upowertray`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`. Applets that send an icon name (`pasystray`, `nm-applet`, `udiskie`) get it through `pyxdg` from the theme's MacTahoe icon theme when it is installed, otherwise from `Tela-dark` on a dark bar or `Tela-light` on a light one (installed as in [the Ubuntu guide](docs/setup/ubuntu.md)); without an icon theme the tray draws a `?`. Applets that send a picture instead get its alpha premultiplied (`src/utils/qtile_patches.py`), so their transparent pixels do not draw white, and on a dark bar a black-only picture (Claude Desktop's logo) is drawn in white.
 
 The battery is the `upowertray` tray applet (battery charge and a power settings dialog). Ubuntu 26.04 does not package it; [Battery tray](docs/setup/ubuntu.md#battery-tray) builds it from source. The critical action (for example hibernating) is UPower's own, set by `CriticalPowerAction` in `/etc/UPower/UPower.conf`.
 
@@ -241,10 +241,10 @@ The bar, the window borders and the screens take their colours from a theme. The
 
 | Theme | Modes |
 |---|---|
-| `classic` (default) | dark |
+| `nord` (default) | light, dark |
 | `tahoe` | light, dark |
 | `tahoe-purple` | light, dark |
-| `nord` | light, dark |
+| `classic` | dark |
 
 Qtile reads the choice from `~/.local/state/qtile/theme.json` (`$XDG_STATE_HOME/qtile/theme.json` when that is set) at every start and config reload:
 
@@ -252,7 +252,7 @@ Qtile reads the choice from `~/.local/state/qtile/theme.json` (`$XDG_STATE_HOME/
 {"theme": "nord", "mode": "dark"}
 ```
 
-`"mode": null` uses the theme's default mode. With no file, or a theme or mode that does not exist, Qtile uses the default and logs why to `qtile.log`.
+`"mode": null` uses the theme's default mode. With no file, Qtile uses Nord in dark mode; with a theme or mode that does not exist, it uses the default and logs why to `qtile.log`. Without any theme file, the bar falls back to the built-in classic colours.
 
 A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
 

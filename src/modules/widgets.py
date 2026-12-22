@@ -1,27 +1,28 @@
 import os
 import socket
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from libqtile import qtile as _qtile_raw
 from libqtile import widget
 from qtile_extras.widget import StatusNotifier
 
-from settings import palette, popup_terminal
+from settings import desktop, palette, popup_terminal
 from utils.env import env_flag
 from utils.group_specs import GROUP_ICONS
 from utils.network import get_my_net_ip
 from utils.qtile_patches import apply_all as apply_qtile_patches
+from utils.qtile_patches import lighten_black_icons
+from utils.themes import Desktop, is_dark
 from widgets.phone_mirror import PhoneMirrorWidget
 from widgets.symbolic_icon import SymbolicIcon
 from widgets.workspaces import Workspaces
 
 qtile: Any = _qtile_raw
 
-# Get network info
-network_info = get_my_net_ip()
-webdevice = network_info[0]
-websymbol = network_info[1]
+# The interface the Net widget reads.
+webdevice = get_my_net_ip()[0]
 
 # Initialize prompt
 prompt = "{}@{}: ".format(os.environ["USER"], socket.gethostname())
@@ -184,20 +185,50 @@ def _stats(enabled: dict[str, bool]) -> list[Any]:
 
 
 # Applets such as pasystray, nm-applet and udiskie send an icon name, which the
-# tray looks up with pyxdg in this theme. Tela-dark has light panel icons for
-# the black bar, and the names gnome lacks (udiskie's
-# drive-removable-media-usb-panel); Yaru and Adwaita only ship symbolic status
-# icons, so the tray would draw its "?" fallback.
-TRAY_ICON_THEME = "Tela-dark"
+# tray looks up with pyxdg in its icon theme. The theme's own icons come first;
+# without them, Tela-dark (light icons) or Tela-light (dark icons) by the bar:
+# Tela has the names gnome lacks (udiskie's drive-removable-media-usb-panel),
+# while Yaru and Adwaita only ship symbolic status icons, so the tray would
+# draw its "?" fallback.
+TELA_ON_DARK = "Tela-dark"
+TELA_ON_LIGHT = "Tela-light"
+
+
+def _icon_dirs() -> list[Path]:
+    """Where icon themes live, in the XDG icon theme spec's order."""
+    home = Path.home()
+    data_home = os.environ.get("XDG_DATA_HOME") or str(home / ".local" / "share")
+    data_dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    return [
+        home / ".icons",
+        *(Path(d) / "icons" for d in [data_home, *data_dirs.split(":")] if d),
+    ]
+
+
+def icon_theme_installed(name: str) -> bool:
+    return any((d / name / "index.theme").is_file() for d in _icon_dirs())
+
+
+def tray_icon_theme(
+    desktop: Desktop | None,
+    bar_colour: str,
+    installed: Callable[[str], bool] = icon_theme_installed,
+) -> str:
+    """The theme's icon theme when installed, else Tela for the bar's shade."""
+    if desktop is not None and installed(desktop.icon_theme):
+        return desktop.icon_theme
+    return TELA_ON_DARK if is_dark(bar_colour) else TELA_ON_LIGHT
+
 
 # Importing this module patches Qtile 0.37.1 (see utils/qtile_patches): applets
 # that send a picture instead of an icon name get their alpha premultiplied, or
-# transparent pixels draw white (zapfast), and a black-only picture is drawn in
-# white, or the black bar hides it (Claude Desktop); closing a tray menu no
-# longer drops the window that reused its id (a dead view in the layouts
+# transparent pixels draw white (zapfast); on a dark bar, a black-only picture
+# is drawn in white, or the bar hides it (Claude Desktop); closing a tray menu
+# no longer drops the window that reused its id (a dead view in the layouts
 # segfaults the compositor); and the GPG password prompt no longer hides an open
 # scratchpad. A patch that fails is logged, not raised.
 apply_qtile_patches()
+lighten_black_icons(on=is_dark(palette.bg))
 
 
 def init_widgets_list(*, include_tray: bool) -> list[Any]:
@@ -235,7 +266,7 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
             widget.Sep(
                 linewidth=1, padding=20, size_percent=50, foreground=palette.line
             ),
-            StatusNotifier(padding=6, icon_theme=TRAY_ICON_THEME),
+            StatusNotifier(padding=6, icon_theme=tray_icon_theme(desktop, palette.bg)),
         ]
 
     return widgets_list

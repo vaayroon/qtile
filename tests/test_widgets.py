@@ -43,6 +43,9 @@ def widgets_module(monkeypatch, tmp_path):
     monkeypatch.setenv("USER", "tester")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    # No icon theme installed, whatever the machine running the tests has.
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "no-data"))
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "no-system-data"))
     monkeypatch.setattr("dotenv.dotenv_values", lambda *_a, **_k: {})
     monkeypatch.syspath_prepend(str(SRC))
 
@@ -174,6 +177,15 @@ def _colours(widget) -> dict[str, str]:
 
 
 @pytest.fixture
+def light_widgets(request):
+    # The choice first: settings.py reads it when it loads.
+    from src.utils import themes
+
+    themes.save_choice(themes.Choice("nord", "light"), themes.state_path())
+    return request.getfixturevalue("widgets_module")
+
+
+@pytest.fixture
 def themed_widgets(request):
     # The theme first: settings.py reads it when it loads.
     request.getfixturevalue("distinct_palette")
@@ -301,19 +313,99 @@ def test_tray_only_when_requested(widgets_module):
     assert names[-1] == "CurrentLayout"
 
 
+def _tray(module):
+    return next(w for w in _bar(module) if type(w).__name__ == "StatusNotifier")
+
+
 def test_tray_finds_icons_that_applets_send_by_name(widgets_module):
     # pasystray, nm-applet and others send an icon name, not a picture. Qtile
     # looks the name up with pyxdg in icon_theme; without both it draws "?".
     from libqtile.widget.helpers.status_notifier import has_xdg
 
     assert has_xdg, "pyxdg is missing: the tray cannot look icons up by name"
-    tray = next(w for w in _bar(widgets_module) if type(w).__name__ == "StatusNotifier")
-    # Tela-dark has light panel icons for the black bar and names gnome lacks
+    assert _tray(widgets_module).icon_theme
+
+
+def test_tray_uses_the_themes_icons_when_they_are_installed(
+    widgets_module, monkeypatch, tmp_path
+):
+    theme = tmp_path / "data" / "icons" / "MacTahoe-nord-dark"
+    theme.mkdir(parents=True)
+    (theme / "index.theme").write_text("[Icon Theme]\nName=MacTahoe-nord-dark\n")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+    assert _tray(widgets_module).icon_theme == "MacTahoe-nord-dark"
+
+
+def test_without_the_themes_icons_the_tray_uses_tela_dark(widgets_module):
+    # Tela-dark has light panel icons for a dark bar and names gnome lacks
     # (udiskie's drive-removable-media-usb-panel); Yaru and Adwaita only ship
     # status icons as symbolic.
-    assert tray.icon_theme == "Tela-dark"
+    assert _tray(widgets_module).icon_theme == "Tela-dark"
     guide = (SRC.parent / "docs" / "setup" / "ubuntu.md").read_text()
     assert "Tela-icon-theme/install.sh" in guide
+
+
+@pytest.mark.parametrize(
+    ("installed", "bar", "expected"),
+    [
+        (True, "#1D2025", "MacTahoe-nord-dark"),
+        (True, "#F3F4F6", "MacTahoe-nord-dark"),
+        (False, "#1D2025", "Tela-dark"),
+        (False, "#F3F4F6", "Tela-light"),
+    ],
+)
+def test_tray_icon_theme_choice(widgets_module, installed, bar, expected):
+    from utils.themes import Desktop
+
+    desktop = Desktop("gtk", "MacTahoe-nord-dark", "cursor", "kvantum")
+
+    chosen = widgets_module.tray_icon_theme(desktop, bar, lambda _name: installed)
+
+    assert chosen == expected
+
+
+def test_a_theme_without_desktop_themes_gets_tela_by_bar(widgets_module):
+    pick = widgets_module.tray_icon_theme
+
+    assert pick(None, "#000000", lambda _name: True) == "Tela-dark"
+    assert pick(None, "#FFFFFF", lambda _name: True) == "Tela-light"
+
+
+def test_an_icon_theme_is_installed_when_its_index_exists(
+    widgets_module, monkeypatch, tmp_path
+):
+    (tmp_path / "share" / "icons" / "Mine").mkdir(parents=True)
+    (tmp_path / "share" / "icons" / "Mine" / "index.theme").write_text("")
+    (tmp_path / "share" / "icons" / "Empty").mkdir()
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "share"))
+
+    installed = widgets_module.icon_theme_installed
+
+    assert installed("Mine")
+    assert not installed("Empty")
+    assert not installed("Missing")
+
+
+def test_a_dark_bar_lightens_black_tray_icons(widgets_module):
+    from libqtile.widget.helpers.status_notifier.statusnotifier import (
+        StatusNotifierItem,
+    )
+
+    _bar(widgets_module)
+
+    assert StatusNotifierItem.lighten_black_icons is True
+
+
+def test_a_light_bar_keeps_black_tray_icons(light_widgets):
+    from libqtile.widget.helpers.status_notifier.statusnotifier import (
+        StatusNotifierItem,
+    )
+
+    tray = _tray(light_widgets)
+
+    assert StatusNotifierItem.lighten_black_icons is False
+    assert tray.icon_theme == "Tela-light"
 
 
 def test_tray_opens_the_applet_menus_on_right_click(widgets_module):

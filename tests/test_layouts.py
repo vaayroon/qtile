@@ -45,8 +45,17 @@ def _layout(module, name: str):
     return next(lay for lay in module.layouts if type(lay).__name__ == name)
 
 
-def test_tree_tab_keeps_todays_colours(layouts_module):
-    tree = _layout(layouts_module, "TreeTab")
+@pytest.fixture
+def classic_layouts(request):
+    # The choice first: settings.py reads it when it loads.
+    from src.utils import themes
+
+    themes.save_choice(themes.Choice("classic", None), themes.state_path())
+    return request.getfixturevalue("layouts_module")
+
+
+def test_classic_tree_tab_keeps_its_colours(classic_layouts):
+    tree = _layout(classic_layouts, "TreeTab")
 
     assert {
         key: getattr(tree, key)
@@ -60,8 +69,8 @@ def test_tree_tab_keeps_todays_colours(layouts_module):
     }
 
 
-def test_floating_borders_keep_todays_colours(layouts_module):
-    floating = _layout(layouts_module, "Floating")
+def test_classic_floating_borders_keep_their_colours(classic_layouts):
+    floating = _layout(classic_layouts, "Floating")
 
     assert (floating.border_focus, floating.border_normal) == ("#117af0", "#1D2330")
 

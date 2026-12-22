@@ -6,6 +6,8 @@ attributes, and loading ``widgets.py`` elsewhere in the suite applies them) and
 """
 
 import inspect
+import logging
+import sys
 from types import SimpleNamespace
 
 import libqtile.core.manager  # noqa: F401  (as in Qtile: scratchpad imports cleanly)
@@ -34,6 +36,8 @@ def tray_item(monkeypatch):
         "_reorder_bytes",
         _unpatched(StatusNotifierItem, "_reorder_bytes"),
     )
+    # The bar's darkness decides it per config load; a test sets it itself.
+    monkeypatch.setattr(StatusNotifierItem, "lighten_black_icons", True, raising=False)
     return object.__new__(StatusNotifierItem)
 
 
@@ -90,6 +94,31 @@ def test_black_icon_is_drawn_white(tray_item):
     assert tray_item._reorder_bytes(data) == bytearray(
         [255, 255, 255, 255, 128, 128, 128, 128, 0, 0, 0, 0]
     )
+
+
+def test_a_light_bar_keeps_black_icons_black(tray_item):
+    # Black reads well on a light bar, so the logo keeps its colour.
+    qtile_patches.premultiply_tray_pixmaps()
+    qtile_patches.lighten_black_tray_pixmaps()
+    qtile_patches.lighten_black_icons(on=False)
+
+    data = _pixels((255, 0, 0, 0))
+
+    assert tray_item._reorder_bytes(data) == bytearray([0, 0, 0, 255])
+
+
+def test_the_lighten_switch_logs_instead_of_raising_when_qtile_moves(
+    monkeypatch, caplog
+):
+    # A Qtile upgrade that moves the tray class must not stop the config.
+    monkeypatch.setitem(
+        sys.modules, "libqtile.widget.helpers.status_notifier.statusnotifier", None
+    )
+
+    with caplog.at_level(logging.WARNING, logger="libqtile"):
+        qtile_patches.lighten_black_icons(on=False)
+
+    assert any("lighten" in r.getMessage() for r in caplog.records)
 
 
 def test_icon_with_any_visible_colour_is_left_alone(tray_item):

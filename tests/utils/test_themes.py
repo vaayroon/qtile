@@ -55,10 +55,14 @@ def test_the_repo_themes_load_without_warnings(caplog_qtile):
     assert caplog_qtile.records == []
 
 
-def test_classic_is_the_default_and_keeps_todays_look(shipped):
-    classic = shipped[themes.DEFAULT_THEME]
+def test_nord_is_the_default(shipped):
+    assert themes.DEFAULT_THEME == "nord"
+    assert themes.DEFAULT_THEME in shipped
 
-    assert themes.DEFAULT_THEME == "classic"
+
+def test_classic_keeps_the_built_in_palette(shipped):
+    classic = shipped["classic"]
+
     assert classic.modes == ("dark",)
     assert classic.palettes["dark"] == CLASSIC
 
@@ -164,6 +168,14 @@ def test_classic_has_only_its_known_low_contrast_pairs(shipped):
 def test_contrast_follows_wcag(a, b, ratio):
     assert themes.contrast(a, b) == pytest.approx(ratio, abs=0.01)
     assert themes.contrast(b, a) == pytest.approx(ratio, abs=0.01)
+
+
+@pytest.mark.parametrize(
+    ("colour", "dark"),
+    [("#000000", True), ("#1D2025", True), ("#F3F4F6", False), ("#FFFFFF", False)],
+)
+def test_a_colour_is_dark_when_white_reads_better_on_it(colour, dark):
+    assert themes.is_dark(colour) is dark
 
 
 def test_every_role_a_rule_names_exists():
@@ -297,7 +309,7 @@ def test_a_saved_choice_is_read_back(tmp_path):
 
 
 def test_no_saved_choice_means_the_default_theme(tmp_path):
-    assert themes.read_choice(tmp_path / "theme.json") == themes.Choice("classic", None)
+    assert themes.read_choice(tmp_path / "theme.json") == themes.Choice("nord", None)
 
 
 @pytest.mark.parametrize(
@@ -309,7 +321,7 @@ def test_an_unreadable_choice_means_the_default_theme_and_a_warning(
     path = tmp_path / "theme.json"
     path.write_text(content)
 
-    assert themes.read_choice(path) == themes.Choice("classic", None)
+    assert themes.read_choice(path) == themes.Choice("nord", None)
     assert any(str(path) in r.getMessage() for r in caplog_qtile.records)
 
 
@@ -318,7 +330,7 @@ def test_an_unreadable_choice_means_the_default_theme_and_a_warning(
 
 @pytest.fixture
 def two_themes(tmp_path) -> dict[str, themes.Theme]:
-    _write_theme(tmp_path, "classic", _dark_only("Classic"))
+    _write_theme(tmp_path, "nord", _dark_only("Fallback"))
     _write_theme(
         tmp_path,
         "duo",
@@ -346,7 +358,7 @@ def test_no_saved_mode_means_the_themes_default_mode(two_themes):
 
 
 def test_a_mode_the_theme_lacks_falls_back_to_its_default(two_themes, caplog_qtile):
-    chosen = themes.resolve(two_themes, themes.Choice("classic", "light"))
+    chosen = themes.resolve(two_themes, themes.Choice("nord", "light"))
 
     assert chosen.mode == "dark"
     assert any("light" in r.getMessage() for r in caplog_qtile.records)
@@ -355,12 +367,21 @@ def test_a_mode_the_theme_lacks_falls_back_to_its_default(two_themes, caplog_qti
 def test_an_unknown_theme_falls_back_to_the_default_theme(two_themes, caplog_qtile):
     chosen = themes.resolve(two_themes, themes.Choice("gone", "dark"))
 
-    assert chosen.theme.name == "Classic"
+    assert chosen.theme.name == "Fallback"
     assert any("gone" in r.getMessage() for r in caplog_qtile.records)
 
 
-def test_qtile_starts_with_classic_when_nothing_was_chosen():
-    assert themes.active_palette() == CLASSIC
+def test_qtile_starts_with_nord_dark_when_nothing_was_chosen():
+    nord = themes.load_themes(REPO / "themes")["nord"]
+
+    assert themes.active_palette() == nord.palettes["dark"]
+    assert themes.active_look() == (nord.palettes["dark"], nord.desktops["dark"])
+
+
+def test_the_classic_theme_has_no_desktop_themes_to_apply():
+    themes.save_choice(themes.Choice("classic", None), themes.state_path())
+
+    assert themes.active_look() == (CLASSIC, None)
 
 
 def test_qtile_starts_with_the_saved_theme_and_mode():
@@ -377,7 +398,7 @@ def test_without_any_theme_file_qtile_still_gets_the_classic_palette(
     monkeypatch.setattr(themes, "theme_dirs", lambda: (tmp_path / "none",))
     themes.save_choice(themes.Choice("nord", "dark"), themes.state_path())
 
-    assert themes.active_palette() == CLASSIC
+    assert themes.active_look() == (CLASSIC, None)
     assert any("nord" in r.getMessage() for r in caplog_qtile.records)
 
 
@@ -402,7 +423,7 @@ def test_local_themes_are_kept_out_of_git(monkeypatch):
 
 def test_the_local_themes_directory_can_be_moved(monkeypatch, tmp_path):
     monkeypatch.setenv(themes.LOCAL_DIR_ENV, str(tmp_path))
-    _write_theme(tmp_path, "classic", _dark_only("Mine", accent="#123456"))
+    _write_theme(tmp_path, "nord", _dark_only("Mine", accent="#123456"))
 
     assert themes.theme_dirs() == (REPO / "themes", tmp_path)
     assert themes.active_palette().accent == "#123456"

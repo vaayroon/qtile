@@ -15,6 +15,7 @@ accent = "#4C7BD9"
 on_accent = "#FFFFFF"
 prompt_text = "#D9DCE3"
 border_normal = "#373A3F"
+# The screen is MacTahoe nord's window colour, a shade lighter than the bar.
 screen_bg = "#23272F"
 tree_bg = "#1D2025"
 tree_active_bg = "#9DB6EA"

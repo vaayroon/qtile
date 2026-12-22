@@ -35,7 +35,7 @@ _REPO = Path(__file__).resolve().parents[2]
 SHIPPED_DIR = _REPO / "themes"
 # Moves the personal themes directory (the tests point it at a scratch one).
 LOCAL_DIR_ENV = "QTILE_THEMES_LOCAL_DIR"
-DEFAULT_THEME = "classic"
+DEFAULT_THEME = "nord"
 MODES = ("light", "dark")
 
 _ROLES = tuple(f.name for f in fields(Palette))
@@ -125,6 +125,11 @@ def contrast(a: str, b: str) -> float:
     """WCAG contrast ratio of two ``#RRGGBB`` colours, from 1 to 21."""
     high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
     return (high + 0.05) / (low + 0.05)
+
+
+def is_dark(colour: str) -> bool:
+    """Whether white reads better than black on ``colour``."""
+    return contrast(colour, "#FFFFFF") > contrast(colour, "#000000")
 
 
 def contrast_problems(palette: Palette) -> list[ContrastProblem]:
@@ -342,6 +347,15 @@ def resolve(themes: dict[str, Theme], choice: Choice) -> Resolved:
 
 def active_palette() -> Palette:
     """The palette of the saved theme and mode. Never raises."""
+    return active_look()[0]
+
+
+def active_look() -> tuple[Palette, Desktop | None]:
+    """Palette and desktop themes of the saved theme and mode. Never raises.
+
+    The desktop is None for a theme that leaves the GTK, icon and cursor
+    themes alone, and when no theme file can be used.
+    """
     try:
         dirs = theme_dirs()
         themes = load_themes(*dirs)
@@ -353,8 +367,9 @@ def active_palette() -> Palette:
                 DEFAULT_THEME,
                 ", ".join(str(d) for d in dirs),
             )
-            return CLASSIC
-        return resolve(themes, choice).palette
+            return CLASSIC, None
+        chosen = resolve(themes, choice)
+        return chosen.palette, chosen.theme.desktops.get(chosen.mode)
     except Exception:
         logger.exception("theme: cannot pick a theme, using the classic palette")
-        return CLASSIC
+        return CLASSIC, None
