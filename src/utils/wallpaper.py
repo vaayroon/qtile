@@ -26,7 +26,7 @@ from pathlib import Path
 
 import cairocffi
 
-from .themes import Wallpaper, is_dark
+from .themes import GLOW_COUNT, Wallpaper, is_dark
 
 # The "libqtile" logger by name, so messages reach qtile.log.
 logger = logging.getLogger("libqtile")
@@ -35,7 +35,8 @@ RENDERER_VERSION = 1
 
 # The mockup's canvas and its shapes, in that canvas's pixels.
 _CANVAS = (1920, 1080)
-# Centre x, centre y, radius x, radius y of each glow.
+# Centre x, centre y, radius x, radius y of each glow; a theme gives
+# themes.GLOW_COUNT glow colours, one per shape.
 _GLOWS = ((420, 860, 620, 300), (1300, 980, 700, 260), (1650, 300, 420, 260))
 # The glow opacities: the third glow is stronger on a light wallpaper.
 _GLOW_ALPHA_DARK = (0.55, 0.45, 0.35)
@@ -60,18 +61,15 @@ def cache_dir() -> Path:
     return root / "qtile" / "wallpapers"
 
 
-# wallpaper_path's argument has the same name.
-_default_cache_dir = cache_dir
-
-
 def wallpaper_path(
-    wallpaper: Wallpaper, width: int, height: int, *, cache_dir: Path | None = None
+    wallpaper: Wallpaper, width: int, height: int, *, directory: Path | None = None
 ) -> Path | None:
     """The file to show on a monitor of this size, or None. Never raises."""
     try:
         if wallpaper.image is not None:
             return _image(wallpaper.image)
-        directory = cache_dir if cache_dir is not None else _default_cache_dir()
+        if directory is None:
+            directory = cache_dir()
         return _cached(wallpaper, width, height, directory)
     except Exception as error:
         logger.warning(
@@ -83,7 +81,8 @@ def wallpaper_path(
 def _cached(wallpaper: Wallpaper, width: int, height: int, directory: Path) -> Path:
     """The cached PNG, drawn first when missing; raises when it cannot be."""
     path = directory / f"{_name(wallpaper, width, height)}.png"
-    if path.is_file():
+    # An empty file is what a power cut can leave: draw it again.
+    if path.is_file() and path.stat().st_size > 0:
         return path
     directory.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(
@@ -92,6 +91,9 @@ def _cached(wallpaper: Wallpaper, width: int, height: int, directory: Path) -> P
     os.close(handle)
     try:
         render(wallpaper, width, height, Path(temporary))
+        # On disk before the rename, so the name never points at a partial file.
+        with open(temporary, "rb") as written:
+            os.fsync(written.fileno())
         os.replace(temporary, path)
     except BaseException:
         # A failed cleanup must not hide why the drawing failed.
@@ -206,3 +208,6 @@ def _rgb(colour: str) -> tuple[float, float, float]:
         int(colour[3:5], 16) / 255,
         int(colour[5:7], 16) / 255,
     )
+
+
+assert len(_GLOWS) == len(_GLOW_ALPHA_DARK) == len(_GLOW_ALPHA_LIGHT) == GLOW_COUNT

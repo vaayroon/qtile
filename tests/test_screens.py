@@ -48,6 +48,9 @@ def screens_module(monkeypatch):
     stub.init_widgets_screen1 = _factory("screen1")
     stub.init_widgets_screen2 = _factory("screen2")
     stub.init_widgets_screen3 = _factory("screen3")
+    # settings.py reads the saved theme when it is imported: a copy another test
+    # imported would carry that test's theme.
+    monkeypatch.delitem(sys.modules, "settings", raising=False)
     monkeypatch.setitem(sys.modules, PACKAGE, package)
     monkeypatch.setitem(sys.modules, f"{PACKAGE}.widgets", stub)
 
@@ -61,7 +64,7 @@ def screens_module(monkeypatch):
         yield module
     finally:
         for name in set(sys.modules) - before:
-            if name == "utils" or name.startswith("utils."):
+            if name in ("utils", "settings") or name.startswith("utils."):
                 del sys.modules[name]
 
 
@@ -241,6 +244,13 @@ def test_no_outputs_gets_no_wallpaper(screens_module):
     (screen,) = screens_module.generate_screens_module([])
 
     assert screen.wallpaper is None
+
+
+def test_screens_take_the_wallpaper_settings_already_loaded(screens_module):
+    # One theme lookup per config load, so a broken theme is logged once.
+    import settings
+
+    assert screens_module.WALLPAPER is settings.wallpaper
 
 
 def test_a_kept_screen_follows_its_outputs_new_size(screens_module):

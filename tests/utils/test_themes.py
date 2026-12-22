@@ -479,6 +479,28 @@ def test_qtile_gets_the_wallpaper_of_the_saved_theme_and_mode():
     assert wallpaper == themes.load_themes(REPO / "themes")["tahoe"].wallpapers["light"]
 
 
+def test_qtile_reads_the_theme_files_once_for_colours_and_wallpaper(monkeypatch):
+    themes.save_choice(themes.Choice("nord", "light"), themes.state_path())
+    loads = []
+    real = themes.load_themes
+
+    def counting(*dirs):
+        loads.append(dirs)
+        return real(*dirs)
+
+    monkeypatch.setattr(themes, "load_themes", counting)
+
+    palette, desktop, wallpaper = themes.active_style()
+
+    nord = real(REPO / "themes")["nord"]
+    assert (palette, desktop, wallpaper) == (
+        nord.palettes["light"],
+        nord.desktops["light"],
+        nord.wallpapers["light"],
+    )
+    assert len(loads) == 1
+
+
 def test_a_theme_without_a_wallpaper_gives_none():
     themes.save_choice(themes.Choice("classic", None), themes.state_path())
 

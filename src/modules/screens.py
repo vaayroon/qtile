@@ -5,9 +5,8 @@ from libqtile import bar
 from libqtile.config import Output, Screen
 from libqtile.log_utils import logger
 
-from settings import palette
+from settings import palette, wallpaper
 from utils.system import bar_ranks
-from utils.themes import active_wallpaper
 from utils.wallpaper import wallpaper_path
 
 from .widgets import init_widgets_screen1, init_widgets_screen2, init_widgets_screen3
@@ -20,7 +19,7 @@ BAR_BACKGROUND = palette.bg + "E0"
 # colour shows where there is no wallpaper, or while it loads.
 SCREEN_BACKGROUND = palette.screen_bg
 # The theme's wallpaper, drawn for each output's size; None keeps the colour.
-WALLPAPER = active_wallpaper()
+WALLPAPER = wallpaper
 
 
 def _build_screen(widget_factory: Callable[[], list[Any]]) -> Screen:

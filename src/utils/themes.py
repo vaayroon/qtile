@@ -54,7 +54,9 @@ class Desktop:
 
 
 _DESKTOP_KEYS = tuple(f.name for f in fields(Desktop))
-_GLOWS = 3
+# The glow colours of a generated wallpaper: utils.wallpaper draws one glow
+# shape per colour, so the two must change together.
+GLOW_COUNT = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,10 +229,10 @@ def _wallpaper(mode: str, table: Any) -> Wallpaper:
     glow = table["glow"]
     if (
         not isinstance(glow, list)
-        or len(glow) != _GLOWS
+        or len(glow) != GLOW_COUNT
         or not all(isinstance(c, str) and _HEX.fullmatch(c) for c in glow)
     ):
-        raise ThemeError(f"{where} 'glow' must be {_GLOWS} #RRGGBB colours")
+        raise ThemeError(f"{where} 'glow' must be {GLOW_COUNT} #RRGGBB colours")
     return Wallpaper(top=table["top"], bottom=table["bottom"], glow=tuple(glow))
 
 
@@ -406,18 +408,29 @@ def active_look() -> tuple[Palette, Desktop | None]:
     The desktop is None for a theme that leaves the GTK, icon and cursor
     themes alone, and when no theme file can be used.
     """
-    chosen = _active()
-    if chosen is None:
-        return CLASSIC, None
-    return chosen.palette, chosen.theme.desktops.get(chosen.mode)
+    palette, desktop, _wallpaper = active_style()
+    return palette, desktop
 
 
 def active_wallpaper() -> Wallpaper | None:
     """The wallpaper of the saved theme and mode, if it has one. Never raises."""
+    return active_style()[2]
+
+
+def active_style() -> tuple[Palette, Desktop | None, Wallpaper | None]:
+    """Palette, desktop themes and wallpaper, from one read of the theme files.
+
+    Never raises; with no usable theme it is the classic palette and nothing
+    else.
+    """
     chosen = _active()
     if chosen is None:
-        return None
-    return chosen.theme.wallpapers.get(chosen.mode)
+        return CLASSIC, None, None
+    return (
+        chosen.palette,
+        chosen.theme.desktops.get(chosen.mode),
+        chosen.theme.wallpapers.get(chosen.mode),
+    )
 
 
 def _active() -> Resolved | None:
