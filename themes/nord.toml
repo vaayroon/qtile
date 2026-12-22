@@ -1,0 +1,61 @@
+# Nord: MacTahoe's nord colour scheme with its blue accent.
+# Colours from MacTahoe-gtk-theme (src/sass/_colors.scss, dark is --darker);
+# the powerline segments are the accent mixed with 45% and 65% white.
+name = "Nord"
+default_mode = "dark"
+
+[dark]
+bg = "#1D2025"
+surface = "#23272F"
+text = "#D9DCE3"
+title = "#D9DCE3"
+accent = "#4C7BD9"
+on_accent = "#FFFFFF"
+accent_soft = "#9DB6EA"
+prompt_text = "#D9DCE3"
+on_segment = "#1D2025"
+segment_even = "#9DB6EA"
+segment_odd = "#C0D1F2"
+other_screen = "#373A3F"
+widget_bg = "#1D2025"
+border_normal = "#373A3F"
+screen_bg = "#1D2025"
+tree_bg = "#1D2025"
+tree_active_bg = "#9DB6EA"
+tree_active_fg = "#1D2025"
+tree_inactive_bg = "#23272F"
+tree_inactive_fg = "#D9DCE3"
+
+[dark.desktop]
+gtk_theme = "MacTahoe-Dark-blue-nord"
+icon_theme = "MacTahoe-nord-dark"
+cursor_theme = "MacTahoe-cursors"
+kvantum_theme = "MacTahoeDark"
+
+[light]
+bg = "#F3F4F6"
+surface = "#FBFCFD"
+text = "#1E222A"
+title = "#1E222A"
+accent = "#4C7BD9"
+on_accent = "#1E222A"
+accent_soft = "#9DB6EA"
+prompt_text = "#1E222A"
+on_segment = "#1E222A"
+segment_even = "#9DB6EA"
+segment_odd = "#C0D1F2"
+other_screen = "#DDDEDF"
+widget_bg = "#F3F4F6"
+border_normal = "#DDDEDF"
+screen_bg = "#F3F4F6"
+tree_bg = "#F3F4F6"
+tree_active_bg = "#9DB6EA"
+tree_active_fg = "#1E222A"
+tree_inactive_bg = "#FBFCFD"
+tree_inactive_fg = "#1E222A"
+
+[light.desktop]
+gtk_theme = "MacTahoe-Light-blue-nord"
+icon_theme = "MacTahoe-nord"
+cursor_theme = "MacTahoe-cursors"
+kvantum_theme = "MacTahoe"

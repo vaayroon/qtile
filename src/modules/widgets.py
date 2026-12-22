@@ -277,8 +277,9 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
             rounded=False,
             highlight_color=palette.surface,
             highlight_method="block",
+            block_highlight_text_color=palette.on_accent,
             this_current_screen_border=palette.accent,
-            this_screen_border=palette.segment_odd,
+            this_screen_border=palette.other_screen,
             other_current_screen_border=palette.bg,
             other_screen_border=palette.bg,
             foreground=palette.text,
@@ -287,7 +288,7 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
         widget.Prompt(
             prompt=prompt,
             padding=10,
-            foreground=palette.accent_soft,
+            foreground=palette.prompt_text,
             background=palette.surface,
         ),
         # Names the active key mode, such as the passthrough one (Super+F12).
@@ -297,7 +298,7 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
         widget.Sep(
             linewidth=0, padding=40, foreground=palette.text, background=palette.bg
         ),
-        widget.WindowName(foreground=palette.accent, background=palette.bg, padding=0),
+        widget.WindowName(foreground=palette.title, background=palette.bg, padding=0),
         *_powerline(_segments(enabled_widgets()), start=palette.bg),
         widget.Sep(
             linewidth=0, padding=10, foreground=palette.bg, background=palette.bg

@@ -5,7 +5,7 @@ from typing import Any
 
 from dotenv import dotenv_values
 
-from utils.palette import CURRENT
+from utils.themes import active_palette
 
 # Same logger object qtile configures, without importing libqtile.
 logger = logging.getLogger("libqtile")
@@ -44,8 +44,8 @@ def popup_terminal(command: str) -> str:
     return f"kitty --class {POPUP_WM_CLASS} -e {command}"
 
 
-# The desktop's colours, by role (see utils/palette).
-palette = CURRENT
+# The desktop's colours, by role, from the saved theme (see utils/themes).
+palette = active_palette()
 
 # Layout theme settings
 layout_theme: dict[str, Any] = {
@@ -60,7 +60,7 @@ widget_defaults = {
     "font": "CaskaydiaCove Nerd Font",
     "fontsize": 12,
     "padding": 0,
-    "background": palette.text,
+    "background": palette.widget_bg,
 }
 
 extension_defaults = widget_defaults.copy()

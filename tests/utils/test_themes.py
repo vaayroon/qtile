@@ -1,0 +1,385 @@
+"""Theme files, the saved choice, and the palette Qtile ends up with."""
+
+import json
+import logging
+from dataclasses import asdict, fields
+from pathlib import Path
+
+import pytest
+from src.utils import themes
+from src.utils.palette import CLASSIC, Palette
+
+REPO = Path(__file__).resolve().parents[2]
+ROLES = [f.name for f in fields(Palette)]
+
+
+def _palette_toml(**overrides: str) -> str:
+    values = {**asdict(CLASSIC), **overrides}
+    return "\n".join(f'{role} = "{value}"' for role, value in values.items())
+
+
+def _write_theme(directory: Path, key: str, body: str) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{key}.toml"
+    path.write_text(body)
+    return path
+
+
+def _dark_only(name: str = "One Dark Pro Darker", **overrides: str) -> str:
+    header = f'name = "{name}"\ndefault_mode = "dark"\n\n'
+    return f"{header}[dark]\n{_palette_toml(**overrides)}\n"
+
+
+@pytest.fixture
+def caplog_qtile(caplog):
+    caplog.set_level(logging.WARNING, logger="libqtile")
+    return caplog
+
+
+# --- the shipped themes -------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def shipped() -> dict[str, themes.Theme]:
+    return themes.load_themes(REPO / "themes")
+
+
+def test_the_repo_ships_classic_tahoe_tahoe_purple_and_nord(shipped):
+    assert sorted(shipped) == ["classic", "nord", "tahoe", "tahoe-purple"]
+
+
+def test_the_repo_themes_load_without_warnings(caplog_qtile):
+    # Their contrast is checked here, so a config load does not log it.
+    themes.load_themes(REPO / "themes")
+
+    assert caplog_qtile.records == []
+
+
+def test_classic_is_the_default_and_keeps_todays_look(shipped):
+    classic = shipped[themes.DEFAULT_THEME]
+
+    assert themes.DEFAULT_THEME == "classic"
+    assert classic.modes == ("dark",)
+    assert classic.palettes["dark"] == CLASSIC
+
+
+@pytest.mark.parametrize(
+    ("key", "name", "accent"),
+    [
+        ("tahoe", "Tahoe", "#0088FF"),
+        ("tahoe-purple", "Tahoe Purple", "#9A57A3"),
+        ("nord", "Nord", "#4C7BD9"),
+    ],
+)
+def test_mactahoe_themes_offer_light_and_dark_with_their_accent(
+    shipped, key, name, accent
+):
+    theme = shipped[key]
+
+    assert theme.name == name
+    assert set(theme.modes) == {"light", "dark"}
+    assert theme.default_mode == "dark"
+    assert {theme.palettes[m].accent for m in theme.modes} == {accent}
+
+
+@pytest.mark.parametrize(
+    ("key", "mode", "gtk", "icons", "kvantum"),
+    [
+        ("tahoe", "dark", "MacTahoe-Dark", "MacTahoe-dark", "MacTahoeDark"),
+        ("tahoe", "light", "MacTahoe-Light", "MacTahoe", "MacTahoe"),
+        (
+            "tahoe-purple",
+            "dark",
+            "MacTahoe-Dark-purple",
+            "MacTahoe-purple-dark",
+            "MacTahoeDark",
+        ),
+        (
+            "tahoe-purple",
+            "light",
+            "MacTahoe-Light-purple",
+            "MacTahoe-purple",
+            "MacTahoe",
+        ),
+        (
+            "nord",
+            "dark",
+            "MacTahoe-Dark-blue-nord",
+            "MacTahoe-nord-dark",
+            "MacTahoeDark",
+        ),
+        ("nord", "light", "MacTahoe-Light-blue-nord", "MacTahoe-nord", "MacTahoe"),
+    ],
+)
+def test_mactahoe_themes_name_their_desktop_themes(
+    shipped, key, mode, gtk, icons, kvantum
+):
+    desktop = shipped[key].desktops[mode]
+
+    assert desktop == themes.Desktop(
+        gtk_theme=gtk,
+        icon_theme=icons,
+        cursor_theme="MacTahoe-cursors",
+        kvantum_theme=kvantum,
+    )
+
+
+def test_classic_leaves_the_desktop_themes_alone(shipped):
+    assert shipped["classic"].desktops == {}
+
+
+@pytest.mark.parametrize(
+    ("key", "mode"),
+    [
+        (key, mode)
+        for key in ("tahoe", "tahoe-purple", "nord")
+        for mode in ("light", "dark")
+    ],
+)
+def test_mactahoe_themes_meet_wcag_contrast(shipped, key, mode):
+    assert themes.contrast_problems(shipped[key].palettes[mode]) == []
+
+
+def test_classic_has_only_its_known_low_contrast_pairs(shipped):
+    # Today's look, kept as is: white icons on the green block of a group
+    # shown on another screen, the prompt text and TreeTab's inactive tabs.
+    problems = themes.contrast_problems(shipped["classic"].palettes["dark"])
+
+    assert [(p.foreground, p.background) for p in problems] == [
+        ("on_accent", "other_screen"),
+        ("prompt_text", "surface"),
+        ("tree_inactive_fg", "tree_inactive_bg"),
+    ]
+
+
+# --- contrast ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "ratio"),
+    [
+        ("#000000", "#ffffff", 21.0),
+        ("#ffffff", "#ffffff", 1.0),
+        ("#777777", "#ffffff", 4.48),
+    ],
+)
+def test_contrast_follows_wcag(a, b, ratio):
+    assert themes.contrast(a, b) == pytest.approx(ratio, abs=0.01)
+    assert themes.contrast(b, a) == pytest.approx(ratio, abs=0.01)
+
+
+def test_every_role_a_rule_names_exists():
+    named = {r.foreground for r in themes.CONTRAST_RULES} | {
+        r.background for r in themes.CONTRAST_RULES
+    }
+    assert named <= set(ROLES)
+
+
+# --- loading theme files -----------------------------------------------------
+
+
+def test_a_theme_may_offer_one_mode_only(tmp_path):
+    _write_theme(tmp_path, "one-dark-pro-darker", _dark_only())
+
+    theme = themes.load_themes(tmp_path)["one-dark-pro-darker"]
+
+    assert theme.modes == ("dark",)
+    assert theme.desktops == {}
+
+
+def test_a_local_theme_replaces_a_shipped_one_with_the_same_file_name(tmp_path):
+    _write_theme(tmp_path / "base", "nord", _dark_only("Nord", accent="#123456"))
+    _write_theme(tmp_path / "local", "nord", _dark_only("My Nord", accent="#654321"))
+    _write_theme(tmp_path / "local", "mine", _dark_only("Mine"))
+
+    loaded = themes.load_themes(tmp_path / "base", tmp_path / "local")
+
+    assert loaded["nord"].name == "My Nord"
+    assert loaded["nord"].palettes["dark"].accent == "#654321"
+    assert loaded["mine"].name == "Mine"
+
+
+def test_a_missing_directory_adds_no_theme(tmp_path):
+    assert themes.load_themes(tmp_path / "nope") == {}
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ("name = ", "invalid TOML"),
+        (_dark_only().replace('accent = "#117af0"\n', ""), "missing colour 'accent'"),
+        (_dark_only(accent="#12345"), "'accent' is not a #RRGGBB colour"),
+        (_dark_only(accent="117af0"), "'accent' is not a #RRGGBB colour"),
+        (_dark_only() + 'acent = "#117af0"\n', "unknown key 'acent'"),
+        (
+            _dark_only().replace('default_mode = "dark"', 'default_mode = "light"'),
+            "default_mode",
+        ),
+        (_dark_only().replace('name = "One Dark Pro Darker"\n', ""), "'name'"),
+        ('name = "Empty"\ndefault_mode = "dark"\n', "no light or dark mode"),
+        (
+            _dark_only() + '\n[dark.desktop]\ngtk_theme = "X"\n',
+            "missing 'icon_theme'",
+        ),
+    ],
+    ids=[
+        "toml",
+        "missing-role",
+        "short-hex",
+        "no-hash",
+        "typo",
+        "default-mode",
+        "no-name",
+        "no-mode",
+        "desktop",
+    ],
+)
+def test_a_broken_theme_is_skipped_and_named_in_the_log(
+    tmp_path, caplog_qtile, body, message
+):
+    path = _write_theme(tmp_path, "broken", body)
+    _write_theme(tmp_path, "fine", _dark_only("Fine"))
+
+    loaded = themes.load_themes(tmp_path)
+
+    assert sorted(loaded) == ["fine"]
+    logged = " ".join(r.getMessage() for r in caplog_qtile.records)
+    assert str(path) in logged
+    assert message in logged
+
+
+def test_a_low_contrast_theme_still_loads_and_warns(tmp_path, caplog_qtile):
+    _write_theme(tmp_path, "dim", _dark_only("Dim", text="#111111"))
+
+    loaded = themes.load_themes(tmp_path)
+
+    assert "dim" in loaded
+    logged = " ".join(r.getMessage() for r in caplog_qtile.records)
+    assert "text on bg" in logged
+
+
+# --- the saved choice --------------------------------------------------------
+
+
+def test_the_choice_lives_in_the_xdg_state_directory(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+
+    assert themes.state_path() == tmp_path / "qtile" / "theme.json"
+
+
+def test_without_xdg_state_home_the_choice_lives_in_local_state(monkeypatch, tmp_path):
+    monkeypatch.delenv("XDG_STATE_HOME")
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    assert themes.state_path() == tmp_path / ".local" / "state" / "qtile" / "theme.json"
+
+
+def test_a_saved_choice_is_read_back(tmp_path):
+    path = tmp_path / "qtile" / "theme.json"
+
+    themes.save_choice(themes.Choice("nord", "light"), path)
+
+    assert themes.read_choice(path) == themes.Choice("nord", "light")
+    assert json.loads(path.read_text()) == {"theme": "nord", "mode": "light"}
+    assert [p.name for p in path.parent.iterdir()] == ["theme.json"]
+
+
+def test_no_saved_choice_means_the_default_theme(tmp_path):
+    assert themes.read_choice(tmp_path / "theme.json") == themes.Choice("classic", None)
+
+
+@pytest.mark.parametrize(
+    "content", ["{", "[]", '{"theme": 3}', '{"theme": "nord", "mode": "dim"}']
+)
+def test_an_unreadable_choice_means_the_default_theme_and_a_warning(
+    tmp_path, caplog_qtile, content
+):
+    path = tmp_path / "theme.json"
+    path.write_text(content)
+
+    assert themes.read_choice(path) == themes.Choice("classic", None)
+    assert any(str(path) in r.getMessage() for r in caplog_qtile.records)
+
+
+# --- choosing the palette ----------------------------------------------------
+
+
+@pytest.fixture
+def two_themes(tmp_path) -> dict[str, themes.Theme]:
+    _write_theme(tmp_path, "classic", _dark_only("Classic"))
+    _write_theme(
+        tmp_path,
+        "duo",
+        'name = "Duo"\ndefault_mode = "light"\n\n'
+        f"[light]\n{_palette_toml(accent='#0000aa')}\n\n"
+        f"[dark]\n{_palette_toml(accent='#aaaaff')}\n",
+    )
+    return themes.load_themes(tmp_path)
+
+
+def test_the_saved_mode_picks_the_palette(two_themes):
+    chosen = themes.resolve(two_themes, themes.Choice("duo", "dark"))
+
+    assert (chosen.theme.name, chosen.mode, chosen.palette.accent) == (
+        "Duo",
+        "dark",
+        "#aaaaff",
+    )
+
+
+def test_no_saved_mode_means_the_themes_default_mode(two_themes):
+    chosen = themes.resolve(two_themes, themes.Choice("duo", None))
+
+    assert (chosen.mode, chosen.palette.accent) == ("light", "#0000aa")
+
+
+def test_a_mode_the_theme_lacks_falls_back_to_its_default(two_themes, caplog_qtile):
+    chosen = themes.resolve(two_themes, themes.Choice("classic", "light"))
+
+    assert chosen.mode == "dark"
+    assert any("light" in r.getMessage() for r in caplog_qtile.records)
+
+
+def test_an_unknown_theme_falls_back_to_the_default_theme(two_themes, caplog_qtile):
+    chosen = themes.resolve(two_themes, themes.Choice("gone", "dark"))
+
+    assert chosen.theme.name == "Classic"
+    assert any("gone" in r.getMessage() for r in caplog_qtile.records)
+
+
+def test_qtile_starts_with_classic_when_nothing_was_chosen():
+    assert themes.active_palette() == CLASSIC
+
+
+def test_qtile_starts_with_the_saved_theme_and_mode():
+    themes.save_choice(themes.Choice("nord", "light"), themes.state_path())
+
+    palette = themes.active_palette()
+
+    assert palette == themes.load_themes(REPO / "themes")["nord"].palettes["light"]
+
+
+def test_without_any_theme_file_qtile_still_gets_the_classic_palette(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(themes, "THEME_DIRS", (tmp_path / "none",))
+    themes.save_choice(themes.Choice("nord", "dark"), themes.state_path())
+
+    assert themes.active_palette() == CLASSIC
+
+
+def test_a_crash_while_loading_themes_still_gives_the_classic_palette(
+    monkeypatch, caplog_qtile
+):
+    def boom(*_dirs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(themes, "load_themes", boom)
+
+    assert themes.active_palette() == CLASSIC
+    assert caplog_qtile.records
+
+
+def test_local_themes_are_kept_out_of_git():
+    assert "themes.local/" in (REPO / ".gitignore").read_text().splitlines()
+    assert themes.THEME_DIRS == (REPO / "themes", REPO / "themes.local")

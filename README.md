@@ -879,9 +879,10 @@ src/
 ├── modules/         # groups · hooks · keys · layouts · mouse · screens · widgets
 ├── widgets/         # Custom widgets (PhoneMirrorWidget)
 ├── assets/          # scratchpad/ — kitty.conf and the rofi/script toggle script
-└── utils/           # cheatsheet · desktop_entries · launchers · network · palette (colours by role) · scratchpads · scratchpad_size · startup · system · toml_registry helpers
+└── utils/           # cheatsheet · desktop_entries · launchers · network · palette (colours by role) · themes (theme files, saved choice) · scratchpads · scratchpad_size · startup · system · toml_registry helpers
 scratchpads.toml     # Scratchpad registry (personal overrides go in scratchpads.local.toml, gitignored)
 launchers.toml       # App launcher registry (personal launchers go in launchers.local.toml, gitignored)
+themes/              # Theme files: classic (default), tahoe, tahoe-purple, nord (personal themes go in themes.local/, gitignored)
 .github/             # CI workflow (workflows/ci.yml) and Dependabot config
 tools/               # build_wayland_ffi.py (Qtile Wayland backend, run by install.sh) · check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers)
 .pre-commit-config.yaml  # Local hooks (ruff, uv lock --check, mypy)

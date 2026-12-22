@@ -52,11 +52,11 @@ def test_tree_tab_keeps_todays_colours(layouts_module):
         key: getattr(tree, key)
         for key in ("bg_color", "active_bg", "active_fg", "inactive_bg", "inactive_fg")
     } == {
-        "bg_color": "141414",
-        "active_bg": "90C435",
-        "active_fg": "000000",
-        "inactive_bg": "384323",
-        "inactive_fg": "a0a0a0",
+        "bg_color": "#141414",
+        "active_bg": "#90C435",
+        "active_fg": "#000000",
+        "inactive_bg": "#384323",
+        "inactive_fg": "#a0a0a0",
     }
 
 
