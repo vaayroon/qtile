@@ -400,7 +400,14 @@ GSettings, so an older `~/.config/gtk-3.0/settings.ini` with other theme names
 does not get in the way. Restart open GTK apps to see a change.
 
 libadwaita apps (most GTK 4 GNOME apps) ignore the GTK theme and only follow
-the light or dark preference.
+the light or dark preference. If an earlier setup ran the Orchis script with
+`-l`, its links in `~/.config/gtk-4.0` (`assets`, `gtk.css` and
+`gtk-dark.css`) keep them on Orchis whatever the theme. The same script
+removes them:
+
+```bash
+~/.cache/themes/Orchis-theme/install.sh -r -l
+```
 
 A theme whose MacTahoe variant is missing still switches the bar and the
 terminal colours; `tools/theme.py` names what it skipped. Classic has no
