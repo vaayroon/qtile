@@ -34,7 +34,16 @@ APT_PACKAGES_FILE="${REPO_DIR}/packages/apt.txt"
 NERD_FONT_NAME="CaskaydiaCove Nerd Font"
 NERD_FONT_URL="https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/CascadiaCode.tar.xz"
 NERD_FONT_SHA256="ae598e9401e2846aa3ee364513715de0490b844a4b54f0768991f45f23aa8369"
-NERD_FONT_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/fonts/CaskaydiaCove-NerdFont"
+FONTS_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}/fonts"
+NERD_FONT_DIR="${FONTS_HOME}/CaskaydiaCove-NerdFont"
+# The bar and the desktop themes use Inter; terminals can use JetBrains Mono.
+# Inter only ships a zip. JetBrains Mono's release is a zip too, but the repo
+# commits the built fonts, so the tarball of the release tag (v2.304) works
+# without unzip. Each URL and its SHA-256 change together.
+INTER_URL="https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"
+INTER_SHA256="9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e"
+JETBRAINS_MONO_URL="https://github.com/JetBrains/JetBrainsMono/archive/cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9.tar.gz"
+JETBRAINS_MONO_SHA256="8a43d9908d2ede8015a1053cf231f56f03ce7f6c25ceb45dc73372d7325d7354"
 # Where the Wayland session entry is written. QTILE_SESSION_FILE overrides it
 # (an empty value keeps the default); the tests use it to write to a temp dir.
 DEFAULT_SESSION_FILE="/usr/share/wayland-sessions/qtile-venv.desktop"
@@ -70,6 +79,7 @@ FORCE=false
 SKIP_SESSION=false
 SYSTEM_PACKAGES=false
 NERD_FONT=false
+FONTS=false
 
 usage() {
     cat <<EOF
@@ -80,6 +90,8 @@ Options:
                      apt only; the names target Ubuntu 26.04)
   --nerd-font        Also install ${NERD_FONT_NAME} into ~/.local/share/fonts
                      (pinned release, checksum verified; skipped if already installed)
+  --fonts            Also install Inter and JetBrains Mono into ~/.local/share/fonts
+                     (pinned releases, checksums verified; each skipped if already installed)
   --dev              Also install dev tools (ruff, mypy, pytest, pre-commit); without it they are removed
   --force            Recreate the virtual environment (the old one is kept as .venv.bak
                      during the sync and restored if it fails)
@@ -102,6 +114,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --system-packages) SYSTEM_PACKAGES=true ;;
         --nerd-font) NERD_FONT=true ;;
+        --fonts) FONTS=true ;;
         --dev) INSTALL_DEV=true ;;
         --force) FORCE=true ;;
         --skip-session) SKIP_SESSION=true ;;
@@ -342,6 +355,15 @@ install_user_config "${REPO_DIR}/src/assets/portals/qtile-portals.conf" \
     "${CONFIG_HOME}/xdg-desktop-portal/qtile-portals.conf" \
     "screen-sharing portal config" "Screen sharing needs"
 
+# The shipped mako config includes the colours tools/theme.py writes, and mako
+# does not start when a file it includes is missing: start with an empty one.
+# A file a theme switch already wrote is kept.
+MAKO_THEME="${CONFIG_HOME}/mako/qtile-theme"
+if [[ ! -e "$MAKO_THEME" && ! -L "$MAKO_THEME" ]]; then
+    { mkdir -p "$(dirname "$MAKO_THEME")" && : > "$MAKO_THEME"; } \
+        || warn "Could not write ${MAKO_THEME}; mako does not start until it exists. Create it: touch $(printf '%q' "$MAKO_THEME")"
+fi
+
 # mako, started by autostart.sh, keeps every notification until it is clicked
 # unless this file gives it a timeout.
 install_user_config "${REPO_DIR}/src/assets/mako/config" \
@@ -361,42 +383,87 @@ chmod +x "$SCRATCHPAD_TOGGLE" 2>/dev/null || true
 "${VENV_DIR}/bin/python" "$DESKTOP_GENERATOR" \
     || warn "Could not write the rofi launchers. Re-run: ${VENV_DIR}/bin/python ${DESKTOP_GENERATOR}"
 
-# --- 5. Nerd Font (opt-in) ---------------------------------------------------
-# Downloads the pinned release, refuses it unless the checksum matches, and
-# unpacks it into a temp dir next to the target first, so a failed download or
-# extraction never leaves a half-installed font behind and the final mv is an
-# atomic rename on the same filesystem. No sudo: the font is per user.
+# --- 5. Fonts (opt-in) --------------------------------------------------------
+# Each font: download the pinned archive, refuse it unless the checksum
+# matches, and unpack it into a temp dir next to the target first, so a failed
+# download or extraction never leaves a half-installed font behind and the
+# final mv is an atomic rename on the same filesystem. No sudo: fonts are per
+# user. A font fontconfig already knows is skipped.
+CLEANUP=()
+trap 'rm -rf "${CLEANUP[@]}"' EXIT
+
+# Dies naming the first tool the option needs that is missing.
+#   $1 option   $2... tools
+need_tools() {
+    local option="$1" tool
+    shift
+    for tool in "$@"; do
+        command -v "$tool" >/dev/null 2>&1 \
+            || die "${option} needs ${tool} (see packages/apt.txt)."
+    done
+}
+
+#   $1 option   $2 family name (as fc-list knows it)   $3 URL   $4 SHA-256
+#   $5 target directory   $6 font files to keep, as a find -path pattern
+#      inside the archive; empty keeps the whole archive
+install_font() {
+    local option="$1" name="$2" url="$3" sha="$4" dir="$5" files="$6" tmp
+    if [[ -n "$(fc-list "$name" family)" ]]; then
+        log "${name} is already installed — skipping (${option})"
+        return 0
+    fi
+    mkdir -p "$(dirname "$dir")"
+    tmp="$(mktemp -d "$(dirname "$dir")/.font.XXXXXX")"
+    CLEANUP+=("$tmp")
+
+    log "Downloading ${name} from ${url}"
+    curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 \
+        --max-time 600 -o "${tmp}/archive" "$url" \
+        || die "Could not download ${url}; no font was installed."
+    printf '%s  %s\n' "$sha" "${tmp}/archive" | sha256sum --check --status \
+        || die "Checksum mismatch for ${url}; no font was installed."
+    mkdir "${tmp}/unpacked" "${tmp}/font"
+    case "$url" in
+        *.zip) unzip -q "${tmp}/archive" -d "${tmp}/unpacked" ;;
+        *) tar -xf "${tmp}/archive" -C "${tmp}/unpacked" ;;
+    esac || die "Could not unpack the ${name} archive; no font was installed."
+    if [[ -z "$files" ]]; then
+        rm -rf "${tmp}/font"
+        mv "${tmp}/unpacked" "${tmp}/font"
+    else
+        find "${tmp}/unpacked" -type f -path "$files" -exec cp -t "${tmp}/font" {} + \
+            || die "Could not copy the ${name} files; no font was installed."
+        compgen -G "${tmp}/font/*" >/dev/null \
+            || die "The ${name} archive holds no ${files##*/} files; no font was installed."
+    fi
+
+    log "Installing ${name} into ${dir}"
+    rm -rf "$dir"
+    mv "${tmp}/font" "$dir"
+    fc-cache -f "$dir" || warn "fc-cache failed. Run it yourself: fc-cache -f ${dir}"
+}
+
 if [[ "$NERD_FONT" == true ]]; then
     command -v fc-list >/dev/null 2>&1 \
         || die "--nerd-font needs fc-list (fontconfig, listed in packages/apt.txt)."
     if [[ -n "$(fc-list "$NERD_FONT_NAME" family)" ]]; then
         log "${NERD_FONT_NAME} is already installed — skipping (--nerd-font)"
     else
-        for tool in curl tar xz sha256sum mktemp fc-cache; do
-            command -v "$tool" >/dev/null 2>&1 \
-                || die "--nerd-font needs ${tool} (see packages/apt.txt)."
-        done
-        mkdir -p "$(dirname "$NERD_FONT_DIR")"
-        font_tmp="$(mktemp -d "$(dirname "$NERD_FONT_DIR")/.nerd-font.XXXXXX")"
-        trap 'rm -rf "$font_tmp"' EXIT
-
-        log "Downloading ${NERD_FONT_NAME} from ${NERD_FONT_URL}"
-        curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 \
-            --max-time 600 -o "${font_tmp}/font.tar.xz" "$NERD_FONT_URL" \
-            || die "Could not download ${NERD_FONT_URL}; no font was installed."
-        printf '%s  %s\n' "$NERD_FONT_SHA256" "${font_tmp}/font.tar.xz" \
-            | sha256sum --check --status \
-            || die "Checksum mismatch for ${NERD_FONT_URL}; no font was installed."
-        mkdir "${font_tmp}/font"
-        tar -xJf "${font_tmp}/font.tar.xz" -C "${font_tmp}/font" \
-            || die "Could not unpack the font archive; no font was installed."
-
-        log "Installing ${NERD_FONT_NAME} into ${NERD_FONT_DIR}"
-        rm -rf "$NERD_FONT_DIR"
-        mv "${font_tmp}/font" "$NERD_FONT_DIR"
-        fc-cache -f "$NERD_FONT_DIR" \
-            || warn "fc-cache failed. Run it yourself: fc-cache -f ${NERD_FONT_DIR}"
+        need_tools --nerd-font curl tar xz sha256sum mktemp fc-cache
+        install_font --nerd-font "$NERD_FONT_NAME" "$NERD_FONT_URL" \
+            "$NERD_FONT_SHA256" "$NERD_FONT_DIR" ""
     fi
+fi
+
+if [[ "$FONTS" == true ]]; then
+    need_tools --fonts fc-list curl tar gzip unzip find sha256sum mktemp fc-cache
+    # The static files: the variable font is a family of its own ("Inter
+    # Variable"), so "Inter Medium" would not match it.
+    install_font --fonts "Inter" "$INTER_URL" "$INTER_SHA256" \
+        "${FONTS_HOME}/Inter" "*/extras/ttf/Inter-*.ttf"
+    install_font --fonts "JetBrains Mono" "$JETBRAINS_MONO_URL" \
+        "$JETBRAINS_MONO_SHA256" "${FONTS_HOME}/JetBrainsMono" \
+        "*/fonts/ttf/JetBrainsMono-*.ttf"
 fi
 
 # --- Done ---------------------------------------------------------------------

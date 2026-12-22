@@ -35,7 +35,7 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for Way
   ```
 
   Other installation methods are listed in the [uv docs](https://docs.astral.sh/uv/getting-started/installation/).
-- **Inter** for the bar; until it is installed, the bar falls back to the default sans-serif font.
+- **Inter** for the bar; until it is installed, the bar falls back to the default sans-serif font. `./install.sh --fonts` installs it, with JetBrains Mono, for your user.
 - A **Nerd Font**: TreeTab's tabs and the scratchpad terminal use `CaskaydiaCove Nerd Font`. `./install.sh --nerd-font` installs it for your user, or grab it from [nerdfonts.com](https://www.nerdfonts.com/).
 - A display manager that reads `/usr/share/wayland-sessions/` (GDM, SDDM, etc.).
 - The **system packages** in [`packages/apt.txt`](packages/apt.txt): the native libraries the venv loads (cairo, pango, xcb), what the wlroots and Wayland backend builds need, the X utilities and the programs the keybindings, bar and autostart use. On Ubuntu 26.04, `./install.sh --system-packages` installs them.
@@ -63,6 +63,7 @@ Useful flags:
 |---|---|
 | `--system-packages` | First run `sudo apt-get update` and `sudo apt-get install` with every package in [`packages/apt.txt`](packages/apt.txt). The names target Ubuntu 26.04, and apt asks before it installs. It fails without `apt-get`. Without the flag, apt is never touched. |
 | `--nerd-font` | Install `CaskaydiaCove Nerd Font` into `~/.local/share/fonts` (no `sudo`). It downloads a pinned Nerd Fonts release, refuses it unless the SHA-256 matches, and is skipped when `fc-list` already finds the font. |
+| `--fonts` | Install Inter (its static files, which Pango matches as `Inter Medium` and `Inter Semibold`) and JetBrains Mono into `~/.local/share/fonts` (no `sudo`), the same way: pinned downloads, SHA-256 checked, each skipped when `fc-list` already finds it. Needs `unzip`. |
 | `--dev` | Also install the dev tools (`ruff`, `mypy`, `pytest`, `pytest-asyncio`, `pre-commit`). Without it they are removed. |
 | `--force` | Recreate the virtual environment. The old one is moved to `.venv.bak` while the new one is synced, restored if the sync or the Wayland backend build fails, and deleted once both succeed. |
 | `--skip-session` | Don't write the Wayland session entry (no `sudo`). It replaces `--skip-xsession`, which now stops the run with a message naming the new flag. |
@@ -271,7 +272,7 @@ The scratchpad terminal already reads its colour file. kitty, rofi and mako conf
 |---|---|---|
 | kitty | `~/.config/kitty/kitty.conf` | `include qtile-theme.conf` (at the end) |
 | rofi | `~/.config/rofi/config.rasi` | `@theme "qtile"` (at the end) |
-| mako | `~/.config/mako/config` | `include=~/.config/mako/qtile-theme` (first line) |
+| mako | `~/.config/mako/config` | `include=~/.config/mako/qtile-theme` (first line; the shipped config already has it) |
 
 mako does not start when the file its `include` names is missing, so add that line only once the file exists. Qt apps follow the Kvantum theme once Qt uses Kvantum (`QT_QPA_PLATFORMTHEME=qt5ct` with the kvantum style).
 

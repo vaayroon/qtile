@@ -29,7 +29,7 @@ UV_INSTALL_CMD = "curl -LsSf https://astral.sh/uv/install.sh | sh"
 # External tools install.sh needs besides bash builtins (--skip-session path).
 TOOLS = ("dirname", "cat", "rm", "mv", "cp", "mkdir", "chmod", "readlink")
 # Real tools the --nerd-font step needs (curl and fontconfig are faked).
-FONT_TOOLS = ("mktemp", "tar", "xz", "sha256sum")
+FONT_TOOLS = ("mktemp", "tar", "xz", "gzip", "unzip", "find", "sha256sum")
 
 # Fake uv: records its call and fabricates a venv the way a real sync would,
 # including the pyvenv.cfg ``home`` of the interpreter it was told to use
@@ -103,24 +103,34 @@ exit 1
 """
 
 # Fake curl: records its arguments; with FAKE_CURL_SOURCE it "downloads" that
-# file to the -o path, with FAKE_CURL_FAIL it fails like a network error.
+# file to the -o path, with FAKE_CURL_DIR the file named like the URL's last
+# part, and with FAKE_CURL_FAIL it fails like a network error.
 FAKE_CURL = f"""#!{BASH}
 printf '%s\\n' "$*" >> "$FAKEBIN_LOG/curl.called"
 [[ -z "${{FAKE_CURL_FAIL:-}}" ]] || exit 22
-out=""
+out="" url=""
 while [[ $# -gt 0 ]]; do
-    if [[ "$1" == "-o" ]]; then out="$2"; fi
+    if [[ "$1" == "-o" ]]; then out="$2"; shift; else url="$1"; fi
     shift
 done
-if [[ -n "${{FAKE_CURL_SOURCE:-}}" && -n "$out" ]]; then
+if [[ -n "${{FAKE_CURL_DIR:-}}" && -n "$out" ]]; then
+    cp "$FAKE_CURL_DIR/${{url##*/}}" "$out"
+elif [[ -n "${{FAKE_CURL_SOURCE:-}}" && -n "$out" ]]; then
     cp "$FAKE_CURL_SOURCE" "$out"
 fi
 exit 0
 """
 
 # Fake fontconfig: fc-list prints FAKE_FC_LIST (the font is "installed" when
-# it is not empty); fc-cache records the directory it was asked to scan.
+# it is not empty), or with FAKE_FC_FAMILIES (one per line) the family asked
+# for when it is listed; fc-cache records the directory it was asked to scan.
 FAKE_FC_LIST = f"""#!{BASH}
+if [[ -n "${{FAKE_FC_FAMILIES:-}}" ]]; then
+    while IFS= read -r family; do
+        [[ "$family" == "$1" ]] && printf '%s\\n' "$family"
+    done <<< "$FAKE_FC_FAMILIES"
+    exit 0
+fi
 printf '%s' "${{FAKE_FC_LIST:-}}"
 """
 
@@ -719,7 +729,7 @@ def test_mako_config_times_out_normal_notifications_but_keeps_critical_ones() ->
             key, value = line.split("=", 1)
             sections[current][key] = value
     assert sections == {
-        "": {"default-timeout": "5000"},
+        "": {"include": "~/.config/mako/qtile-theme", "default-timeout": "5000"},
         "[urgency=critical]": {"default-timeout": "0"},
     }
 
@@ -746,6 +756,33 @@ def test_a_different_mako_config_is_kept_with_a_warning(sandbox: Sandbox) -> Non
     assert "differs from src/assets/mako/config; kept it" in line
     # The portal config was installed fresh, so it has no warning of its own.
     assert "qtile-portals.conf differs" not in result.stdout
+
+
+def test_mako_config_takes_the_theme_colours_first() -> None:
+    # Global options only work before the first [section].
+    settings = [
+        line
+        for line in MAKO_CONF.read_text().splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    assert settings[0] == "include=~/.config/mako/qtile-theme"
+
+
+def test_an_empty_theme_file_is_written_for_mako_to_include(sandbox: Sandbox) -> None:
+    # mako does not start when a file it includes is missing.
+    config_home = sandbox.root / "xdg-config"
+    result = sandbox.run(env_extra={"XDG_CONFIG_HOME": str(config_home)})
+    assert result.returncode == 0, result.stderr
+    assert (config_home / "mako" / "qtile-theme").read_text() == ""
+
+
+def test_the_mako_theme_file_written_by_a_switch_is_kept(sandbox: Sandbox) -> None:
+    theme = sandbox.home / ".config" / "mako" / "qtile-theme"
+    theme.parent.mkdir(parents=True)
+    theme.write_text("background-color=#1D2025\n")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert theme.read_text() == "background-color=#1D2025\n"
 
 
 def test_apt_list_drops_the_x_server_the_wayland_session_no_longer_needs() -> None:
@@ -1359,6 +1396,139 @@ def test_shipped_package_list_has_the_font_tools(package: str) -> None:
     assert package in _shipped_packages()
 
 
+# --- Inter and JetBrains Mono (--fonts) ----------------------------------------
+
+PINNED_INTER_URL = re.compile(
+    r'^INTER_URL="(https://github\.com/rsms/inter/releases/download/'
+    r'v[0-9.]+/Inter-[0-9.]+\.zip)"$',
+    re.MULTILINE,
+)
+PINNED_INTER_SHA = re.compile(r'^INTER_SHA256="([0-9a-f]{64})"$', re.MULTILINE)
+PINNED_MONO_URL = re.compile(
+    r'^JETBRAINS_MONO_URL="(https://github\.com/JetBrains/JetBrainsMono/'
+    r'archive/[0-9a-f]{40}\.tar\.gz)"$',
+    re.MULTILINE,
+)
+PINNED_MONO_SHA = re.compile(r'^JETBRAINS_MONO_SHA256="([0-9a-f]{64})"$', re.MULTILINE)
+
+
+def _repin(
+    sandbox: Sandbox, pattern: re.Pattern[str], name: str, archive: Path
+) -> None:
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    script = sandbox.repo / "install.sh"
+    text, count = pattern.subn(f'{name}="{digest}"', script.read_text())
+    assert count == 1
+    script.write_text(text)
+
+
+def _fonts_archives(sandbox: Sandbox, pin: bool = True) -> dict[str, str]:
+    """Inter's zip and JetBrains Mono's tarball, laid out like upstream's."""
+    import zipfile
+
+    served = sandbox.root / "served"
+    served.mkdir()
+    script = INSTALL_SH.read_text()
+    inter_url = PINNED_INTER_URL.search(script)
+    mono_url = PINNED_MONO_URL.search(script)
+    assert inter_url and mono_url
+
+    inter = served / inter_url.group(1).rsplit("/", 1)[1]
+    with zipfile.ZipFile(inter, "w") as archive:
+        archive.writestr("extras/ttf/Inter-Medium.ttf", "inter medium\n")
+        archive.writestr("extras/ttf/Inter-SemiBold.ttf", "inter semibold\n")
+        archive.writestr("extras/ttf/InterDisplay-Medium.ttf", "display\n")
+        archive.writestr("InterVariable.ttf", "variable\n")
+
+    top = sandbox.root / "mono-src" / "JetBrainsMono-abc"
+    (top / "fonts" / "ttf").mkdir(parents=True)
+    (top / "fonts" / "ttf" / "JetBrainsMono-Regular.ttf").write_text("mono\n")
+    (top / "fonts" / "ttf" / "JetBrainsMonoNL-Regular.ttf").write_text("nl\n")
+    mono = served / mono_url.group(1).rsplit("/", 1)[1]
+    subprocess.run(
+        ["tar", "-czf", str(mono), "-C", str(top.parent), top.name],
+        check=True,
+        timeout=30,
+    )
+    if pin:
+        _repin(sandbox, PINNED_INTER_SHA, "INTER_SHA256", inter)
+        _repin(sandbox, PINNED_MONO_SHA, "JETBRAINS_MONO_SHA256", mono)
+    return {"FAKE_CURL_DIR": str(served)}
+
+
+def _fonts_home(sandbox: Sandbox) -> Path:
+    return sandbox.home / ".local/share/fonts"
+
+
+def test_fonts_installs_the_static_inter_and_jetbrains_mono(sandbox: Sandbox) -> None:
+    result = sandbox.run("--fonts", env_extra=_fonts_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+
+    fonts = _fonts_home(sandbox)
+    # Pango matches "Inter Medium" only on the static files; the variable font
+    # is a family of its own ("Inter Variable").
+    assert sorted(p.name for p in (fonts / "Inter").iterdir()) == [
+        "Inter-Medium.ttf",
+        "Inter-SemiBold.ttf",
+    ]
+    assert sorted(p.name for p in (fonts / "JetBrainsMono").iterdir()) == [
+        "JetBrainsMono-Regular.ttf"
+    ]
+    assert sorted(p.name for p in fonts.iterdir()) == ["Inter", "JetBrainsMono"]
+    curls = (sandbox.log / "curl.called").read_text().splitlines()
+    script = INSTALL_SH.read_text()
+    assert [line.split()[-1] for line in curls] == [
+        PINNED_INTER_URL.search(script).group(1),
+        PINNED_MONO_URL.search(script).group(1),
+    ]
+    assert all("--proto =https" in line for line in curls)
+    assert (sandbox.log / "fc-cache.args").read_text().splitlines() == [
+        f"-f {fonts / 'Inter'}",
+        f"-f {fonts / 'JetBrainsMono'}",
+    ]
+
+
+def test_fonts_skips_a_font_that_is_already_installed(sandbox: Sandbox) -> None:
+    env = _fonts_archives(sandbox) | {"FAKE_FC_FAMILIES": "Inter"}
+    result = sandbox.run("--fonts", env_extra=env)
+    assert result.returncode == 0, result.stderr
+    assert "Inter is already installed — skipping (--fonts)" in result.stdout
+    assert not (_fonts_home(sandbox) / "Inter").exists()
+    assert (_fonts_home(sandbox) / "JetBrainsMono").is_dir()
+
+
+def test_fonts_checksum_mismatch_installs_nothing(sandbox: Sandbox) -> None:
+    result = sandbox.run("--fonts", env_extra=_fonts_archives(sandbox, pin=False))
+    assert result.returncode != 0
+    assert "Checksum mismatch" in result.stderr
+    assert list(_fonts_home(sandbox).iterdir()) == []  # temp dir removed
+
+
+@pytest.mark.parametrize("tool", ["unzip", "gzip", "curl", "fc-list"])
+def test_fonts_missing_tool_fails_naming_it(sandbox: Sandbox, tool: str) -> None:
+    (sandbox.fakebin / tool).unlink()
+    result = sandbox.run("--fonts", env_extra=_fonts_archives(sandbox))
+    assert result.returncode != 0
+    assert f"--fonts needs {tool}" in result.stderr
+    assert not (_fonts_home(sandbox) / "Inter").exists()
+
+
+def test_fonts_pins_are_https_downloads_with_a_sha256() -> None:
+    script = INSTALL_SH.read_text()
+    for pattern in (
+        PINNED_INTER_URL,
+        PINNED_INTER_SHA,
+        PINNED_MONO_URL,
+        PINNED_MONO_SHA,
+    ):
+        assert pattern.search(script), pattern.pattern
+
+
+@pytest.mark.parametrize("package", ["unzip", "gzip"])
+def test_shipped_package_list_has_the_fonts_tools(package: str) -> None:
+    assert package in _shipped_packages()
+
+
 # --- Script text --------------------------------------------------------------
 
 
@@ -1408,4 +1578,5 @@ def test_usage_documents_uv_force_backup_and_the_default_interpreter(
     assert "--skip-xsession" not in result.stdout
     assert "--system-packages" in result.stdout
     assert "--nerd-font" in result.stdout
+    assert "--fonts" in result.stdout
     assert "pip" not in result.stdout.lower()

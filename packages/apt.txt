@@ -108,7 +108,10 @@ libnotify-bin
 # newer than Ubuntu's: docs/setup/ubuntu.md > Passwords
 wtype
 
-# install.sh --nerd-font: download, verify, unpack and register the font
+# install.sh --nerd-font and --fonts: download, verify, unpack and register
+# the fonts (Inter ships a zip, JetBrains Mono a tar.gz)
 curl
 xz-utils
+gzip
+unzip
 fontconfig
