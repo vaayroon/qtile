@@ -405,7 +405,17 @@ chmod +x "$SCRATCHPAD_TOGGLE" 2>/dev/null || true
 # final mv is an atomic rename on the same filesystem. No sudo: fonts are per
 # user. A font fontconfig already knows is skipped.
 CLEANUP=()
-trap 'rm -rf "${CLEANUP[@]}"' EXIT
+# Set while MacTahoe's GTK installer may have replaced the switcher app (see
+# step 6): the folder where the copies you had are saved.
+SWITCHER_SAVED=""
+on_exit() {
+    [[ -z "$SWITCHER_SAVED" ]] || restore_switcher
+    rm -rf "${CLEANUP[@]}"
+}
+trap on_exit EXIT
+# Without these, a Ctrl-C or kill could end bash without running on_exit.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Dies naming the first tool the option needs that is missing.
 #   $1 option   $2... tools
@@ -511,6 +521,33 @@ MACTAHOE_GTK=(MacTahoe-Dark MacTahoe-Light MacTahoe-Dark-purple MacTahoe-Light-p
 MACTAHOE_ICONS=(MacTahoe MacTahoe-dark MacTahoe-purple MacTahoe-purple-dark
     MacTahoe-nord MacTahoe-nord-dark)
 
+SWITCHER_FILES=("${HOME}/.local/bin/gnome-theme-switcher"
+    "${HOME}/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop")
+
+# Puts back the switcher files saved in SWITCHER_SAVED and removes the ones
+# that were not there. Each is replaced in one rename, so a failed copy never
+# leaves you without your file.
+restore_switcher() {
+    local file saved next
+    for file in "${SWITCHER_FILES[@]}"; do
+        saved="${SWITCHER_SAVED}/${file##*/}"
+        if [[ -e "$saved" || -L "$saved" ]]; then
+            next="${file}.saved.$$"
+            if cp -a "$saved" "$next" && mv -fT "$next" "$file"; then
+                :
+            else
+                rm -f "$next"
+                # Keep the temp dirs, so the saved copy is not deleted on exit.
+                CLEANUP=()
+                warn "Could not put back ${file}; MacTahoe's version is in its place. Your copy is at ${saved}."
+            fi
+        else
+            rm -f "$file"
+        fi
+    done
+    SWITCHER_SAVED=""
+}
+
 # Prints each MacTahoe theme that is not installed yet, one per line.
 missing_desktop_themes() {
     local name
@@ -575,15 +612,15 @@ if [[ "$DESKTOP_THEMES" == true ]]; then
 
         # The switcher app the GTK installer copies before it builds anything:
         # a copy you already had is saved and put back, a new one is removed,
-        # whether the installer succeeds or not.
-        switcher_files=("${HOME}/.local/bin/gnome-theme-switcher"
-            "${HOME}/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop")
+        # whether the installer succeeds, fails or is interrupted (on_exit).
         mkdir "${themes_tmp}/switcher"
-        for file in "${switcher_files[@]}"; do
+        for file in "${SWITCHER_FILES[@]}"; do
             if [[ -e "$file" || -L "$file" ]]; then
-                cp -a "$file" "${themes_tmp}/switcher/${file##*/}"
+                cp -a "$file" "${themes_tmp}/switcher/${file##*/}" \
+                    || die "Could not save ${file}; no theme was installed."
             fi
         done
+        SWITCHER_SAVED="${themes_tmp}/switcher"
 
         log "Installing the MacTahoe GTK themes into ${THEMES_HOME}"
         # Two runs: one run installs every combination of its options. -o normal
@@ -596,13 +633,7 @@ if [[ "$DESKTOP_THEMES" == true ]]; then
           && PATH="$guarded_path" "$BASH" ./install.sh \
               -d "$THEMES_HOME" -o normal -t blue -s nord </dev/null ) \
             || gtk_status=$?
-        for file in "${switcher_files[@]}"; do
-            saved="${themes_tmp}/switcher/${file##*/}"
-            rm -f "$file"
-            if [[ -e "$saved" || -L "$saved" ]]; then
-                cp -a "$saved" "$file"
-            fi
-        done
+        restore_switcher
         [[ "$gtk_status" -eq 0 ]] \
             || die "MacTahoe's GTK installer failed (exit ${gtk_status}). It sends its errors to a log it deletes on exit, so the reason is not shown here; check that sassc, glib-compile-resources and xmllint run."
 

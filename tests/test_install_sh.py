@@ -1602,13 +1602,25 @@ ICON_THEMES = (
 # build tool is missing.
 FAKE_GTK_INSTALL = """
 printf '%s\\n' "$*" >> "$FAKEBIN_LOG/gtk-install.args"
-printf '%s\\n' "${TERM:-}" >> "$FAKEBIN_LOG/gtk-install.term"
+# The exported TERM, as setterm would see it (bash sets its own TERM).
+printf '%s\\n' "$(printenv TERM)" >> "$FAKEBIN_LOG/gtk-install.term"
 sudo true && printf 'sudo ran\\n' >> "$FAKEBIN_LOG/gtk-install.sudo"
-# Like upstream: the switcher app is copied before the themes are built.
+# Like upstream's install_app: the switcher app is removed (a link itself,
+# not its target) and copied before the themes are built.
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
-printf 'new\\n' > "$HOME/.local/bin/gnome-theme-switcher"
-printf 'new\\n' > "$HOME/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop"
+for file in "$HOME/.local/bin/gnome-theme-switcher" \\
+        "$HOME/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop"; do
+    rm -rf "$file"
+    printf 'new\\n' > "$file"
+done
 [[ -z "${FAKE_GTK_FAIL:-}" ]] || exit 3
+# Ctrl-C in the middle of the build: SIGINT to install.sh, the parent of
+# the subshell that runs this installer.
+if [[ -n "${FAKE_GTK_SIGNAL:-}" ]]; then
+    read -r _ _ _ install_sh _ < "/proc/$PPID/stat"
+    kill -INT "$install_sh"
+    exit 130
+fi
 dest="$2"
 if [[ "$*" == *"-s nord"* ]]; then
     names=(MacTahoe-Dark-blue-nord MacTahoe-Light-blue-nord)
@@ -1620,6 +1632,7 @@ for name in "${names[@]}"; do mkdir -p "$dest/$name/gtk-3.0"; done
 
 FAKE_ICONS_INSTALL = """
 printf '%s\\n' "$*" >> "$FAKEBIN_LOG/icons-install.args"
+printf '%s\\n' "$(printenv TERM)" >> "$FAKEBIN_LOG/icons-install.term"
 dest="$2"
 for name in MacTahoe MacTahoe-light MacTahoe-dark MacTahoe-purple \\
         MacTahoe-purple-light MacTahoe-purple-dark MacTahoe-nord \\
@@ -1679,6 +1692,10 @@ def _theme_archives(sandbox: Sandbox, pin: bool = True) -> dict[str, str]:
     script.write_text(text)
     for tool in BUILD_TOOLS:
         _write_executable(sandbox.fakebin / tool, f"#!{BASH}\nexit 0\n")
+    printenv = shutil.which("printenv")
+    assert printenv
+    if not (sandbox.fakebin / "printenv").exists():
+        (sandbox.fakebin / "printenv").symlink_to(printenv)
     return {"FAKE_CURL_DIR": str(served)}
 
 
@@ -1777,6 +1794,46 @@ def test_desktop_themes_gives_the_installers_a_terminal_type(sandbox: Sandbox) -
     result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
     assert result.returncode == 0, result.stderr
     assert _logged(sandbox, "gtk-install.term") == ["dumb", "dumb"]
+    assert _logged(sandbox, "icons-install.term") == ["dumb"]
+
+
+def test_desktop_themes_keeps_your_terminal_type(sandbox: Sandbox) -> None:
+    env = _theme_archives(sandbox) | {"TERM": "xterm-kitty"}
+    result = sandbox.run("--desktop-themes", env_extra=env)
+    assert result.returncode == 0, result.stderr
+    assert _logged(sandbox, "gtk-install.term") == ["xterm-kitty", "xterm-kitty"]
+
+
+def test_desktop_themes_keeps_a_switcher_you_linked_from_elsewhere(
+    sandbox: Sandbox,
+) -> None:
+    target = sandbox.root / "dotfiles" / "gnome-theme-switcher"
+    target.parent.mkdir()
+    target.write_text("mine\n")
+    link = sandbox.home / ".local/bin/gnome-theme-switcher"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(target)
+
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+
+    assert result.returncode == 0, result.stderr
+    assert link.is_symlink() and link.resolve() == target
+    assert target.read_text() == "mine\n"
+
+
+def test_desktop_themes_puts_your_switcher_back_when_interrupted(
+    sandbox: Sandbox,
+) -> None:
+    switcher = sandbox.home / ".local/bin/gnome-theme-switcher"
+    switcher.parent.mkdir(parents=True)
+    switcher.write_text("mine\n")
+    env = _theme_archives(sandbox) | {"FAKE_GTK_SIGNAL": "1"}
+
+    result = sandbox.run("--desktop-themes", env_extra=env)
+
+    assert result.returncode == 130
+    assert switcher.read_text() == "mine\n"
+    assert _logged(sandbox, "icons-install.args") == []
 
 
 def test_desktop_themes_refuses_an_archive_with_an_unexpected_layout(
