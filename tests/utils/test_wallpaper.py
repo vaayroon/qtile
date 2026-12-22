@@ -87,13 +87,60 @@ def test_the_glow_fades_out_without_a_hard_edge(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("width", "height"), [(1920, 1080), (2560, 1080), (1080, 1920)]
+    ("width", "height", "points"),
+    [
+        # Wider than 16:9: the full width shows and the top and bottom are cut.
+        (2560, 1080, [(420, 860), (1650, 300), (1300, 900)]),
+        # Portrait: the full height shows and the sides are cut.
+        (1080, 1920, [(1000, 300), (1200, 950), (700, 1050)]),
+    ],
+    ids=["ultrawide", "portrait"],
 )
-def test_every_monitor_shape_is_filled(tmp_path, width, height):
+def test_other_monitor_shapes_are_covered_like_the_mockup(
+    tmp_path, width, height, points
+):
+    reference = wallpaper.wallpaper_path(NORD_DARK, 1920, 1080, cache_dir=tmp_path)
     path = wallpaper.wallpaper_path(NORD_DARK, width, height, cache_dir=tmp_path)
 
+    assert reference is not None
     assert path is not None
     assert _size(path) == (width, height)
+    scale = max(width / 1920, height / 1080)
+    left, top = (width - 1920 * scale) / 2, (height - 1080 * scale) / 2
+    for x, y in points:
+        seen = _pixel(path, round(left + x * scale), round(top + y * scale))
+        assert _distance(seen, _pixel(reference, x, y)) <= 3, (x, y)
+
+
+def test_the_waves_have_edges(tmp_path):
+    path = wallpaper.wallpaper_path(NORD_DARK, 1920, 1080, cache_dir=tmp_path)
+
+    assert path is not None
+    # Both waves start at the left edge, at 760 and 880.
+    for y in (760, 880):
+        above, below = _pixel(path, 1, y - 4), _pixel(path, 1, y + 4)
+        assert _distance(above, below) >= 8, y
+
+
+def _tint(path: Path, x: int, y: int, base: str, glow: str) -> float:
+    """How far the pixel went from the base colour towards the glow, 0 to 1."""
+    seen, start, end = _pixel(path, x, y), _rgb(base), _rgb(glow)
+    moved = sum((s - b) * (e - b) for s, b, e in zip(seen, start, end, strict=True))
+    span = sum((e - b) ** 2 for b, e in zip(start, end, strict=True))
+    return moved / span
+
+
+def test_the_third_glow_is_stronger_on_a_light_wallpaper(tmp_path):
+    dark = wallpaper.wallpaper_path(NORD_DARK, 480, 270, cache_dir=tmp_path)
+    light = wallpaper.wallpaper_path(NORD_LIGHT, 480, 270, cache_dir=tmp_path)
+
+    assert dark is not None
+    assert light is not None
+    # The mockup: 35% on dark, 55% on light, at (1650, 300).
+    on_dark = _tint(dark, 412, 75, NORD_DARK.top, NORD_DARK.glow[2])
+    on_light = _tint(light, 412, 75, NORD_LIGHT.top, NORD_LIGHT.glow[2])
+    assert on_dark == pytest.approx(0.35, abs=0.05)
+    assert on_light == pytest.approx(0.55, abs=0.05)
 
 
 def test_a_wallpaper_already_drawn_is_not_drawn_again(tmp_path, monkeypatch):
@@ -178,6 +225,34 @@ def test_a_wallpaper_that_cannot_be_written_is_logged_and_leaves_nothing(
     assert path is None
     assert "wallpaper" in caplog_qtile.text
     assert sorted(p.name for p in tmp_path.iterdir()) == ["blocked"]
+
+
+def test_no_home_directory_gives_no_wallpaper(monkeypatch, caplog_qtile):
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+
+    def no_home():
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(Path, "home", no_home)
+
+    assert wallpaper.wallpaper_path(NORD_DARK, 48, 27) is None
+    assert "home directory" in caplog_qtile.text
+
+
+def test_a_failed_cleanup_still_gives_no_wallpaper(tmp_path, monkeypatch, caplog_qtile):
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("cairo failed")
+
+    def read_only(_path):
+        raise PermissionError("read-only file system")
+
+    monkeypatch.setattr(wallpaper, "render", broken)
+    monkeypatch.setattr(wallpaper.os, "unlink", read_only)
+
+    path = wallpaper.wallpaper_path(NORD_DARK, 48, 27, cache_dir=tmp_path)
+
+    assert path is None
+    assert "cairo failed" in caplog_qtile.text
 
 
 def test_a_failed_drawing_leaves_no_temporary_file(tmp_path, monkeypatch, caplog_qtile):

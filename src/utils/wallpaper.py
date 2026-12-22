@@ -16,6 +16,7 @@ config-time helpers, ``wallpaper_path`` never raises: without a file the
 screen keeps its solid ``screen_bg`` colour.
 """
 
+import contextlib
 import hashlib
 import logging
 import math
@@ -67,28 +68,34 @@ def wallpaper_path(
     wallpaper: Wallpaper, width: int, height: int, *, cache_dir: Path | None = None
 ) -> Path | None:
     """The file to show on a monitor of this size, or None. Never raises."""
-    if wallpaper.image is not None:
-        return _image(wallpaper.image)
-    directory = cache_dir if cache_dir is not None else _default_cache_dir()
+    try:
+        if wallpaper.image is not None:
+            return _image(wallpaper.image)
+        directory = cache_dir if cache_dir is not None else _default_cache_dir()
+        return _cached(wallpaper, width, height, directory)
+    except Exception as error:
+        logger.warning("wallpaper: cannot draw the wallpaper: %s", error)
+        return None
+
+
+def _cached(wallpaper: Wallpaper, width: int, height: int, directory: Path) -> Path:
+    """The cached PNG, drawn first when missing; raises when it cannot be."""
     path = directory / f"{_name(wallpaper, width, height)}.png"
     if path.is_file():
         return path
-    temporary: str | None = None
+    directory.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(
+        dir=directory, prefix=".wallpaper-", suffix=".png"
+    )
+    os.close(handle)
     try:
-        directory.mkdir(parents=True, exist_ok=True)
-        handle, temporary = tempfile.mkstemp(
-            dir=directory, prefix=".wallpaper-", suffix=".png"
-        )
-        os.close(handle)
         render(wallpaper, width, height, Path(temporary))
         os.replace(temporary, path)
-        temporary = None
-    except Exception as error:
-        logger.warning("wallpaper: cannot draw %s: %s", path, error)
-        return None
-    finally:
-        if temporary is not None:
-            Path(temporary).unlink(missing_ok=True)
+    except BaseException:
+        # A failed cleanup must not hide why the drawing failed.
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+        raise
     return path
 
 
