@@ -100,6 +100,38 @@ def test_kvantum_config_names_the_theme():
     assert dt.kvantum_config("MacTahoeDark") == "[General]\ntheme=MacTahoeDark\n"
 
 
+def test_kvantum_config_changes_only_the_theme_line():
+    # kvantummanager keeps per-app themes in the same file.
+    existing = "[General]\ntheme=KvGnome\nother=1\n\n[Applications]\nKvFlat=vlc\n"
+
+    assert dt.kvantum_config("MacTahoe", existing) == (
+        "[General]\ntheme=MacTahoe\nother=1\n\n[Applications]\nKvFlat=vlc\n"
+    )
+
+
+def test_kvantum_config_adds_the_theme_to_a_file_without_it():
+    assert dt.kvantum_config("MacTahoe", "[Applications]\nKvFlat=vlc\n") == (
+        "[General]\ntheme=MacTahoe\n\n[Applications]\nKvFlat=vlc\n"
+    )
+    assert dt.kvantum_config("MacTahoe", "[General]\nother=1\n") == (
+        "[General]\ntheme=MacTahoe\nother=1\n"
+    )
+
+
+def test_the_plan_keeps_the_rest_of_the_kvantum_config(shipped, tmp_path):
+    palette, desktop = _look(shipped, "nord", "dark")
+    config = tmp_path / "Kvantum" / "kvantum.kvconfig"
+    config.parent.mkdir()
+    config.write_text("[General]\ntheme=KvGnome\n\n[Applications]\nKvFlat=vlc\n")
+
+    plan = dt.plan(palette, desktop, "dark", tmp_path, _everything_installed)
+
+    (kvantum,) = [f for f in plan.files if f.path == config]
+    assert kvantum.text == (
+        "[General]\ntheme=MacTahoeDark\n\n[Applications]\nKvFlat=vlc\n"
+    )
+
+
 # --- the plan ----------------------------------------------------------------
 
 
@@ -200,6 +232,9 @@ def test_installed_finds_each_kind_where_it_lives(data_dirs):
     (data_dirs / "data" / "icons" / "Cursor1" / "cursors").mkdir(parents=True)
     _touch(data_dirs / "config" / "Kvantum" / "Kv1" / "Kv1.kvconfig")
     _touch(data_dirs / "system" / "Kvantum" / "Kv2" / "Kv2.kvconfig")
+    # MacTahoe ships its dark variant inside the base theme's directory.
+    _touch(data_dirs / "config" / "Kvantum" / "MacTahoe" / "MacTahoeDark.kvconfig")
+    (data_dirs / "config" / "Kvantum" / "Empty").mkdir()
 
     found = dt.installed
 
@@ -207,6 +242,9 @@ def test_installed_finds_each_kind_where_it_lives(data_dirs):
     assert found("icons", "Icons1")
     assert found("cursor", "Cursor1")
     assert found("kvantum", "Kv1") and found("kvantum", "Kv2")
+    assert found("kvantum", "MacTahoeDark")
+    assert not found("kvantum", "MacTahoe")
+    assert not found("kvantum", "Empty")
     assert not found("gtk", "Icons1")
     assert not found("cursor", "Icons1")
     assert not found("icons", "Missing")
@@ -252,6 +290,23 @@ def test_apply_reports_failures_and_keeps_going(tmp_path):
     assert "false" in failures[1]
 
 
-def test_run_command_reports_a_missing_program():
+def test_run_command_reports_a_missing_program_and_a_failing_one():
     assert dt.run_command(("no-such-program-for-qtile-tests",)) is False
+    assert dt.run_command(("false",)) is False
     assert dt.run_command(("true",)) is True
+
+
+def test_apply_writes_through_a_symlinked_file(tmp_path):
+    # A config kept in a dotfiles repo and linked into ~/.config stays linked.
+    dotfiles = tmp_path / "dotfiles" / "kvantum.kvconfig"
+    dotfiles.parent.mkdir()
+    dotfiles.write_text("old")
+    link = tmp_path / "config" / "kvantum.kvconfig"
+    link.parent.mkdir()
+    link.symlink_to(dotfiles)
+    plan = dt.Plan(files=(dt.GeneratedFile(link, "new"),), commands=(), skipped=())
+
+    assert dt.apply(plan, lambda _argv: True) == []
+
+    assert link.is_symlink()
+    assert dotfiles.read_text() == "new"

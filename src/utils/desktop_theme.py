@@ -2,9 +2,10 @@
 
 Each app keeps its own config; this module only writes files of its own that
 those configs include (``qtile-theme.conf`` for kitty, ``qtile-theme`` for
-mako, the ``qtile`` rofi theme) plus Kvantum's one-line choice, and plans the
-``gsettings`` calls for GTK. A GTK, icon, cursor or Kvantum theme that is not
-installed is skipped, since naming a missing theme breaks the apps' look.
+mako, the ``qtile`` rofi theme), changes only the theme line of Kvantum's
+config, and plans the ``gsettings`` calls for GTK. A GTK, icon, cursor or
+Kvantum theme that is not installed is skipped, since naming a missing theme
+breaks the apps' look.
 
 Like ``utils.themes``, it does not import libqtile, so a command can use it
 outside Qtile.
@@ -155,9 +156,29 @@ element-text, element-icon {{
 """
 
 
-def kvantum_config(theme: str) -> str:
-    """Kvantum's choice of theme, as kvantummanager writes it."""
-    return f"[General]\ntheme={theme}\n"
+def kvantum_config(theme: str, existing: str = "") -> str:
+    """Kvantum's config with ``theme`` chosen; the rest of ``existing`` stays.
+
+    kvantummanager keeps per-application themes in the same file, so only the
+    ``theme=`` line of ``[General]`` changes.
+    """
+    lines = existing.splitlines()
+    try:
+        start = lines.index("[General]")
+    except ValueError:
+        rest = f"\n{existing}" if existing else ""
+        return f"[General]\ntheme={theme}\n{rest}"
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].startswith("[")),
+        len(lines),
+    )
+    for i in range(start + 1, end):
+        if lines[i].startswith("theme="):
+            lines[i] = f"theme={theme}"
+            break
+    else:
+        lines.insert(start + 1, f"theme={theme}")
+    return "\n".join(lines) + "\n"
 
 
 def _home() -> Path:
@@ -183,7 +204,16 @@ def installed(kind: str, name: str) -> bool:
     if kind == "kvantum":
         config = _xdg("XDG_CONFIG_HOME", _home() / ".config")
         roots = [config / "Kvantum", *(d / "Kvantum" for d in _data_dirs())]
-        return any((root / name).is_dir() for root in roots)
+        # A dark variant may sit in its base theme's directory, as MacTahoe's
+        # MacTahoeDark.kvconfig does in MacTahoe/.
+        folders = [name]
+        if name.endswith("Dark"):
+            folders.append(name.removesuffix("Dark"))
+        return any(
+            (root / folder / f"{name}.kvconfig").is_file()
+            for root in roots
+            for folder in folders
+        )
     roots = [_home() / ".icons", *(d / "icons" for d in _data_dirs())]
     if kind == "cursor":
         return any((root / name / "cursors").is_dir() for root in roots)
@@ -225,11 +255,13 @@ def plan(
         else:
             skipped.append(f"{label} {name}")
     if is_installed("kvantum", desktop.kvantum_theme):
+        kvantum = config_home / "Kvantum" / "kvantum.kvconfig"
+        try:
+            existing = kvantum.read_text()
+        except OSError:
+            existing = ""
         files.append(
-            GeneratedFile(
-                config_home / "Kvantum" / "kvantum.kvconfig",
-                kvantum_config(desktop.kvantum_theme),
-            )
+            GeneratedFile(kvantum, kvantum_config(desktop.kvantum_theme, existing))
         )
     else:
         skipped.append(f"Kvantum theme {desktop.kvantum_theme}")
@@ -237,7 +269,12 @@ def plan(
 
 
 def _write(path: Path, text: str) -> None:
-    """Replace ``path`` in one step, so an app never reads half a file."""
+    """Replace ``path`` in one step, so an app never reads half a file.
+
+    A symlink (a config kept in a dotfiles repo) stays: its target is replaced.
+    """
+    if path.is_symlink():
+        path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
