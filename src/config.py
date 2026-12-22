@@ -12,7 +12,7 @@ from modules import (
 )
 from modules.inputs import init_input_rules
 from modules.screens import generate_screens_module
-from settings import POPUP_WM_CLASS, extension_defaults, widget_defaults
+from settings import POPUP_WM_CLASS, cursor_theme, extension_defaults, widget_defaults
 from utils.env import prepend_user_bin
 from utils.window_match import from_process
 
@@ -44,6 +44,7 @@ follow_mouse_focus = True
 bring_front_click = False  # a clicked float is raised by modules/hooks.py
 floats_kept_above = True
 cursor_warp = False
+wl_xcursor_theme = cursor_theme
 
 floating_layout = layout.Floating(
     float_rules=[

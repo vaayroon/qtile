@@ -370,3 +370,41 @@ def test_config_puts_the_user_bin_first_on_path(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert _output_lines(result) == [str(tmp_path / ".local" / "bin")]
+
+
+CURSOR_SCRIPT = """
+import dotenv
+dotenv.dotenv_values = lambda *a, **k: {}
+
+import sys
+sys.path.insert(0, "src")
+
+import config
+
+print(config.wl_xcursor_theme)
+"""
+
+
+@pytest.mark.parametrize(
+    ("installed", "expected"), [(True, "MacTahoe-cursors"), (False, "None")]
+)
+def test_qtile_draws_the_theme_cursor_when_installed(tmp_path, installed, expected):
+    env = _headless_env(tmp_path)
+    env["XDG_DATA_HOME"] = str(tmp_path / "data")
+    env["XDG_DATA_DIRS"] = str(tmp_path / "system")
+    if installed:
+        (tmp_path / "data" / "icons" / "MacTahoe-cursors" / "cursors").mkdir(
+            parents=True
+        )
+
+    result = subprocess.run(
+        [sys.executable, "-c", CURSOR_SCRIPT],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert _output_lines(result)[-1] == expected

@@ -5,6 +5,7 @@ from typing import Any
 
 from dotenv import dotenv_values
 
+from utils.desktop_theme import installed
 from utils.themes import active_look
 
 # Same logger object qtile configures, without importing libqtile.
@@ -47,6 +48,14 @@ def popup_terminal(command: str) -> str:
 # The desktop's colours, by role, from the saved theme (see utils/themes), and
 # the GTK, icon and cursor themes that match them (None for classic).
 palette, desktop = active_look()
+
+# Qtile's own pointer follows the theme's cursor when it is installed; None
+# keeps Qtile's default. Qtile applies it on every start and config reload.
+cursor_theme = (
+    desktop.cursor_theme
+    if desktop is not None and installed("cursor", desktop.cursor_theme)
+    else None
+)
 
 # Layout theme settings
 layout_theme: dict[str, Any] = {

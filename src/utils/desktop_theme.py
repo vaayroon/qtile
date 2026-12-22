@@ -196,14 +196,18 @@ def _data_dirs() -> list[Path]:
     return [home, *(Path(d) for d in system.split(":") if d)]
 
 
+def config_home() -> Path:
+    """``$XDG_CONFIG_HOME``, or ``~/.config`` when it is unset or relative."""
+    return _xdg("XDG_CONFIG_HOME", _home() / ".config")
+
+
 def installed(kind: str, name: str) -> bool:
     """Whether a GTK, icon, cursor or Kvantum theme called ``name`` exists."""
     if kind == "gtk":
         roots = [_home() / ".themes", *(d / "themes" for d in _data_dirs())]
         return any((root / name / "gtk-3.0").is_dir() for root in roots)
     if kind == "kvantum":
-        config = _xdg("XDG_CONFIG_HOME", _home() / ".config")
-        roots = [config / "Kvantum", *(d / "Kvantum" for d in _data_dirs())]
+        roots = [config_home() / "Kvantum", *(d / "Kvantum" for d in _data_dirs())]
         # A dark variant may sit in its base theme's directory, as MacTahoe's
         # MacTahoeDark.kvconfig does in MacTahoe/.
         folders = [name]
