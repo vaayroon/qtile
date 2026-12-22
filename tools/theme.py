@@ -11,6 +11,7 @@ Usage: ``.venv/bin/python tools/theme.py [--dry-run] COMMAND``
   show                   the current theme and mode
   set THEME [MODE]       switch theme; without MODE it keeps the current mode
                          when THEME has it
+  next                   switch to the next theme in the list, same mode rule
   mode light|dark|toggle switch mode and keep the theme
 
 ``--dry-run`` prints what would change and changes nothing. Exits 0 when all
@@ -20,6 +21,7 @@ the theme does not have. kitty or mako not running is reported, not a failure.
 """
 
 import argparse
+import bisect
 import logging
 import sys
 from collections.abc import Callable
@@ -62,6 +64,11 @@ class UsageError(Exception):
     pass
 
 
+def _kept_mode(theme: Theme, mode: str) -> str:
+    """``mode`` when the theme has it, else the theme's own default."""
+    return mode if mode in theme.modes else theme.default_mode
+
+
 def _target(themes: dict[str, Theme], args: argparse.Namespace) -> tuple[Theme, str]:
     current = resolve(themes, read_choice())
     if args.command == "set":
@@ -69,9 +76,13 @@ def _target(themes: dict[str, Theme], args: argparse.Namespace) -> tuple[Theme, 
         if theme is None:
             names = ", ".join(sorted(themes))
             raise UsageError(f"unknown theme {args.theme!r}; choose one of: {names}")
-        mode = args.mode or (
-            current.mode if current.mode in theme.modes else theme.default_mode
-        )
+        mode = args.mode or _kept_mode(theme, current.mode)
+    elif args.command == "next":
+        # The order `list` prints, starting over after the last one.
+        keys = sorted(themes)
+        following = bisect.bisect_right(keys, current.theme.key) % len(keys)
+        theme = themes[keys[following]]
+        mode = _kept_mode(theme, current.mode)
     else:
         theme = current.theme
         mode = args.mode
@@ -142,6 +153,7 @@ def main(argv: list[str] | None = None, run: Run = desktop_theme.run_command) ->
     set_parser = commands.add_parser("set", help="switch theme")
     set_parser.add_argument("theme")
     set_parser.add_argument("mode", nargs="?", choices=("light", "dark"))
+    commands.add_parser("next", help="switch to the next theme in the list")
     mode_parser = commands.add_parser("mode", help="switch mode")
     mode_parser.add_argument("mode", choices=("light", "dark", "toggle"))
     args = parser.parse_args(argv)

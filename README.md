@@ -276,6 +276,7 @@ Qtile reads the choice from `~/.local/state/qtile/theme.json` (`$XDG_STATE_HOME/
 ```bash
 .venv/bin/python tools/theme.py list              # * marks the current theme
 .venv/bin/python tools/theme.py set tahoe light   # without a mode it keeps the current one
+.venv/bin/python tools/theme.py next              # the next one in the list, same mode if it has it
 .venv/bin/python tools/theme.py mode toggle       # or: mode light, mode dark
 .venv/bin/python tools/theme.py --dry-run set nord   # print what would change
 ```

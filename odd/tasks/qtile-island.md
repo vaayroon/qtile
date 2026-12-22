@@ -18,7 +18,7 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 ## Tasks
 
 - [x] T1 (S7) Headless harness in the repo. Inline.
-- [ ] T2 (S6) `theme.py next`. Inline.
+- [x] T2 (S6) `theme.py next`. Inline.
 - [ ] T3 (S1, S2, S3) Pill with the music. Inline.
 - [ ] T4 (S4) Volume peek. Inline.
 - [ ] T5 (S5) Card. Inline.
@@ -31,3 +31,4 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L2 (2026-12-22) Explored (probes in headless Qtile). `Bar._resize` centres the block between two stretch groups. Stock `Mpris2` without `objname` never asks for the state at start, so it would be empty after each reload. A popup control with a click callback takes the keyboard focus unless `can_focus=False`; a popup survives `reload_config`, so its widget must close it; `show()` places it on the current screen; `PopupText` clears its own background. `pulsectl-asyncio` 1.3.2 reads the default sink on Python 3.14. Headless Qtile has no keyboard, so keys bound by keycode need a dummy keysym.
 - L3 (2026-12-22) User: "sí, apruebo el plan, empieza por el arnés".
 - L4 (2026-12-22) T1: `tools/headless-shot.sh` with `tools/headless/` (bus without on-demand services, fake player, dummy keysym, no-op `pkill` so `theme.py` never signals the user's kitty). It clears the `QTILE_*` variables that a running Qtile exports, and places the monitors side by side (a resized one overlapped the next). RED 15 -> GREEN; suite 2186. Real runs: 3 monitors, primary HEADLESS-1 -> HEADLESS-3 moves the tray on reload; `-r main`; `Next` on the fake player changes its title. `test_install_sh.py` must run in the foreground: a background shell job ignores SIGINT, which fails its two INT tests. Risk: none.
+- L5 (2026-12-22) T2: `theme.py next` follows the order of `list`, starts over after the last and includes `themes.local/`; the mode rule is shared with `set`. RED 3 -> GREEN; suite 2189. The first try at the T1 commit failed: the GPG prompt timed out. Risk: none (adds a command).

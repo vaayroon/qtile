@@ -118,6 +118,46 @@ def test_set_refuses_what_does_not_exist(capsys, argv, message):
     assert runner.calls == []
 
 
+def test_next_goes_through_the_themes_in_list_order_and_wraps_around(capsys):
+    assert main(["mode", "light"], run=Runner()) == 0
+    seen = []
+    for _ in range(4):
+        runner = Runner()
+        assert main(["next"], run=runner) == 0
+        assert runner.calls[-1][1:] == RELOAD_QTILE
+        seen.append((_state()["theme"], _state()["mode"]))
+
+    # Classic is dark only, and the theme after it keeps that mode.
+    assert seen == [
+        ("tahoe", "light"),
+        ("tahoe-purple", "light"),
+        ("classic", "dark"),
+        ("nord", "dark"),
+    ]
+    assert "Tahoe Purple, light" in capsys.readouterr().out
+
+
+def test_next_includes_the_personal_themes():
+    local = Path(os.environ["QTILE_THEMES_LOCAL_DIR"])
+    (local / "ocean.toml").write_text(
+        (REPO / "themes" / "classic.toml").read_text().replace("Classic", "Ocean")
+    )
+
+    assert main(["next"], run=Runner()) == 0
+
+    assert _state() == {"theme": "ocean", "mode": "dark"}
+
+
+def test_next_dry_run_changes_nothing(capsys):
+    runner = Runner()
+
+    assert main(["--dry-run", "next"], run=runner) == 0
+
+    assert "would choose Tahoe, dark" in capsys.readouterr().out
+    assert runner.calls == []
+    assert not _state_exists()
+
+
 def test_mode_toggle_flips_the_current_mode():
     assert main(["mode", "toggle"], run=Runner()) == 0
     assert _state() == {"theme": "nord", "mode": "light"}
