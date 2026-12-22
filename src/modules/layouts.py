@@ -2,7 +2,7 @@ from typing import Any
 
 from libqtile import layout
 
-from settings import layout_theme
+from settings import layout_theme, palette
 
 layouts: list[Any] = [
     layout.MonadWide(**layout_theme),
@@ -19,11 +19,11 @@ layouts: list[Any] = [
         fontsize=10,
         sections=["FIRST", "SECOND"],
         section_fontsize=11,
-        bg_color="141414",
-        active_bg="90C435",
-        active_fg="000000",
-        inactive_bg="384323",
-        inactive_fg="a0a0a0",
+        bg_color=palette.tree_bg,
+        active_bg=palette.tree_active_bg,
+        active_fg=palette.tree_active_fg,
+        inactive_bg=palette.tree_inactive_bg,
+        inactive_fg=palette.tree_inactive_fg,
         padding_y=5,
         section_top=10,
         panel_width=320,

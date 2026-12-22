@@ -1,0 +1,66 @@
+"""Layouts over the REAL ``src/modules/layouts.py``.
+
+Loaded from disk with ``src`` on ``sys.path`` and ``dotenv.dotenv_values``
+stubbed, so the developer's own ``.env`` never leaks in.
+"""
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("libqtile.layout")
+
+SRC = Path(__file__).resolve().parent.parent / "src"
+_OWN_PREFIXES = ("settings", "utils")
+
+
+@pytest.fixture
+def layouts_module(monkeypatch):
+    monkeypatch.setattr("dotenv.dotenv_values", lambda *_a, **_k: {})
+    monkeypatch.syspath_prepend(str(SRC))
+
+    def _owned(name: str) -> bool:
+        return any(name == p or name.startswith(p + ".") for p in _OWN_PREFIXES)
+
+    for name in [n for n in sys.modules if _owned(n)]:
+        monkeypatch.delitem(sys.modules, name)
+
+    spec = importlib.util.spec_from_file_location(
+        "_layouts_under_test", SRC / "modules" / "layouts.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    before = set(sys.modules)
+    try:
+        spec.loader.exec_module(module)
+        yield module
+    finally:
+        for name in set(sys.modules) - before:
+            if _owned(name):
+                del sys.modules[name]
+
+
+def _layout(module, name: str):
+    return next(lay for lay in module.layouts if type(lay).__name__ == name)
+
+
+def test_tree_tab_keeps_todays_colours(layouts_module):
+    tree = _layout(layouts_module, "TreeTab")
+
+    assert {
+        key: getattr(tree, key)
+        for key in ("bg_color", "active_bg", "active_fg", "inactive_bg", "inactive_fg")
+    } == {
+        "bg_color": "141414",
+        "active_bg": "90C435",
+        "active_fg": "000000",
+        "inactive_bg": "384323",
+        "inactive_fg": "a0a0a0",
+    }
+
+
+def test_floating_borders_keep_todays_colours(layouts_module):
+    floating = _layout(layouts_module, "Floating")
+
+    assert (floating.border_focus, floating.border_normal) == ("#117af0", "#1D2330")

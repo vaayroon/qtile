@@ -94,7 +94,7 @@ def _bar(module, *, include_tray: bool = True):
 
 def test_default_bar_keeps_every_widget(widgets_module):
     m = widgets_module
-    c0, c4, c3 = m.colors[0], m.colors2[4], m.colors2[3]
+    c0, c4, c3 = m.palette.bg, m.palette.segment_even, m.palette.segment_odd
 
     pairs = _segments(m, _bar(m))
 
@@ -112,6 +112,103 @@ def test_default_bar_keeps_every_widget(widgets_module):
     arrows = [(arrow.background, arrow.foreground) for arrow, _ in pairs]
     # Each arrow sits on the previous background and is drawn in the next one.
     assert arrows == list(zip([c0, *backgrounds[:-1]], backgrounds, strict=True))
+
+
+# Every colour the bar passes to its widgets with every toggle on, widget by
+# widget, as the bar looked before the palette got names. A theme change that
+# is not meant to change the look must keep this list.
+COLOUR_ATTRS = (
+    "foreground",
+    "background",
+    "active",
+    "inactive",
+    "highlight_color",
+    "this_current_screen_border",
+    "this_screen_border",
+    "other_current_screen_border",
+    "other_screen_border",
+    "colour_have_updates",
+    "colour_no_updates",
+)
+_SEGMENT = {"foreground": "#000000"}
+_ARROW_A = {"foreground": "#11dff0", "background": "#11f08e"}
+_ARROW_B = {"foreground": "#11f08e", "background": "#11dff0"}
+TODAYS_COLOURS = [
+    ("Sep", {"foreground": "#ffffff", "background": "#000000"}),
+    (
+        "GroupBox",
+        {
+            "foreground": "#ffffff",
+            "background": "#000000",
+            "active": "#ffffff",
+            "inactive": "#ffffff",
+            "highlight_color": "#434758",
+            "this_current_screen_border": "#117af0",
+            "this_screen_border": "#11f08e",
+            "other_current_screen_border": "#000000",
+            "other_screen_border": "#000000",
+        },
+    ),
+    ("Prompt", {"foreground": "#80b2ea", "background": "#434758"}),
+    ("Chord", {"foreground": "#000000", "background": "#80b2ea"}),
+    ("Sep", {"foreground": "#ffffff", "background": "#000000"}),
+    ("WindowName", {"foreground": "#117af0", "background": "#000000"}),
+    ("TextBox", {"foreground": "#11dff0", "background": "#000000"}),
+    (
+        "CheckUpdates",
+        {
+            **_SEGMENT,
+            "background": "#11dff0",
+            "colour_have_updates": "#000000",
+            "colour_no_updates": "#000000",
+        },
+    ),
+    ("TextBox", _ARROW_B),
+    ("CryptoTicker", {**_SEGMENT, "background": "#11f08e"}),
+    ("TextBox", _ARROW_A),
+    ("TextBox", {**_SEGMENT, "background": "#11dff0"}),
+    ("ThermalSensor", {**_SEGMENT, "background": "#11dff0"}),
+    ("TextBox", {**_SEGMENT, "background": "#11dff0"}),
+    ("NvidiaSensors", {**_SEGMENT, "background": "#11dff0"}),
+    ("TextBox", _ARROW_B),
+    ("Memory", {**_SEGMENT, "background": "#11f08e"}),
+    ("TextBox", _ARROW_A),
+    ("Net", {**_SEGMENT, "background": "#11dff0"}),
+    ("TextBox", _ARROW_B),
+    ("PhoneMirrorWidget", {**_SEGMENT, "background": "#11f08e"}),
+    ("TextBox", _ARROW_A),
+    ("Clock", {**_SEGMENT, "background": "#11dff0"}),
+    ("Sep", {"foreground": "#000000", "background": "#000000"}),
+    ("CurrentLayout", {"foreground": "#ffffff", "background": "#000000"}),
+    ("StatusNotifier", {"background": "#000000"}),
+]
+
+
+def _colours(widget) -> dict[str, str]:
+    """The colours given to a widget. A gradient of one colour reads as it."""
+    given = {
+        a: widget._user_config[a] for a in COLOUR_ATTRS if a in widget._user_config
+    }
+    return {
+        a: v[0] if isinstance(v, list | tuple) and len(set(v)) == 1 else v
+        for a, v in given.items()
+    }
+
+
+def test_every_widget_keeps_todays_colours(widgets_module):
+    bar = _bar(widgets_module)
+
+    assert [(type(w).__name__, _colours(w)) for w in bar] == TODAYS_COLOURS
+
+
+@pytest.mark.usefixtures("widgets_module")
+def test_window_borders_and_widget_defaults_keep_todays_colours():
+    settings = sys.modules["settings"]
+    background = settings.widget_defaults["background"]
+
+    assert settings.layout_theme["border_focus"] == "#117af0"
+    assert settings.layout_theme["border_normal"] == "#1D2330"
+    assert (background[0] if isinstance(background, list) else background) == "#ffffff"
 
 
 def test_fixed_widgets_around_the_powerline(widgets_module):
@@ -207,7 +304,7 @@ def test_powerline_alternates_for_every_combination(
 
     pairs = _segments(m, _bar(m))
 
-    previous = m.colors[0]
+    previous = m.palette.bg
     for index, (arrow, seg) in enumerate(pairs):
         expected = m.SEGMENT_BACKGROUNDS[index % 2]
         assert all(w.background == expected for w in seg)

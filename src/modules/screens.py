@@ -5,6 +5,7 @@ from libqtile import bar
 from libqtile.config import Output, Screen
 from libqtile.log_utils import logger
 
+from settings import palette
 from utils.system import bar_ranks
 
 from .widgets import init_widgets_screen1, init_widgets_screen2, init_widgets_screen3
@@ -12,7 +13,7 @@ from .widgets import init_widgets_screen1, init_widgets_screen2, init_widgets_sc
 BAR_SIZE = 20
 BAR_OPACITY = 1.0
 # Wayland has no root window to paint, so each screen paints its own.
-SCREEN_BACKGROUND = "#000000"
+SCREEN_BACKGROUND = palette.screen_bg
 
 
 def _build_screen(widget_factory: Callable[[], list[Any]]) -> Screen:

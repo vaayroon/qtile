@@ -11,6 +11,7 @@ import types
 from pathlib import Path
 
 import pytest
+from src.utils.palette import CURRENT
 
 pytest.importorskip("libqtile.config")
 
@@ -32,6 +33,7 @@ def load_keys(monkeypatch):
         "border_focus": "#ffffff",
         "border_normal": "#000000",
     }
+    stub.palette = CURRENT
     monkeypatch.setitem(sys.modules, "settings", stub)
     # An empty `modules` package: keys.py imports modules.layouts, and the
     # real package __init__ would load every module (widgets, screens) too.

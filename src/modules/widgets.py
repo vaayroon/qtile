@@ -7,7 +7,7 @@ from libqtile import qtile as _qtile_raw
 from libqtile import widget
 from qtile_extras.widget import StatusNotifier
 
-from settings import colors, colors2, popup_terminal
+from settings import palette, popup_terminal
 from utils.env import env_flag
 from utils.network import get_my_net_ip
 from utils.qtile_patches import apply_all as apply_qtile_patches
@@ -36,7 +36,7 @@ WIDGET_TOGGLES: dict[str, str] = {
 
 # Powerline segments alternate between these backgrounds, left to right, over
 # the segments that are enabled.
-SEGMENT_BACKGROUNDS = (colors2[4], colors2[3])
+SEGMENT_BACKGROUNDS = (palette.segment_even, palette.segment_odd)
 ARROW = "\uf0d9"
 
 # A segment builds its widgets on the background it is given.
@@ -87,10 +87,10 @@ def _updates(background: Any) -> list[Any]:
     """Pending apt upgrades; click to upgrade."""
     return [
         widget.CheckUpdates(
-            foreground=colors[0],
+            foreground=palette.on_segment,
             background=background,
-            colour_have_updates=colors[0],
-            colour_no_updates=colors[0],
+            colour_have_updates=palette.on_segment,
+            colour_no_updates=palette.on_segment,
             no_update_string=" ",
             display_format=" :{updates}",
             update_interval=1800,
@@ -112,7 +112,7 @@ def _crypto(background: Any) -> list[Any]:
             crypto="BTC",
             symbol=" ",
             format=" : {symbol}{amount:.2f}",
-            foreground=colors[0],
+            foreground=palette.on_segment,
             background=background,
             mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("cointop"))},
             padding=5,
@@ -126,12 +126,12 @@ def _thermal(background: Any) -> list[Any]:
         widget.TextBox(
             text=" :",
             padding=0,
-            foreground=colors[0],
+            foreground=palette.on_segment,
             background=background,
             fontsize=12,
         ),
         widget.ThermalSensor(
-            foreground=colors[0],
+            foreground=palette.on_segment,
             background=background,
             threshold=90,
             tag_sensor="Tctl",  # Tccd2, Tdie, Tctl, etc. Check with `sensors` command
@@ -145,10 +145,10 @@ def _nvidia(background: Any) -> list[Any]:
     """NVIDIA GPU temperature, fan and perf level; click for psensor."""
     return [
         widget.TextBox(
-            text="󱤓 :", padding=2, foreground=colors[0], background=background
+            text="󱤓 :", padding=2, foreground=palette.on_segment, background=background
         ),
         widget.NvidiaSensors(
-            foreground=colors[0],
+            foreground=palette.on_segment,
             background=background,
             threshold=90,
             format=": {temp}°C, 󰈐 : {fan_speed}, 󰓅 : {perf}",
@@ -162,7 +162,7 @@ def _memory(background: Any) -> list[Any]:
     """Used and total RAM; click for htop."""
     return [
         widget.Memory(
-            foreground=colors[0],
+            foreground=palette.on_segment,
             background=background,
             mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("htop"))},
             format=" :{MemUsed: .0f}{mm}/{MemTotal:.0f}{mm}",
@@ -176,7 +176,7 @@ def _net(background: Any) -> list[Any]:
     return [
         widget.Net(
             interface=webdevice,
-            foreground=colors[0],
+            foreground=palette.on_segment,
             background=background,
             padding=5,
             mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("glances"))},
@@ -189,7 +189,7 @@ def _phone_mirror(background: Any) -> list[Any]:
     """Android mirroring through adb and scrcpy."""
     return [
         PhoneMirrorWidget(
-            foreground=colors[0],
+            foreground=palette.on_segment,
             background=background,
             padding=6,
             adb_path="/opt/genymobile/adb",
@@ -211,7 +211,7 @@ def _clock(background: Any) -> list[Any]:
     return [
         widget.Clock(
             padding=3,
-            foreground=colors[0],
+            foreground=palette.on_segment,
             background=background,
             mouse_callbacks={
                 "Button1": lambda: qtile.spawn(popup_terminal("khal interactive"))
@@ -262,7 +262,9 @@ apply_qtile_patches()
 
 def init_widgets_list(*, include_tray: bool) -> list[Any]:
     widgets_list = [
-        widget.Sep(linewidth=0, padding=6, foreground=colors[2], background=colors[0]),
+        widget.Sep(
+            linewidth=0, padding=6, foreground=palette.text, background=palette.bg
+        ),
         widget.GroupBox(
             fontsize=19,
             margin_y=4,
@@ -270,28 +272,37 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
             padding_y=8,
             padding_x=10,
             borderwidth=1,
-            active=colors[2],
-            inactive=colors[2],
+            active=palette.text,
+            inactive=palette.text,
             rounded=False,
-            highlight_color=colors[1],
+            highlight_color=palette.surface,
             highlight_method="block",
-            this_current_screen_border=colors[6],
-            this_screen_border=colors2[3],
-            other_current_screen_border=colors[0],
-            other_screen_border=colors[0],
-            foreground=colors[2],
-            background=colors[0],
+            this_current_screen_border=palette.accent,
+            this_screen_border=palette.segment_odd,
+            other_current_screen_border=palette.bg,
+            other_screen_border=palette.bg,
+            foreground=palette.text,
+            background=palette.bg,
         ),
         widget.Prompt(
-            prompt=prompt, padding=10, foreground=colors[3], background=colors[1]
+            prompt=prompt,
+            padding=10,
+            foreground=palette.accent_soft,
+            background=palette.surface,
         ),
         # Names the active key mode, such as the passthrough one (Super+F12).
-        widget.Chord(padding=10, foreground=colors[0], background=colors[3]),
-        widget.Sep(linewidth=0, padding=40, foreground=colors[2], background=colors[0]),
-        widget.WindowName(foreground=colors[6], background=colors[0], padding=0),
-        *_powerline(_segments(enabled_widgets()), start=colors[0]),
-        widget.Sep(linewidth=0, padding=10, foreground=colors[0], background=colors[0]),
-        widget.CurrentLayout(foreground=colors[2], background=colors[0], padding=5),
+        widget.Chord(
+            padding=10, foreground=palette.on_segment, background=palette.accent_soft
+        ),
+        widget.Sep(
+            linewidth=0, padding=40, foreground=palette.text, background=palette.bg
+        ),
+        widget.WindowName(foreground=palette.accent, background=palette.bg, padding=0),
+        *_powerline(_segments(enabled_widgets()), start=palette.bg),
+        widget.Sep(
+            linewidth=0, padding=10, foreground=palette.bg, background=palette.bg
+        ),
+        widget.CurrentLayout(foreground=palette.text, background=palette.bg, padding=5),
     ]
 
     if include_tray:
@@ -299,7 +310,7 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
         # Wayland, and Qtile drops it from the bar with a warning. qtile-extras'
         # version, unlike Qtile's, shows the applet's menu on right click.
         widgets_list.append(
-            StatusNotifier(background=colors[0], padding=5, icon_theme=TRAY_ICON_THEME)
+            StatusNotifier(background=palette.bg, padding=5, icon_theme=TRAY_ICON_THEME)
         )
 
     return widgets_list

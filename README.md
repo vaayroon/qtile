@@ -875,11 +875,11 @@ Also manual, also optional, and not applied by anything in the repository:
 ```
 src/
 ├── config.py        # Qtile entry point — assembles everything
-├── settings.py      # Mod key, terminal, colors, fonts, layout theme
+├── settings.py      # Mod key, terminal, palette, fonts, layout theme
 ├── modules/         # groups · hooks · keys · layouts · mouse · screens · widgets
 ├── widgets/         # Custom widgets (PhoneMirrorWidget)
 ├── assets/          # scratchpad/ — kitty.conf and the rofi/script toggle script
-└── utils/           # cheatsheet · desktop_entries · launchers · network · scratchpads · scratchpad_size · startup · system · toml_registry helpers
+└── utils/           # cheatsheet · desktop_entries · launchers · network · palette (colours by role) · scratchpads · scratchpad_size · startup · system · toml_registry helpers
 scratchpads.toml     # Scratchpad registry (personal overrides go in scratchpads.local.toml, gitignored)
 launchers.toml       # App launcher registry (personal launchers go in launchers.local.toml, gitignored)
 .github/             # CI workflow (workflows/ci.yml) and Dependabot config

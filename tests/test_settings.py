@@ -20,6 +20,8 @@ SETTINGS = Path(__file__).resolve().parent.parent / "src" / "settings.py"
 def load_settings(monkeypatch):
     def _load(dotenv: dict[str, str | None] | None = None):
         monkeypatch.setattr("dotenv.dotenv_values", lambda *_a, **_k: dotenv or {})
+        # settings.py imports its siblings (utils.palette) the way Qtile runs it.
+        monkeypatch.syspath_prepend(str(SETTINGS.parent))
         spec = importlib.util.spec_from_file_location("_settings_under_test", SETTINGS)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
