@@ -232,13 +232,28 @@ A config reload (`mod + Shift + r`) reads `.env` again, so changing a value appl
 
 The powerline segments alternate their two background colors over the widgets that remain, so any combination keeps the arrows matched. The group box, window name, memory, network, clock, current layout and system tray are always shown.
 
-### Appearance
+### Themes
 
-Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
+The bar, the window borders and the screens take their colours from a theme. The repo ships four in [`themes/`](themes):
 
-- **Mod key**: `Super` (Windows key).
-- **Borders**: 2px, focused `#117af0`, normal `#1D2330`, 6px gaps.
-- **Bar font**: `CaskaydiaCove Nerd Font`, size 12.
+| Theme | Modes |
+|---|---|
+| `classic` (default) | dark |
+| `tahoe` | light, dark |
+| `tahoe-purple` | light, dark |
+| `nord` | light, dark |
+
+Qtile reads the choice from `~/.local/state/qtile/theme.json` (`$XDG_STATE_HOME/qtile/theme.json` when that is set) at every start and config reload:
+
+```json
+{"theme": "nord", "mode": "dark"}
+```
+
+`"mode": null` uses the theme's default mode. With no file, or a theme or mode that does not exist, Qtile uses the default and logs why to `qtile.log`.
+
+A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
+
+Borders are 2px with 6px gaps. The mod key is `Super` (Windows key).
 
 ---
 

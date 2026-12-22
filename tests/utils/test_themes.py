@@ -463,6 +463,18 @@ def test_a_home_relative_local_directory_is_expanded(monkeypatch, tmp_path):
     assert themes.theme_dirs()[1] == tmp_path / "my-themes"
 
 
+def test_an_unknown_user_in_the_local_directory_keeps_the_saved_theme(
+    monkeypatch, caplog_qtile
+):
+    monkeypatch.setenv(themes.LOCAL_DIR_ENV, "~nobody-by-this-name/themes")
+    themes.save_choice(themes.Choice("nord", "light"), themes.state_path())
+
+    palette = themes.active_palette()
+
+    assert palette == themes.load_themes(REPO / "themes")["nord"].palettes["light"]
+    assert any("~nobody-by-this-name" in r.getMessage() for r in caplog_qtile.records)
+
+
 def test_a_local_directory_set_but_missing_is_logged(
     monkeypatch, tmp_path, caplog_qtile
 ):

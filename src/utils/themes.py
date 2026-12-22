@@ -243,7 +243,11 @@ def theme_dirs() -> tuple[Path, Path]:
     local = os.environ.get(LOCAL_DIR_ENV, "").strip()
     if not local:
         return SHIPPED_DIR, _REPO / "themes.local"
-    directory = Path(local).expanduser()
+    try:
+        directory = Path(local).expanduser()
+    except RuntimeError:
+        # "~someone" for a user this system does not know.
+        directory = Path(local)
     if not directory.is_dir():
         logger.warning("theme: %s=%s is not a directory", LOCAL_DIR_ENV, directory)
     return SHIPPED_DIR, directory
