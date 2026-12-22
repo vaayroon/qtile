@@ -14,8 +14,9 @@ Usage: ``.venv/bin/python tools/theme.py [--dry-run] COMMAND``
   mode light|dark|toggle switch mode and keep the theme
 
 ``--dry-run`` prints what would change and changes nothing. Exits 0 when all
-went well, 1 when a file or setting could not be applied (the rest still is),
-and 2 for an unknown theme or a mode the theme does not have.
+went well; 1 when the choice, a file or a setting could not be saved or Qtile
+did not reload (the rest is still applied); 2 for an unknown theme or a mode
+the theme does not have. kitty or mako not running is reported, not a failure.
 """
 
 import argparse
@@ -89,6 +90,11 @@ def _list(themes: dict[str, Theme]) -> None:
         print(f"{mark} {key:<{width}}{theme.name} ({', '.join(theme.modes)})")
 
 
+def _report_skipped(skipped: tuple[str, ...]) -> None:
+    if skipped:
+        print(f"not installed, left as it was: {', '.join(skipped)}")
+
+
 def _apply(theme: Theme, mode: str, *, dry_run: bool, run: Run) -> int:
     plan = desktop_theme.plan(
         theme.palettes[mode],
@@ -104,18 +110,24 @@ def _apply(theme: Theme, mode: str, *, dry_run: bool, run: Run) -> int:
         for argv in plan.commands:
             print(f"would run {' '.join(argv)}")
         print(f"would reload {', '.join(reloads)}")
-        if plan.skipped:
-            print(f"not installed, left as it was: {', '.join(plan.skipped)}")
+        _report_skipped(plan.skipped)
         return 0
 
-    save_choice(Choice(theme.key, mode))
-    failures = desktop_theme.apply(plan, run)
-    not_running = [app for app, argv in reloads.items() if not run(argv)]
+    failures = []
+    try:
+        save_choice(Choice(theme.key, mode))
+    except OSError as error:
+        failures.append(f"cannot save the choice: {error}")
+    failures += desktop_theme.apply(plan, run)
+    not_reloaded = [app for app, argv in reloads.items() if not run(argv)]
+    if "qtile" in not_reloaded:
+        # The bar and borders only change when Qtile rereads its config.
+        not_reloaded.remove("qtile")
+        failures.append("Qtile did not reload; reload it with mod+shift+r")
     print(f"{theme.name}, {mode}")
-    if plan.skipped:
-        print(f"not installed, left as it was: {', '.join(plan.skipped)}")
-    if not_running:
-        print(f"not reloaded (not running?): {', '.join(not_running)}")
+    _report_skipped(plan.skipped)
+    if not_reloaded:
+        print(f"not reloaded (not running?): {', '.join(not_reloaded)}")
     for failure in failures:
         print(failure, file=sys.stderr)
     return 1 if failures else 0

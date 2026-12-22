@@ -189,3 +189,29 @@ def test_the_command_runs_on_its_own(tmp_path):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == "nord dark\n"
+
+
+def test_a_qtile_that_did_not_reload_is_a_failure(capsys):
+    runner = Runner(failing=("reload_config",))
+
+    assert main(["set", "nord", "light"], run=runner) == 1
+
+    err = capsys.readouterr().err
+    assert "Qtile did not reload; reload it with mod+shift+r" in err
+    assert _state() == {"theme": "nord", "mode": "light"}
+
+
+def test_a_choice_that_cannot_be_saved_is_reported_and_the_rest_applies(
+    monkeypatch, capsys, desktop
+):
+    def unwritable(*_args):
+        raise PermissionError("read-only state dir")
+
+    monkeypatch.setattr("tools.theme.save_choice", unwritable)
+    runner = Runner()
+
+    assert main(["set", "tahoe", "dark"], run=runner) == 1
+
+    assert "cannot save the choice: read-only state dir" in capsys.readouterr().err
+    assert (desktop / "config" / "kitty" / "qtile-theme.conf").is_file()
+    assert runner.gsettings() == [("color-scheme", "prefer-dark")]
