@@ -168,6 +168,25 @@ def test_an_empty_cached_file_is_drawn_again(tmp_path):
     assert _size(again) == (48, 27)
 
 
+def test_the_png_reaches_the_disk_before_it_gets_its_name(tmp_path, monkeypatch):
+    calls = []
+    real_fsync, real_replace = wallpaper.os.fsync, wallpaper.os.replace
+
+    def fsync(fd):
+        calls.append("fsync")
+        real_fsync(fd)
+
+    def replace(source, target):
+        calls.append("replace")
+        real_replace(source, target)
+
+    monkeypatch.setattr(wallpaper.os, "fsync", fsync)
+    monkeypatch.setattr(wallpaper.os, "replace", replace)
+
+    assert wallpaper.wallpaper_path(NORD_DARK, 48, 27, directory=tmp_path)
+    assert calls == ["fsync", "replace"]
+
+
 def test_the_renderer_draws_as_many_glows_as_a_theme_gives():
     count = themes.GLOW_COUNT
     assert len(wallpaper._GLOWS) == count
