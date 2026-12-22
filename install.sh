@@ -357,8 +357,9 @@ install_user_config "${REPO_DIR}/src/assets/portals/qtile-portals.conf" \
 
 # The shipped mako config includes the colours tools/theme.py writes, and mako
 # does not start when a file it includes is missing: start with an empty one.
-# A file a theme switch already wrote is kept.
-MAKO_THEME="${CONFIG_HOME}/mako/qtile-theme"
+# A file a theme switch already wrote is kept. mako's include takes only ~/ or
+# absolute paths, so this file stays in ~/.config even with XDG_CONFIG_HOME.
+MAKO_THEME="${HOME}/.config/mako/qtile-theme"
 if [[ ! -e "$MAKO_THEME" && ! -L "$MAKO_THEME" ]]; then
     { mkdir -p "$(dirname "$MAKO_THEME")" && : > "$MAKO_THEME"; } \
         || warn "Could not write ${MAKO_THEME}; mako does not start until it exists. Create it: touch $(printf '%q' "$MAKO_THEME")"

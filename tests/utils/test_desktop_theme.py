@@ -143,16 +143,20 @@ def _nothing_installed(_kind: str, _name: str) -> bool:
     return False
 
 
-def test_the_plan_writes_its_own_files_only(shipped, tmp_path):
+def test_the_plan_writes_its_own_files_only(shipped, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     palette, desktop = _look(shipped, "nord", "dark")
+    config = tmp_path / "config"
 
-    plan = dt.plan(palette, desktop, "dark", tmp_path, _everything_installed)
+    plan = dt.plan(palette, desktop, "dark", config, _everything_installed)
 
-    assert {f.path.relative_to(tmp_path).as_posix() for f in plan.files} == {
-        "kitty/qtile-theme.conf",
-        "mako/qtile-theme",
-        "rofi/themes/qtile.rasi",
-        "Kvantum/kvantum.kvconfig",
+    assert {f.path for f in plan.files} == {
+        config / "kitty" / "qtile-theme.conf",
+        config / "rofi" / "themes" / "qtile.rasi",
+        config / "Kvantum" / "kvantum.kvconfig",
+        # mako's include takes only ~/ or absolute paths, so its file stays at
+        # the path the shipped config names, whatever XDG_CONFIG_HOME says.
+        tmp_path / "home" / ".config" / "mako" / "qtile-theme",
     }
 
 
@@ -186,9 +190,7 @@ def test_themes_that_are_not_installed_are_skipped_and_named(shipped, tmp_path):
 
     # The colour scheme needs no theme; the rest would break GTK and Qt apps.
     assert [c[-2] for c in plan.commands] == ["color-scheme"]
-    assert "Kvantum/kvantum.kvconfig" not in {
-        f.path.relative_to(tmp_path).as_posix() for f in plan.files
-    }
+    assert "kvantum.kvconfig" not in {f.path.name for f in plan.files}
     assert plan.skipped == (
         "GTK theme MacTahoe-Dark-blue-nord",
         "icon theme MacTahoe-nord-dark",

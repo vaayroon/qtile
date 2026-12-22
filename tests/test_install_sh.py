@@ -768,12 +768,19 @@ def test_mako_config_takes_the_theme_colours_first() -> None:
     assert settings[0] == "include=~/.config/mako/qtile-theme"
 
 
-def test_an_empty_theme_file_is_written_for_mako_to_include(sandbox: Sandbox) -> None:
-    # mako does not start when a file it includes is missing.
+def test_an_empty_theme_file_is_written_where_the_mako_include_points(
+    sandbox: Sandbox,
+) -> None:
+    # mako does not start when a file it includes is missing, and its include
+    # takes only ~/ or absolute paths, so the file sits at ~/.config even when
+    # XDG_CONFIG_HOME moves the rest.
     config_home = sandbox.root / "xdg-config"
     result = sandbox.run(env_extra={"XDG_CONFIG_HOME": str(config_home)})
     assert result.returncode == 0, result.stderr
-    assert (config_home / "mako" / "qtile-theme").read_text() == ""
+    assert (config_home / "mako" / "config").is_file()
+    included = sandbox.home / ".config" / "mako" / "qtile-theme"
+    assert included.read_text() == ""
+    assert "include=~/.config/mako/qtile-theme" in MAKO_CONF.read_text()
 
 
 def test_the_mako_theme_file_written_by_a_switch_is_kept(sandbox: Sandbox) -> None:

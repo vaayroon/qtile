@@ -264,7 +264,7 @@ Qtile reads the choice from `~/.local/state/qtile/theme.json` (`$XDG_STATE_HOME/
 .venv/bin/python tools/theme.py --dry-run set nord   # print what would change
 ```
 
-A switch saves the choice, writes colour files for kitty (`~/.config/kitty/qtile-theme.conf`), mako (`~/.config/mako/qtile-theme`) and rofi (`~/.config/rofi/themes/qtile.rasi`), sets GTK's light or dark preference with `gsettings`, and reloads kitty, mako and Qtile. When the theme's GTK, icon, cursor and Kvantum themes (MacTahoe) are installed it sets those too, and Qtile's pointer uses the cursor theme; the ones that are missing are named and left as they were. Classic changes no GTK or Qt setting.
+A switch saves the choice, writes colour files for kitty (`~/.config/kitty/qtile-theme.conf`), mako (`~/.config/mako/qtile-theme`, there even when `XDG_CONFIG_HOME` is set, because mako includes only `~/` or absolute paths) and rofi (`~/.config/rofi/themes/qtile.rasi`), sets GTK's light or dark preference with `gsettings`, and reloads kitty, mako and Qtile. When the theme's GTK, icon, cursor and Kvantum themes (MacTahoe) are installed it sets those too, and Qtile's pointer uses the cursor theme; the ones that are missing are named and left as they were. Classic changes no GTK or Qt setting.
 
 The scratchpad terminal already reads its colour file. kitty, rofi and mako configs of your own need one line each, added after the first switch has written the files:
 

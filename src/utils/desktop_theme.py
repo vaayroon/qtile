@@ -86,6 +86,8 @@ def kitty_colours(palette: Palette, mode: str) -> str:
 def mako_colours(palette: Palette) -> str:
     """Global mako options, for ``include=~/.config/mako/qtile-theme``.
 
+    Written to ``mako_theme_path()``.
+
     No ``[criteria]`` section: the include sits at the top of the user's
     config, and a section here would capture the global options after it.
     """
@@ -196,6 +198,15 @@ def _data_dirs() -> list[Path]:
     return [home, *(Path(d) for d in system.split(":") if d)]
 
 
+def mako_theme_path() -> Path:
+    """Where mako's colours go: the path the shipped mako config includes.
+
+    mako's include takes only ``~/`` or absolute paths, so this file stays in
+    ``~/.config`` even when ``XDG_CONFIG_HOME`` moves the other configs.
+    """
+    return _home() / ".config" / "mako" / "qtile-theme"
+
+
 def config_home() -> Path:
     """``$XDG_CONFIG_HOME``, or ``~/.config`` when it is unset or relative."""
     return _xdg("XDG_CONFIG_HOME", _home() / ".config")
@@ -236,7 +247,7 @@ def plan(
         GeneratedFile(
             config_home / "kitty" / "qtile-theme.conf", kitty_colours(palette, mode)
         ),
-        GeneratedFile(config_home / "mako" / "qtile-theme", mako_colours(palette)),
+        GeneratedFile(mako_theme_path(), mako_colours(palette)),
         GeneratedFile(
             config_home / "rofi" / "themes" / "qtile.rasi", rofi_theme(palette)
         ),

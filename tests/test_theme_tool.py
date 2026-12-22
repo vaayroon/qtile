@@ -77,7 +77,7 @@ def test_set_saves_the_choice_writes_the_files_and_reloads(desktop, capsys):
     assert _state() == {"theme": "tahoe", "mode": "light"}
     config = desktop / "config"
     assert (config / "kitty" / "qtile-theme.conf").is_file()
-    assert (config / "mako" / "qtile-theme").is_file()
+    assert (desktop / "home" / ".config" / "mako" / "qtile-theme").is_file()
     assert (config / "rofi" / "themes" / "qtile.rasi").is_file()
     assert runner.gsettings() == [("color-scheme", "prefer-light")]
     reloads = runner.calls[-3:]
@@ -158,7 +158,7 @@ def test_a_failed_command_is_reported_and_the_rest_still_applies(desktop, capsys
     err = capsys.readouterr().err
     assert "color-scheme prefer-dark failed" in err
     assert _state() == {"theme": "tahoe", "mode": "dark"}
-    assert (desktop / "config" / "mako" / "qtile-theme").is_file()
+    assert (desktop / "home" / ".config" / "mako" / "qtile-theme").is_file()
     assert runner.calls[-1][1:] == RELOAD_QTILE
 
 
