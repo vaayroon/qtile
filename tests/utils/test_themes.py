@@ -132,6 +132,44 @@ def test_classic_leaves_the_desktop_themes_alone(shipped):
     assert shipped["classic"].desktops == {}
 
 
+# The wallpapers of mockup v4: a base gradient and three glows per theme.
+_TAHOE_GLOW = ("#0088FF", "#6FC3FF", "#B7A6FF")
+_PURPLE_GLOW = ("#9A57A3", "#D59BD8", "#F2B6A0")
+_NORD_GLOW = ("#4C7BD9", "#8FB3E8", "#82AC5D")
+
+
+@pytest.mark.parametrize(
+    ("key", "mode", "top", "bottom", "glow"),
+    [
+        ("tahoe", "dark", "#282828", "#282828", _TAHOE_GLOW),
+        ("tahoe", "light", "#FFFFFF", "#F5F5F5", _TAHOE_GLOW),
+        ("tahoe-purple", "dark", "#282828", "#282828", _PURPLE_GLOW),
+        ("tahoe-purple", "light", "#FFFFFF", "#F5F5F5", _PURPLE_GLOW),
+        ("nord", "dark", "#23272F", "#23272F", _NORD_GLOW),
+        ("nord", "light", "#FFFFFF", "#F3F4F6", _NORD_GLOW),
+    ],
+)
+def test_mactahoe_themes_have_the_mockup_wallpapers(
+    shipped, key, mode, top, bottom, glow
+):
+    assert shipped[key].wallpapers[mode] == themes.Wallpaper(
+        top=top, bottom=bottom, glow=glow
+    )
+
+
+def test_classic_has_no_wallpaper(shipped):
+    assert shipped["classic"].wallpapers == {}
+
+
+def test_a_theme_can_use_an_image_of_your_own(tmp_path):
+    body = _dark_only() + '\n[dark.wallpaper]\nimage = "~/Pictures/beach.png"\n'
+    _write_theme(tmp_path, "mine", body)
+
+    theme = themes.load_themes(tmp_path)["mine"]
+
+    assert theme.wallpapers["dark"] == themes.Wallpaper(image="~/Pictures/beach.png")
+
+
 @pytest.mark.parametrize(
     ("key", "mode"),
     [
@@ -244,6 +282,40 @@ def test_a_missing_directory_adds_no_theme(tmp_path):
             _dark_only() + '\n[dark.desktop]\ngtk_theme = "X"\n',
             "missing 'icon_theme'",
         ),
+        (
+            _dark_only()
+            + '\n[dark.wallpaper]\ntop = "#000000"\nbottom = "#000000"\n'
+            + 'glow = ["#111111", "#222222"]\n',
+            "'glow' must be 3 #RRGGBB colours",
+        ),
+        (
+            _dark_only()
+            + '\n[dark.wallpaper]\ntop = "#000000"\nbottom = "#000000"\n'
+            + 'glow = ["#111111", "#222222", "333333"]\n',
+            "'glow' must be 3 #RRGGBB colours",
+        ),
+        (
+            _dark_only() + '\n[dark.wallpaper]\ntop = "#000000"\n'
+            'glow = ["#111111", "#222222", "#333333"]\n',
+            "[dark.wallpaper] is missing 'bottom'",
+        ),
+        (
+            _dark_only() + '\n[dark.wallpaper]\ntop = "black"\nbottom = "#000000"\n'
+            'glow = ["#111111", "#222222", "#333333"]\n',
+            "[dark.wallpaper] 'top' is not a #RRGGBB colour",
+        ),
+        (
+            _dark_only() + '\n[dark.wallpaper]\nimage = "/x.png"\ntop = "#000000"\n',
+            "[dark.wallpaper] has either 'image' or 'top', 'bottom' and 'glow'",
+        ),
+        (
+            _dark_only() + '\n[dark.wallpaper]\nimage = ""\n',
+            "'image' must be a non-empty string",
+        ),
+        (
+            _dark_only() + '\n[dark.wallpaper]\npicture = "/x.png"\n',
+            "[dark.wallpaper] has unknown key 'picture'",
+        ),
     ],
     ids=[
         "toml",
@@ -256,6 +328,13 @@ def test_a_missing_directory_adds_no_theme(tmp_path):
         "no-name",
         "no-mode",
         "desktop",
+        "two-glows",
+        "glow-no-hash",
+        "no-bottom",
+        "top-name",
+        "image-and-colours",
+        "empty-image",
+        "wallpaper-typo",
     ],
 )
 def test_a_broken_theme_is_skipped_and_named_in_the_log(
@@ -390,6 +469,30 @@ def test_qtile_starts_with_the_saved_theme_and_mode():
     palette = themes.active_palette()
 
     assert palette == themes.load_themes(REPO / "themes")["nord"].palettes["light"]
+
+
+def test_qtile_gets_the_wallpaper_of_the_saved_theme_and_mode():
+    themes.save_choice(themes.Choice("tahoe", "light"), themes.state_path())
+
+    wallpaper = themes.active_wallpaper()
+
+    assert wallpaper == themes.load_themes(REPO / "themes")["tahoe"].wallpapers["light"]
+
+
+def test_a_theme_without_a_wallpaper_gives_none():
+    themes.save_choice(themes.Choice("classic", None), themes.state_path())
+
+    assert themes.active_wallpaper() is None
+
+
+def test_a_crash_while_loading_themes_gives_no_wallpaper(monkeypatch, caplog_qtile):
+    def boom(*_dirs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(themes, "load_themes", boom)
+
+    assert themes.active_wallpaper() is None
+    assert "cannot pick a theme" in caplog_qtile.text
 
 
 def test_without_any_theme_file_qtile_still_gets_the_classic_palette(

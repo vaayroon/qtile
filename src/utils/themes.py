@@ -6,7 +6,10 @@ file name; ``$QTILE_THEMES_LOCAL_DIR`` moves that directory). It has a
 ``name``, a ``default_mode`` and a table per mode it offers, ``[light]``
 and/or ``[dark]``, holding every ``Palette`` role. A mode may add a
 ``[<mode>.desktop]`` table naming the GTK, icon, cursor and Kvantum themes
-to switch to; a theme without one leaves the desktop themes alone.
+to switch to; a theme without one leaves the desktop themes alone. A
+``[<mode>.wallpaper]`` table gives the wallpaper: ``top``, ``bottom`` and
+three ``glow`` colours for a generated one (see ``utils.wallpaper``), or
+``image`` for a picture of your own. Without one the screen is ``screen_bg``.
 
 The choice of theme and mode is saved in ``$XDG_STATE_HOME/qtile/theme.json``.
 
@@ -51,6 +54,18 @@ class Desktop:
 
 
 _DESKTOP_KEYS = tuple(f.name for f in fields(Desktop))
+_GLOWS = 3
+
+
+@dataclass(frozen=True, slots=True)
+class Wallpaper:
+    """A generated wallpaper (top, bottom, glow) or a picture (image)."""
+
+    top: str = ""
+    bottom: str = ""
+    glow: tuple[str, ...] = ()
+    # A path to an image file; "~" is expanded where it is used.
+    image: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +77,7 @@ class Theme:
     modes: tuple[str, ...]
     palettes: dict[str, Palette]
     desktops: dict[str, Desktop]
+    wallpapers: dict[str, Wallpaper]
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,7 +180,7 @@ def _string(data: dict[str, Any], key: str) -> str:
 def _palette(mode: str, table: Any) -> Palette:
     if not isinstance(table, dict):
         raise ThemeError(f"[{mode}] must be a table")
-    unknown = sorted(set(table) - set(_ROLES) - {"desktop"})
+    unknown = sorted(set(table) - set(_ROLES) - {"desktop", "wallpaper"})
     if unknown:
         raise ThemeError(f"[{mode}] has unknown key '{unknown[0]}'")
     for role in _ROLES:
@@ -188,6 +204,36 @@ def _desktop(mode: str, table: Any) -> Desktop:
     return Desktop(**{key: _string(table, key) for key in _DESKTOP_KEYS})
 
 
+def _wallpaper(mode: str, table: Any) -> Wallpaper:
+    where = f"[{mode}.wallpaper]"
+    if not isinstance(table, dict):
+        raise ThemeError(f"{where} must be a table")
+    unknown = sorted(set(table) - {"top", "bottom", "glow", "image"})
+    if unknown:
+        raise ThemeError(f"{where} has unknown key '{unknown[0]}'")
+    if "image" in table:
+        if len(table) > 1:
+            raise ThemeError(
+                f"{where} has either 'image' or 'top', 'bottom' and 'glow'"
+            )
+        return Wallpaper(image=_string(table, "image"))
+    for key in ("top", "bottom", "glow"):
+        if key not in table:
+            raise ThemeError(f"{where} is missing '{key}'")
+    for key in ("top", "bottom"):
+        value = table[key]
+        if not isinstance(value, str) or not _HEX.fullmatch(value):
+            raise ThemeError(f"{where} '{key}' is not a #RRGGBB colour: {value!r}")
+    glow = table["glow"]
+    if (
+        not isinstance(glow, list)
+        or len(glow) != _GLOWS
+        or not all(isinstance(c, str) and _HEX.fullmatch(c) for c in glow)
+    ):
+        raise ThemeError(f"{where} 'glow' must be {_GLOWS} #RRGGBB colours")
+    return Wallpaper(top=table["top"], bottom=table["bottom"], glow=tuple(glow))
+
+
 def parse_theme(key: str, data: dict[str, Any]) -> Theme:
     """Build a Theme from a parsed theme file; raises ThemeError."""
     unknown = sorted(set(data) - {"name", "default_mode", *MODES})
@@ -207,7 +253,10 @@ def parse_theme(key: str, data: dict[str, Any]) -> Theme:
     desktops = {
         m: _desktop(m, data[m]["desktop"]) for m in modes if "desktop" in data[m]
     }
-    return Theme(key, name, default_mode, modes, palettes, desktops)
+    wallpapers = {
+        m: _wallpaper(m, data[m]["wallpaper"]) for m in modes if "wallpaper" in data[m]
+    }
+    return Theme(key, name, default_mode, modes, palettes, desktops, wallpapers)
 
 
 def _load_file(path: Path, *, check_contrast: bool) -> Theme | None:
@@ -357,6 +406,22 @@ def active_look() -> tuple[Palette, Desktop | None]:
     The desktop is None for a theme that leaves the GTK, icon and cursor
     themes alone, and when no theme file can be used.
     """
+    chosen = _active()
+    if chosen is None:
+        return CLASSIC, None
+    return chosen.palette, chosen.theme.desktops.get(chosen.mode)
+
+
+def active_wallpaper() -> Wallpaper | None:
+    """The wallpaper of the saved theme and mode, if it has one. Never raises."""
+    chosen = _active()
+    if chosen is None:
+        return None
+    return chosen.theme.wallpapers.get(chosen.mode)
+
+
+def _active() -> Resolved | None:
+    """The saved theme and mode, or None for the classic palette. Never raises."""
     try:
         dirs = theme_dirs()
         themes = load_themes(*dirs)
@@ -368,9 +433,8 @@ def active_look() -> tuple[Palette, Desktop | None]:
                 DEFAULT_THEME,
                 ", ".join(str(d) for d in dirs),
             )
-            return CLASSIC, None
-        chosen = resolve(themes, choice)
-        return chosen.palette, chosen.theme.desktops.get(chosen.mode)
+            return None
+        return resolve(themes, choice)
     except Exception:
         logger.exception("theme: cannot pick a theme, using the classic palette")
-        return CLASSIC, None
+        return None

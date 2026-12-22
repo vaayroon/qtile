@@ -29,6 +29,12 @@ icon_theme = "MacTahoe-nord-dark"
 cursor_theme = "MacTahoe-cursors"
 kvantum_theme = "MacTahoeDark"
 
+[dark.wallpaper]
+# The mockup wallpaper: a gradient from top to bottom and three soft glows.
+top = "#23272F"
+bottom = "#23272F"
+glow = ["#4C7BD9", "#8FB3E8", "#82AC5D"]
+
 [light]
 bg = "#F3F4F6"
 surface = "#FBFCFD"
@@ -52,3 +58,8 @@ gtk_theme = "MacTahoe-Light-blue-nord"
 icon_theme = "MacTahoe-nord"
 cursor_theme = "MacTahoe-cursors"
 kvantum_theme = "MacTahoe"
+
+[light.wallpaper]
+top = "#FFFFFF"
+bottom = "#F3F4F6"
+glow = ["#4C7BD9", "#8FB3E8", "#82AC5D"]
