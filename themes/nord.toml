@@ -1,0 +1,65 @@
+# Nord: MacTahoe's nord colour scheme with its blue accent.
+# Colours from MacTahoe-gtk-theme (src/sass/_colors.scss, dark is --darker);
+# the active TreeTab tab is the accent mixed with 45% white.
+name = "Nord"
+default_mode = "dark"
+
+[dark]
+bg = "#1D2025"
+surface = "#23272F"
+text = "#D9DCE3"
+muted = "#A2ABBC"
+line = "#373A3F"
+title = "#D9DCE3"
+accent = "#4C7BD9"
+on_accent = "#FFFFFF"
+prompt_text = "#D9DCE3"
+border_normal = "#373A3F"
+# The screen is MacTahoe nord's window colour, a shade lighter than the bar.
+screen_bg = "#23272F"
+tree_bg = "#1D2025"
+tree_active_bg = "#9DB6EA"
+tree_active_fg = "#1D2025"
+tree_inactive_bg = "#23272F"
+tree_inactive_fg = "#D9DCE3"
+
+[dark.desktop]
+gtk_theme = "MacTahoe-Dark-blue-nord"
+icon_theme = "MacTahoe-nord-dark"
+cursor_theme = "MacTahoe-cursors"
+kvantum_theme = "MacTahoeDark"
+
+[dark.wallpaper]
+# The mockup wallpaper: a gradient from top to bottom and three soft glows.
+top = "#23272F"
+bottom = "#23272F"
+glow = ["#4C7BD9", "#8FB3E8", "#82AC5D"]
+
+[light]
+bg = "#F3F4F6"
+surface = "#FBFCFD"
+text = "#1E222A"
+muted = "#495265"
+line = "#DDDEDF"
+title = "#1E222A"
+accent = "#4C7BD9"
+on_accent = "#FFFFFF"
+prompt_text = "#1E222A"
+border_normal = "#DDDEDF"
+screen_bg = "#F3F4F6"
+tree_bg = "#F3F4F6"
+tree_active_bg = "#9DB6EA"
+tree_active_fg = "#1E222A"
+tree_inactive_bg = "#FBFCFD"
+tree_inactive_fg = "#1E222A"
+
+[light.desktop]
+gtk_theme = "MacTahoe-Light-blue-nord"
+icon_theme = "MacTahoe-nord"
+cursor_theme = "MacTahoe-cursors"
+kvantum_theme = "MacTahoe"
+
+[light.wallpaper]
+top = "#FFFFFF"
+bottom = "#F3F4F6"
+glow = ["#4C7BD9", "#8FB3E8", "#82AC5D"]

@@ -43,6 +43,9 @@ def widgets_module(monkeypatch, tmp_path):
     monkeypatch.setenv("USER", "tester")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    # No icon theme installed, whatever the machine running the tests has.
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "no-data"))
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "no-system-data"))
     monkeypatch.setattr("dotenv.dotenv_values", lambda *_a, **_k: {})
     monkeypatch.syspath_prepend(str(SRC))
 
@@ -75,55 +78,244 @@ def _names(widgets) -> list[str]:
     return [type(w).__name__ for w in widgets]
 
 
-def _segments(module, widgets):
-    """(arrow, segment widgets) pairs for the powerline part of the bar."""
-    arrows = [
-        i
-        for i, w in enumerate(widgets)
-        if type(w).__name__ == "TextBox" and w.text == module.ARROW
-    ]
-    ends = [*arrows[1:], _names(widgets).index("Sep", arrows[-1])]
-    return [
-        (widgets[a], widgets[a + 1 : end]) for a, end in zip(arrows, ends, strict=True)
-    ]
-
-
 def _bar(module, *, include_tray: bool = True):
     return module.init_widgets_list(include_tray=include_tray)
 
 
+def _icon_names(widgets) -> list[str]:
+    return [w.icon for w in widgets if type(w).__name__ == "SymbolicIcon"]
+
+
+ALL_ON = [
+    "Workspaces",
+    "Prompt",
+    "Chord",
+    "WindowName",
+    "SymbolicIcon",
+    "CheckUpdates",
+    "SymbolicIcon",
+    "CryptoTicker",
+    "SymbolicIcon",
+    "ThermalSensor",
+    "SymbolicIcon",
+    "NvidiaSensors",
+    "SymbolicIcon",
+    "Memory",
+    "SymbolicIcon",
+    "Net",
+    "SymbolicIcon",
+    "PhoneMirrorWidget",
+    "Clock",
+    "SymbolicIcon",
+    "CurrentLayout",
+    "Sep",
+    "StatusNotifier",
+]
+# The MacTahoe icon drawn before each value.
+ICON_OF = {
+    "CheckUpdates": "system-update",
+    "CryptoTicker": "money",
+    "ThermalSensor": "am-temperature",
+    "NvidiaSensors": "video-display",
+    "Memory": "am-memory",
+    "Net": "network-transmit-receive",
+    "PhoneMirrorWidget": "smartphone",
+    "CurrentLayout": "view-grid",
+}
+
+
 def test_default_bar_keeps_every_widget(widgets_module):
-    m = widgets_module
-    c0, c4, c3 = m.colors[0], m.colors2[4], m.colors2[3]
+    assert _names(_bar(widgets_module)) == ALL_ON
 
-    pairs = _segments(m, _bar(m))
 
-    assert [_names(seg) for _, seg in pairs] == [
-        ["CheckUpdates"],
-        ["CryptoTicker"],
-        ["TextBox", "ThermalSensor", "TextBox", "NvidiaSensors"],
-        ["Memory"],
-        ["Net"],
-        ["PhoneMirrorWidget"],
-        ["Clock"],
+def test_each_value_has_its_icon_before_it(widgets_module):
+    bar = _bar(widgets_module)
+
+    for before, value in itertools.pairwise(bar):
+        if type(value).__name__ in ICON_OF:
+            assert type(before).__name__ == "SymbolicIcon", type(value).__name__
+            assert before.icon == ICON_OF[type(value).__name__]
+
+
+def test_the_bar_icons_are_in_the_assets():
+    icons = SRC / "assets" / "icons"
+    for name in ICON_OF.values():
+        assert (icons / f"{name}-symbolic.svg").is_file(), name
+
+
+def test_the_workspaces_widget_knows_every_group_icon(widgets_module):
+    from utils.group_specs import GROUP_ICONS
+
+    workspaces = _bar(widgets_module)[0]
+
+    assert workspaces.icons == GROUP_ICONS
+
+
+# Colour attributes the bar may pass to a widget.
+COLOUR_ATTRS = (
+    "foreground",
+    "background",
+    "colour",
+    "accent",
+    "on_accent",
+    "text",
+    "muted",
+    "colour_have_updates",
+    "colour_no_updates",
+)
+
+
+def _colours(widget) -> dict[str, str]:
+    """The colours given to a widget. A gradient of one colour reads as it."""
+    given = {
+        a: widget._user_config[a] for a in COLOUR_ATTRS if a in widget._user_config
+    }
+    return {
+        a: v[0] if isinstance(v, list | tuple) and len(set(v)) == 1 else v
+        for a, v in given.items()
+    }
+
+
+@pytest.fixture
+def light_widgets(request):
+    # The choice first: settings.py reads it when it loads.
+    from src.utils import themes
+
+    themes.save_choice(themes.Choice("nord", "light"), themes.state_path())
+    return request.getfixturevalue("widgets_module")
+
+
+@pytest.fixture
+def themed_widgets(request):
+    # The theme first: settings.py reads it when it loads.
+    request.getfixturevalue("distinct_palette")
+    return request.getfixturevalue("widgets_module")
+
+
+_VALUE = {"foreground": "text"}
+ROLE_OF = {
+    "Workspaces": {
+        "accent": "accent",
+        # The pill's icon sits on the accent.
+        "on_accent": "on_accent",
+        "text": "text",
+        "muted": "muted",
+    },
+    "Prompt": {"foreground": "prompt_text", "background": "surface"},
+    # Text, so it needs 4.5:1: the prompt's pair, not the pill's 3:1.
+    "Chord": {"foreground": "prompt_text", "background": "surface"},
+    "WindowName": {"foreground": "title"},
+    "SymbolicIcon": {"colour": "muted"},
+    "CheckUpdates": {
+        **_VALUE,
+        "colour_have_updates": "text",
+        "colour_no_updates": "muted",
+    },
+    "CryptoTicker": _VALUE,
+    "ThermalSensor": _VALUE,
+    "NvidiaSensors": _VALUE,
+    "Memory": _VALUE,
+    "Net": _VALUE,
+    "PhoneMirrorWidget": _VALUE,
+    "Clock": _VALUE,
+    "CurrentLayout": {"foreground": "muted"},
+    "Sep": {"foreground": "line"},
+    "StatusNotifier": {},
+}
+
+
+def test_every_widget_takes_the_colour_of_its_role(themed_widgets, distinct_palette):
+    bar = _bar(themed_widgets)
+    assert set(_names(bar)) == set(ROLE_OF)
+
+    for widget_ in bar:
+        roles = ROLE_OF[type(widget_).__name__]
+        expected = {attr: distinct_palette[role] for attr, role in roles.items()}
+        assert _colours(widget_) == expected, type(widget_).__name__
+
+
+def test_only_the_prompt_and_the_chord_paint_a_background(widgets_module):
+    # Every other widget shows the bar, which is slightly see-through.
+    painted = [w for w in _bar(widgets_module) if "background" in w._user_config]
+
+    assert _names(painted) == ["Prompt", "Chord"]
+
+
+@pytest.mark.usefixtures("themed_widgets")
+def test_borders_and_widget_defaults_take_their_roles(distinct_palette):
+    settings = sys.modules["settings"]
+
+    assert settings.layout_theme["border_focus"] == distinct_palette["accent"]
+    assert settings.layout_theme["border_normal"] == distinct_palette["border_normal"]
+    assert "background" not in settings.widget_defaults
+
+
+@pytest.mark.usefixtures("widgets_module")
+def test_the_bar_writes_in_inter():
+    settings = sys.modules["settings"]
+
+    assert settings.widget_defaults["font"] == "Inter Medium"
+    assert settings.widget_defaults["fontsize"] == 13
+
+
+def test_the_clock_is_short_and_semibold(widgets_module):
+    clock = next(w for w in _bar(widgets_module) if type(w).__name__ == "Clock")
+
+    assert clock.format == "%a %d %b  %H:%M"
+    assert clock.font == "Inter Semibold"
+
+
+@pytest.mark.parametrize(
+    ("widget_name", "attr", "value"),
+    [
+        ("CheckUpdates", "display_format", "{updates}"),
+        ("CheckUpdates", "no_update_string", "0"),
+        ("CryptoTicker", "format", "{amount:,.0f} €"),
+        ("ThermalSensor", "format", "{temp:.0f}°"),
+        ("NvidiaSensors", "format", "{temp}°"),
+        ("Memory", "format", "{MemUsed:.1f}{mm}"),
+        ("Memory", "measure_mem", "G"),
+        ("Net", "format", "{total:.1f}{total_suffix}"),
+    ],
+)
+def test_values_are_compact(widgets_module, widget_name, attr, value):
+    (target,) = [w for w in _bar(widgets_module) if type(w).__name__ == widget_name]
+
+    assert getattr(target, attr) == value
+
+
+def test_the_phone_state_is_one_short_word(widgets_module):
+    (phone,) = [
+        w for w in _bar(widgets_module) if type(w).__name__ == "PhoneMirrorWidget"
     ]
-    backgrounds = [seg[0].background for _, seg in pairs]
-    assert backgrounds == [c4, c3, c4, c3, c4, c3, c4]
-    arrows = [(arrow.background, arrow.foreground) for arrow, _ in pairs]
-    # Each arrow sits on the previous background and is drawn in the next one.
-    assert arrows == list(zip([c0, *backgrounds[:-1]], backgrounds, strict=True))
+
+    states = [
+        phone.format_ready,
+        phone.format_disconnected,
+        phone.format_mirroring,
+        phone.format_connecting,
+        phone.format_error,
+    ]
+    assert states == ["ready", "off", "live", "…", "error"]
+    assert phone.format_pairing == "pair {countdown}"
 
 
-def test_fixed_widgets_around_the_powerline(widgets_module):
+def test_the_tray_sits_after_a_line(widgets_module):
     names = _names(_bar(widgets_module))
 
-    # Chord names the active key mode, such as the VMware passthrough.
-    assert names[:6] == ["Sep", "GroupBox", "Prompt", "Chord", "Sep", "WindowName"]
-    assert names[-3:] == ["Sep", "CurrentLayout", "StatusNotifier"]
+    assert names[-2:] == ["Sep", "StatusNotifier"]
 
 
 def test_tray_only_when_requested(widgets_module):
-    assert "StatusNotifier" not in _names(_bar(widgets_module, include_tray=False))
+    names = _names(_bar(widgets_module, include_tray=False))
+
+    assert "StatusNotifier" not in names
+    # Without the tray, the line before it goes too.
+    assert names[-1] == "CurrentLayout"
+
+
+def _tray(module):
+    return next(w for w in _bar(module) if type(w).__name__ == "StatusNotifier")
 
 
 def test_tray_finds_icons_that_applets_send_by_name(widgets_module):
@@ -132,13 +324,89 @@ def test_tray_finds_icons_that_applets_send_by_name(widgets_module):
     from libqtile.widget.helpers.status_notifier import has_xdg
 
     assert has_xdg, "pyxdg is missing: the tray cannot look icons up by name"
-    tray = next(w for w in _bar(widgets_module) if type(w).__name__ == "StatusNotifier")
-    # Tela-dark has light panel icons for the black bar and names gnome lacks
+    assert _tray(widgets_module).icon_theme
+
+
+def test_tray_uses_the_themes_icons_when_they_are_installed(
+    widgets_module, monkeypatch, tmp_path
+):
+    theme = tmp_path / "data" / "icons" / "MacTahoe-nord-dark"
+    theme.mkdir(parents=True)
+    (theme / "index.theme").write_text("[Icon Theme]\nName=MacTahoe-nord-dark\n")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+
+    assert _tray(widgets_module).icon_theme == "MacTahoe-nord-dark"
+
+
+def test_without_the_themes_icons_the_tray_uses_tela_dark(widgets_module):
+    # Tela-dark has light panel icons for a dark bar and names gnome lacks
     # (udiskie's drive-removable-media-usb-panel); Yaru and Adwaita only ship
     # status icons as symbolic.
-    assert tray.icon_theme == "Tela-dark"
+    assert _tray(widgets_module).icon_theme == "Tela-dark"
     guide = (SRC.parent / "docs" / "setup" / "ubuntu.md").read_text()
     assert "Tela-icon-theme/install.sh" in guide
+
+
+@pytest.mark.parametrize(
+    ("installed", "bar", "expected"),
+    [
+        (True, "#1D2025", "MacTahoe-nord-dark"),
+        (True, "#F3F4F6", "MacTahoe-nord-dark"),
+        (False, "#1D2025", "Tela-dark"),
+        (False, "#F3F4F6", "Tela-light"),
+    ],
+)
+def test_tray_icon_theme_choice(widgets_module, installed, bar, expected):
+    from utils.themes import Desktop
+
+    desktop = Desktop("gtk", "MacTahoe-nord-dark", "cursor", "kvantum")
+
+    chosen = widgets_module.tray_icon_theme(desktop, bar, lambda _name: installed)
+
+    assert chosen == expected
+
+
+def test_a_theme_without_desktop_themes_gets_tela_by_bar(widgets_module):
+    pick = widgets_module.tray_icon_theme
+
+    assert pick(None, "#000000", lambda _name: True) == "Tela-dark"
+    assert pick(None, "#FFFFFF", lambda _name: True) == "Tela-light"
+
+
+def test_an_icon_theme_is_installed_when_its_index_exists(
+    widgets_module, monkeypatch, tmp_path
+):
+    (tmp_path / "share" / "icons" / "Mine").mkdir(parents=True)
+    (tmp_path / "share" / "icons" / "Mine" / "index.theme").write_text("")
+    (tmp_path / "share" / "icons" / "Empty").mkdir()
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "share"))
+
+    installed = widgets_module.icon_theme_installed
+
+    assert installed("Mine")
+    assert not installed("Empty")
+    assert not installed("Missing")
+
+
+def test_a_dark_bar_lightens_black_tray_icons(widgets_module):
+    from libqtile.widget.helpers.status_notifier.statusnotifier import (
+        StatusNotifierItem,
+    )
+
+    _bar(widgets_module)
+
+    assert StatusNotifierItem.lighten_black_icons is True
+
+
+def test_a_light_bar_keeps_black_tray_icons(light_widgets):
+    from libqtile.widget.helpers.status_notifier.statusnotifier import (
+        StatusNotifierItem,
+    )
+
+    tray = _tray(light_widgets)
+
+    assert StatusNotifierItem.lighten_black_icons is False
+    assert tray.icon_theme == "Tela-light"
 
 
 def test_tray_opens_the_applet_menus_on_right_click(widgets_module):
@@ -155,42 +423,25 @@ def test_no_x11_systray_on_any_screen(widgets_module):
         assert "Systray" not in _names(_bar(widgets_module, include_tray=include_tray))
 
 
+def _without(names: list[str], *dropped: str) -> list[str]:
+    """ALL_ON without the dropped values and the icon before each one."""
+    kept = list(names)
+    for name in dropped:
+        index = kept.index(name)
+        del kept[index - 1 : index + 1]
+    return kept
+
+
 @pytest.mark.parametrize("toggle", sorted(TOGGLES))
-def test_disabled_toggle_removes_only_its_widget(widgets_module, monkeypatch, toggle):
+def test_disabled_toggle_removes_only_its_widget_and_icon(
+    widgets_module, monkeypatch, toggle
+):
     monkeypatch.setenv(TOGGLES[toggle], "false")
 
-    names = _names(_bar(widgets_module))
+    bar = _bar(widgets_module)
 
-    assert OWNED[toggle] not in names
-    for other in set(OWNED) - {toggle}:
-        assert OWNED[other] in names
-
-
-@pytest.mark.parametrize(
-    ("toggle", "kept"), [("thermal", "NvidiaSensors"), ("nvidia", "ThermalSensor")]
-)
-def test_one_sensor_off_drops_its_label_too(widgets_module, monkeypatch, toggle, kept):
-    monkeypatch.setenv(TOGGLES[toggle], "off")
-
-    pairs = _segments(widgets_module, _bar(widgets_module))
-
-    assert [_names(seg) for _, seg in pairs][2] == ["TextBox", kept]
-
-
-def test_both_sensors_off_drops_the_segment(widgets_module, monkeypatch):
-    monkeypatch.setenv(TOGGLES["thermal"], "0")
-    monkeypatch.setenv(TOGGLES["nvidia"], "no")
-
-    pairs = _segments(widgets_module, _bar(widgets_module))
-
-    assert [_names(seg) for _, seg in pairs] == [
-        ["CheckUpdates"],
-        ["CryptoTicker"],
-        ["Memory"],
-        ["Net"],
-        ["PhoneMirrorWidget"],
-        ["Clock"],
-    ]
+    assert _names(bar) == _without(ALL_ON, OWNED[toggle])
+    assert ICON_OF[OWNED[toggle]] not in _icon_names(bar)
 
 
 @pytest.mark.parametrize(
@@ -198,22 +449,18 @@ def test_both_sensors_off_drops_the_segment(widgets_module, monkeypatch):
     list(itertools.product([True, False], repeat=len(TOGGLES))),
     ids=lambda s: "".join("1" if on else "0" for on in s),
 )
-def test_powerline_alternates_for_every_combination(
+def test_every_combination_keeps_each_icon_with_its_value(
     widgets_module, monkeypatch, states
 ):
-    m = widgets_module
     for var, on in zip(TOGGLES.values(), states, strict=True):
         monkeypatch.setenv(var, "true" if on else "false")
+    off = [OWNED[t] for t, on in zip(TOGGLES, states, strict=True) if not on]
 
-    pairs = _segments(m, _bar(m))
+    bar = _bar(widgets_module)
 
-    previous = m.colors[0]
-    for index, (arrow, seg) in enumerate(pairs):
-        expected = m.SEGMENT_BACKGROUNDS[index % 2]
-        assert all(w.background == expected for w in seg)
-        assert (arrow.background, arrow.foreground) == (previous, expected)
-        previous = expected
-    assert _names(pairs[-1][1]) == ["Clock"]
+    assert _names(bar) == _without(ALL_ON, *off)
+    values = [type(w).__name__ for w in bar if type(w).__name__ in ICON_OF]
+    assert _icon_names(bar) == [ICON_OF[v] for v in values]
 
 
 def test_bad_value_keeps_the_widget_and_warns(widgets_module, monkeypatch, caplog):

@@ -20,6 +20,8 @@ SETTINGS = Path(__file__).resolve().parent.parent / "src" / "settings.py"
 def load_settings(monkeypatch):
     def _load(dotenv: dict[str, str | None] | None = None):
         monkeypatch.setattr("dotenv.dotenv_values", lambda *_a, **_k: dotenv or {})
+        # settings.py imports its siblings (utils.palette) the way Qtile runs it.
+        monkeypatch.syspath_prepend(str(SETTINGS.parent))
         spec = importlib.util.spec_from_file_location("_settings_under_test", SETTINGS)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -95,3 +97,22 @@ def test_no_warning_without_qtile_terminal(load_settings, monkeypatch, caplog):
             load_settings()
 
     assert [r for r in caplog.records if r.levelno == logging.WARNING] == []
+
+
+@pytest.fixture
+def icon_dirs(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "system"))
+    return tmp_path / "data" / "icons"
+
+
+def test_qtile_uses_the_theme_cursor_when_it_is_installed(load_settings, icon_dirs):
+    (icon_dirs / "MacTahoe-cursors" / "cursors").mkdir(parents=True)
+
+    assert load_settings().cursor_theme == "MacTahoe-cursors"
+
+
+@pytest.mark.usefixtures("icon_dirs")
+def test_qtile_keeps_its_cursor_when_the_theme_cursor_is_missing(load_settings):
+    assert load_settings().cursor_theme is None

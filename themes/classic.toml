@@ -1,0 +1,22 @@
+# Black bar with a blue accent, the colours this config started with.
+# Dark only, and it leaves the GTK, icon and cursor themes alone.
+name = "Classic"
+default_mode = "dark"
+
+[dark]
+bg = "#000000"
+surface = "#434758"
+text = "#ffffff"
+muted = "#a0a0a0"
+line = "#434758"
+title = "#117af0"
+accent = "#117af0"
+on_accent = "#ffffff"
+prompt_text = "#80b2ea"
+border_normal = "#1D2330"
+screen_bg = "#000000"
+tree_bg = "#141414"
+tree_active_bg = "#90C435"
+tree_active_fg = "#000000"
+tree_inactive_bg = "#384323"
+tree_inactive_fg = "#a0a0a0"

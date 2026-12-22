@@ -29,7 +29,7 @@ UV_INSTALL_CMD = "curl -LsSf https://astral.sh/uv/install.sh | sh"
 # External tools install.sh needs besides bash builtins (--skip-session path).
 TOOLS = ("dirname", "cat", "rm", "mv", "cp", "mkdir", "chmod", "readlink")
 # Real tools the --nerd-font step needs (curl and fontconfig are faked).
-FONT_TOOLS = ("mktemp", "tar", "xz", "sha256sum")
+FONT_TOOLS = ("mktemp", "tar", "xz", "gzip", "unzip", "find", "sha256sum")
 
 # Fake uv: records its call and fabricates a venv the way a real sync would,
 # including the pyvenv.cfg ``home`` of the interpreter it was told to use
@@ -103,24 +103,34 @@ exit 1
 """
 
 # Fake curl: records its arguments; with FAKE_CURL_SOURCE it "downloads" that
-# file to the -o path, with FAKE_CURL_FAIL it fails like a network error.
+# file to the -o path, with FAKE_CURL_DIR the file named like the URL's last
+# part, and with FAKE_CURL_FAIL it fails like a network error.
 FAKE_CURL = f"""#!{BASH}
 printf '%s\\n' "$*" >> "$FAKEBIN_LOG/curl.called"
 [[ -z "${{FAKE_CURL_FAIL:-}}" ]] || exit 22
-out=""
+out="" url=""
 while [[ $# -gt 0 ]]; do
-    if [[ "$1" == "-o" ]]; then out="$2"; fi
+    if [[ "$1" == "-o" ]]; then out="$2"; shift; else url="$1"; fi
     shift
 done
-if [[ -n "${{FAKE_CURL_SOURCE:-}}" && -n "$out" ]]; then
+if [[ -n "${{FAKE_CURL_DIR:-}}" && -n "$out" ]]; then
+    cp "$FAKE_CURL_DIR/${{url##*/}}" "$out"
+elif [[ -n "${{FAKE_CURL_SOURCE:-}}" && -n "$out" ]]; then
     cp "$FAKE_CURL_SOURCE" "$out"
 fi
 exit 0
 """
 
 # Fake fontconfig: fc-list prints FAKE_FC_LIST (the font is "installed" when
-# it is not empty); fc-cache records the directory it was asked to scan.
+# it is not empty), or with FAKE_FC_FAMILIES (one per line) the family asked
+# for when it is listed; fc-cache records the directory it was asked to scan.
 FAKE_FC_LIST = f"""#!{BASH}
+if [[ -n "${{FAKE_FC_FAMILIES:-}}" ]]; then
+    while IFS= read -r family; do
+        [[ "$family" == "$1" ]] && printf '%s\\n' "$family"
+    done <<< "$FAKE_FC_FAMILIES"
+    exit 0
+fi
 printf '%s' "${{FAKE_FC_LIST:-}}"
 """
 
@@ -719,7 +729,7 @@ def test_mako_config_times_out_normal_notifications_but_keeps_critical_ones() ->
             key, value = line.split("=", 1)
             sections[current][key] = value
     assert sections == {
-        "": {"default-timeout": "5000"},
+        "": {"include": "~/.config/mako/qtile-theme", "default-timeout": "5000"},
         "[urgency=critical]": {"default-timeout": "0"},
     }
 
@@ -746,6 +756,40 @@ def test_a_different_mako_config_is_kept_with_a_warning(sandbox: Sandbox) -> Non
     assert "differs from src/assets/mako/config; kept it" in line
     # The portal config was installed fresh, so it has no warning of its own.
     assert "qtile-portals.conf differs" not in result.stdout
+
+
+def test_mako_config_takes_the_theme_colours_first() -> None:
+    # Global options only work before the first [section].
+    settings = [
+        line
+        for line in MAKO_CONF.read_text().splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    assert settings[0] == "include=~/.config/mako/qtile-theme"
+
+
+def test_an_empty_theme_file_is_written_where_the_mako_include_points(
+    sandbox: Sandbox,
+) -> None:
+    # mako does not start when a file it includes is missing, and its include
+    # takes only ~/ or absolute paths, so the file sits at ~/.config even when
+    # XDG_CONFIG_HOME moves the rest.
+    config_home = sandbox.root / "xdg-config"
+    result = sandbox.run(env_extra={"XDG_CONFIG_HOME": str(config_home)})
+    assert result.returncode == 0, result.stderr
+    assert (config_home / "mako" / "config").is_file()
+    included = sandbox.home / ".config" / "mako" / "qtile-theme"
+    assert included.read_text() == ""
+    assert "include=~/.config/mako/qtile-theme" in MAKO_CONF.read_text()
+
+
+def test_the_mako_theme_file_written_by_a_switch_is_kept(sandbox: Sandbox) -> None:
+    theme = sandbox.home / ".config" / "mako" / "qtile-theme"
+    theme.parent.mkdir(parents=True)
+    theme.write_text("background-color=#1D2025\n")
+    result = sandbox.run()
+    assert result.returncode == 0, result.stderr
+    assert theme.read_text() == "background-color=#1D2025\n"
 
 
 def test_apt_list_drops_the_x_server_the_wayland_session_no_longer_needs() -> None:
@@ -1318,6 +1362,8 @@ def test_nerd_font_checksum_mismatch_installs_nothing(sandbox: Sandbox) -> None:
     result = sandbox.run("--nerd-font", env_extra=_font_archive(sandbox, pin=False))
     assert result.returncode != 0
     assert "Checksum mismatch" in result.stderr
+    # Same wording as before the step shared its code with --fonts.
+    assert "; no font was installed." in result.stderr
     assert not _font_dir(sandbox).exists()
     assert list(_font_dir(sandbox).parent.iterdir()) == []  # temp dir removed
     assert not (sandbox.log / "fc-cache.args").exists()
@@ -1328,6 +1374,7 @@ def test_nerd_font_download_failure_installs_nothing(sandbox: Sandbox) -> None:
     result = sandbox.run("--nerd-font", env_extra=env)
     assert result.returncode != 0
     assert "Could not download" in result.stderr
+    assert "; no font was installed." in result.stderr
     assert not _font_dir(sandbox).exists()
 
 
@@ -1348,13 +1395,606 @@ def test_nerd_font_pin_is_an_https_release_with_a_sha256() -> None:
 
 
 def test_nerd_font_name_matches_the_font_the_config_uses() -> None:
-    settings = (ROOT / "src" / "settings.py").read_text()
-    assert '"font": "CaskaydiaCove Nerd Font"' in settings
+    # TreeTab's tab panel still writes in the Nerd Font; the bar uses Inter.
+    layouts = (ROOT / "src" / "modules" / "layouts.py").read_text()
+    assert 'font="CaskaydiaCove Nerd Font"' in layouts
     assert 'NERD_FONT_NAME="CaskaydiaCove Nerd Font"' in INSTALL_SH.read_text()
 
 
 @pytest.mark.parametrize("package", ["curl", "xz-utils", "fontconfig"])
 def test_shipped_package_list_has_the_font_tools(package: str) -> None:
+    assert package in _shipped_packages()
+
+
+# --- Inter and JetBrains Mono (--fonts) ----------------------------------------
+
+PINNED_INTER_URL = re.compile(
+    r'^INTER_URL="(https://github\.com/rsms/inter/releases/download/'
+    r'v[0-9.]+/Inter-[0-9.]+\.zip)"$',
+    re.MULTILINE,
+)
+PINNED_INTER_SHA = re.compile(r'^INTER_SHA256="([0-9a-f]{64})"$', re.MULTILINE)
+PINNED_MONO_URL = re.compile(
+    r'^JETBRAINS_MONO_URL="(https://github\.com/JetBrains/JetBrainsMono/'
+    r'releases/download/v[0-9.]+/JetBrainsMono-[0-9.]+\.zip)"$',
+    re.MULTILINE,
+)
+PINNED_MONO_SHA = re.compile(r'^JETBRAINS_MONO_SHA256="([0-9a-f]{64})"$', re.MULTILINE)
+
+
+def _repin(
+    sandbox: Sandbox, pattern: re.Pattern[str], name: str, archive: Path
+) -> None:
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    script = sandbox.repo / "install.sh"
+    text, count = pattern.subn(f'{name}="{digest}"', script.read_text())
+    assert count == 1
+    script.write_text(text)
+
+
+def _fonts_archives(
+    sandbox: Sandbox, pin: bool = True, pin_mono: bool = True
+) -> dict[str, str]:
+    """Inter's zip and JetBrains Mono's tarball, laid out like upstream's."""
+    import zipfile
+
+    served = sandbox.root / "served"
+    served.mkdir()
+    script = INSTALL_SH.read_text()
+    inter_url = PINNED_INTER_URL.search(script)
+    mono_url = PINNED_MONO_URL.search(script)
+    assert inter_url and mono_url
+
+    inter = served / inter_url.group(1).rsplit("/", 1)[1]
+    with zipfile.ZipFile(inter, "w") as archive:
+        archive.writestr("extras/ttf/Inter-Medium.ttf", "inter medium\n")
+        archive.writestr("extras/ttf/Inter-SemiBold.ttf", "inter semibold\n")
+        archive.writestr("extras/ttf/InterDisplay-Medium.ttf", "display\n")
+        archive.writestr("InterVariable.ttf", "variable\n")
+
+    mono = served / mono_url.group(1).rsplit("/", 1)[1]
+    with zipfile.ZipFile(mono, "w") as archive:
+        archive.writestr("fonts/ttf/JetBrainsMono-Regular.ttf", "mono\n")
+        archive.writestr("fonts/ttf/JetBrainsMonoNL-Regular.ttf", "nl\n")
+        archive.writestr("fonts/variable/JetBrainsMono[wght].ttf", "variable\n")
+    if pin:
+        _repin(sandbox, PINNED_INTER_SHA, "INTER_SHA256", inter)
+        if pin_mono:
+            _repin(sandbox, PINNED_MONO_SHA, "JETBRAINS_MONO_SHA256", mono)
+    return {"FAKE_CURL_DIR": str(served)}
+
+
+def _fonts_home(sandbox: Sandbox) -> Path:
+    return sandbox.home / ".local/share/fonts"
+
+
+def test_fonts_installs_the_static_inter_and_jetbrains_mono(sandbox: Sandbox) -> None:
+    result = sandbox.run("--fonts", env_extra=_fonts_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+
+    fonts = _fonts_home(sandbox)
+    # Pango matches "Inter Medium" only on the static files; the variable font
+    # is a family of its own ("Inter Variable").
+    assert sorted(p.name for p in (fonts / "qtile-Inter").iterdir()) == [
+        "Inter-Medium.ttf",
+        "Inter-SemiBold.ttf",
+    ]
+    assert sorted(p.name for p in (fonts / "qtile-JetBrainsMono").iterdir()) == [
+        "JetBrainsMono-Regular.ttf"
+    ]
+    assert sorted(p.name for p in fonts.iterdir()) == [
+        "qtile-Inter",
+        "qtile-JetBrainsMono",
+    ]
+    curls = (sandbox.log / "curl.called").read_text().splitlines()
+    script = INSTALL_SH.read_text()
+    assert [line.split()[-1] for line in curls] == [
+        PINNED_INTER_URL.search(script).group(1),
+        PINNED_MONO_URL.search(script).group(1),
+    ]
+    assert all("--proto =https" in line for line in curls)
+    assert (sandbox.log / "fc-cache.args").read_text().splitlines() == [
+        f"-f {fonts / 'qtile-Inter'}",
+        f"-f {fonts / 'qtile-JetBrainsMono'}",
+    ]
+
+
+def test_fonts_skips_a_font_that_is_already_installed(sandbox: Sandbox) -> None:
+    env = _fonts_archives(sandbox) | {"FAKE_FC_FAMILIES": "Inter"}
+    result = sandbox.run("--fonts", env_extra=env)
+    assert result.returncode == 0, result.stderr
+    assert "Inter is already installed — skipping (--fonts)" in result.stdout
+    assert not (_fonts_home(sandbox) / "qtile-Inter").exists()
+    assert (_fonts_home(sandbox) / "qtile-JetBrainsMono").is_dir()
+
+
+def test_fonts_checksum_mismatch_installs_nothing(sandbox: Sandbox) -> None:
+    result = sandbox.run("--fonts", env_extra=_fonts_archives(sandbox, pin=False))
+    assert result.returncode != 0
+    assert "Checksum mismatch" in result.stderr
+    assert list(_fonts_home(sandbox).iterdir()) == []  # temp dir removed
+
+
+def test_fonts_keeps_a_font_folder_of_your_own(sandbox: Sandbox) -> None:
+    # Say the variable Inter, which fontconfig names "Inter Variable".
+    own = _fonts_home(sandbox) / "Inter"
+    own.mkdir(parents=True)
+    (own / "InterVariable.ttf").write_text("mine\n")
+    result = sandbox.run("--fonts", env_extra=_fonts_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+    assert (own / "InterVariable.ttf").read_text() == "mine\n"
+    assert (_fonts_home(sandbox) / "qtile-Inter").is_dir()
+
+
+def test_fonts_names_the_font_that_failed(sandbox: Sandbox) -> None:
+    env = _fonts_archives(sandbox, pin_mono=False)
+    result = sandbox.run("--fonts", env_extra=env)
+    assert result.returncode != 0
+    assert "JetBrains Mono was not installed" in result.stderr
+    assert (_fonts_home(sandbox) / "qtile-Inter").is_dir()
+    assert not (_fonts_home(sandbox) / "qtile-JetBrainsMono").exists()
+
+
+@pytest.mark.parametrize("tool", ["unzip", "curl", "fc-list"])
+def test_fonts_missing_tool_fails_naming_it(sandbox: Sandbox, tool: str) -> None:
+    (sandbox.fakebin / tool).unlink()
+    result = sandbox.run("--fonts", env_extra=_fonts_archives(sandbox))
+    assert result.returncode != 0
+    assert f"--fonts needs {tool}" in result.stderr
+    assert not (_fonts_home(sandbox) / "qtile-Inter").exists()
+
+
+def test_fonts_already_installed_needs_no_download_tools(sandbox: Sandbox) -> None:
+    (sandbox.fakebin / "unzip").unlink()
+    env = {"FAKE_FC_FAMILIES": "Inter\nJetBrains Mono"}
+    result = sandbox.run("--fonts", env_extra=env)
+    assert result.returncode == 0, result.stderr
+    assert "JetBrains Mono is already installed — skipping (--fonts)" in result.stdout
+    assert not sandbox.curl_called
+
+
+def test_fonts_pins_are_https_downloads_with_a_sha256() -> None:
+    script = INSTALL_SH.read_text()
+    for pattern in (
+        PINNED_INTER_URL,
+        PINNED_INTER_SHA,
+        PINNED_MONO_URL,
+        PINNED_MONO_SHA,
+    ):
+        assert pattern.search(script), pattern.pattern
+
+
+@pytest.mark.parametrize("package", ["unzip"])
+def test_shipped_package_list_has_the_fonts_tools(package: str) -> None:
+    assert package in _shipped_packages()
+
+
+# --- MacTahoe desktop themes (--desktop-themes) --------------------------------
+
+PINNED_THEME = re.compile(
+    r'^MACTAHOE_(GTK|ICONS|KDE)_URL="(https://github\.com/vinceliuice/'
+    r'MacTahoe-(?:gtk-theme|icon-theme|kde)/archive/[0-9a-f]{40}\.tar\.gz)"$',
+    re.MULTILINE,
+)
+PINNED_THEME_SHA = re.compile(
+    r'^MACTAHOE_(GTK|ICONS|KDE)_SHA256="([0-9a-f]{64})"$', re.MULTILINE
+)
+BUILD_TOOLS = ("sassc", "glib-compile-resources", "xmllint", "gtk-update-icon-cache")
+GTK_THEMES = (
+    "MacTahoe-Dark",
+    "MacTahoe-Light",
+    "MacTahoe-Dark-purple",
+    "MacTahoe-Light-purple",
+    "MacTahoe-Dark-blue-nord",
+    "MacTahoe-Light-blue-nord",
+)
+ICON_THEMES = (
+    "MacTahoe",
+    "MacTahoe-dark",
+    "MacTahoe-purple",
+    "MacTahoe-purple-dark",
+    "MacTahoe-nord",
+    "MacTahoe-nord-dark",
+)
+
+# Stand-ins for MacTahoe's installers: they record their arguments, create
+# what the real ones would, and try sudo the way the real GTK one does when a
+# build tool is missing.
+FAKE_GTK_INSTALL = """
+printf '%s\\n' "$*" >> "$FAKEBIN_LOG/gtk-install.args"
+# The exported TERM, as setterm would see it (bash sets its own TERM).
+printf '%s\\n' "$(printenv TERM)" >> "$FAKEBIN_LOG/gtk-install.term"
+sudo true && printf 'sudo ran\\n' >> "$FAKEBIN_LOG/gtk-install.sudo"
+# Like upstream's install_app: the switcher app is removed (a link itself,
+# not its target) and copied before the themes are built.
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+for file in "$HOME/.local/bin/gnome-theme-switcher" \\
+        "$HOME/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop"; do
+    rm -rf "$file"
+    printf 'new\\n' > "$file"
+done
+[[ -z "${FAKE_GTK_FAIL:-}" ]] || exit 3
+# Ctrl-C in the middle of the build: SIGINT to install.sh, the parent of
+# the subshell that runs this installer.
+if [[ -n "${FAKE_GTK_SIGNAL:-}" ]]; then
+    read -r _ _ _ install_sh _ < "/proc/$PPID/stat"
+    kill -"$FAKE_GTK_SIGNAL" "$install_sh"
+    exit 130
+fi
+dest="$2"
+if [[ "$*" == *"-s nord"* ]]; then
+    names=(MacTahoe-Dark-blue-nord MacTahoe-Light-blue-nord)
+else
+    names=(MacTahoe-Dark MacTahoe-Light MacTahoe-Dark-purple MacTahoe-Light-purple)
+fi
+for name in "${names[@]}"; do mkdir -p "$dest/$name/gtk-3.0"; done
+"""
+
+FAKE_ICONS_INSTALL = """
+printf '%s\\n' "$*" >> "$FAKEBIN_LOG/icons-install.args"
+printf '%s\\n' "$(printenv TERM)" >> "$FAKEBIN_LOG/icons-install.term"
+dest="$2"
+for name in MacTahoe MacTahoe-light MacTahoe-dark MacTahoe-purple \\
+        MacTahoe-purple-light MacTahoe-purple-dark MacTahoe-nord \\
+        MacTahoe-nord-light MacTahoe-nord-dark; do
+    [[ "$name" == "${FAKE_ICONS_SKIP:-}" ]] && continue
+    mkdir -p "$dest/$name"
+    printf '[Icon Theme]\\n' > "$dest/$name/index.theme"
+done
+"""
+
+
+def _tarball(root: Path, top: str, files: dict[str, str]) -> Path:
+    tree = root / "trees" / top
+    for name, text in files.items():
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text(text)
+    archive = root / f"{top}.tar.gz"
+    subprocess.run(
+        ["tar", "-czf", str(archive), "-C", str(tree.parent), top],
+        check=True,
+        timeout=30,
+    )
+    return archive
+
+
+def _theme_archives(sandbox: Sandbox, pin: bool = True) -> dict[str, str]:
+    served = sandbox.root / "served"
+    served.mkdir(exist_ok=True)
+    trees = {
+        "GTK": {"install.sh": FAKE_GTK_INSTALL},
+        "ICONS": {
+            "install.sh": FAKE_ICONS_INSTALL,
+            "cursors/dist/index.theme": "[Icon Theme]\nName=MacTahoe Cursors\n",
+            "cursors/dist/cursors/left_ptr": "cursor\n",
+        },
+        "KDE": {
+            "Kvantum/MacTahoe/MacTahoe.kvconfig": "light\n",
+            "Kvantum/MacTahoe/MacTahoeDark.kvconfig": "dark\n",
+            "plasma/look-and-feel/x": "not for us\n",
+        },
+    }
+    script = sandbox.repo / "install.sh"
+    text = script.read_text()
+    for kind, url in PINNED_THEME.findall(INSTALL_SH.read_text()):
+        name = url.rsplit("/", 1)[1]
+        archive = _tarball(sandbox.root, f"{kind}-top", trees[kind])
+        shutil.move(archive, served / name)
+        if pin:
+            digest = hashlib.sha256((served / name).read_bytes()).hexdigest()
+            text, count = re.subn(
+                rf'^MACTAHOE_{kind}_SHA256="[0-9a-f]{{64}}"$',
+                f'MACTAHOE_{kind}_SHA256="{digest}"',
+                text,
+                flags=re.MULTILINE,
+            )
+            assert count == 1
+    script.write_text(text)
+    for tool in BUILD_TOOLS:
+        _write_executable(sandbox.fakebin / tool, f"#!{BASH}\nexit 0\n")
+    printenv = shutil.which("printenv")
+    assert printenv
+    if not (sandbox.fakebin / "printenv").exists():
+        (sandbox.fakebin / "printenv").symlink_to(printenv)
+    return {"FAKE_CURL_DIR": str(served)}
+
+
+def _themes(sandbox: Sandbox) -> Path:
+    return sandbox.home / ".themes"
+
+
+def _icons(sandbox: Sandbox) -> Path:
+    return sandbox.home / ".local/share/icons"
+
+
+def _kvantum(sandbox: Sandbox) -> Path:
+    return sandbox.home / ".config/Kvantum/MacTahoe"
+
+
+def _logged(sandbox: Sandbox, name: str) -> list[str]:
+    path = sandbox.log / name
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def test_desktop_themes_installs_every_theme_the_theme_files_name(
+    sandbox: Sandbox,
+) -> None:
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+
+    assert _logged(sandbox, "gtk-install.args") == [
+        f"-d {_themes(sandbox)} -o normal -t default -t purple",
+        f"-d {_themes(sandbox)} -o normal -t blue -s nord",
+    ]
+    assert _logged(sandbox, "icons-install.args") == [
+        f"-d {_icons(sandbox)} -t default purple nord"
+    ]
+    for name in GTK_THEMES:
+        assert (_themes(sandbox) / name / "gtk-3.0").is_dir(), name
+    for name in ICON_THEMES:
+        assert (_icons(sandbox) / name / "index.theme").is_file(), name
+    cursors = _icons(sandbox) / "MacTahoe-cursors"
+    assert (cursors / "cursors" / "left_ptr").read_text() == "cursor\n"
+    assert sorted(p.name for p in _kvantum(sandbox).iterdir()) == [
+        "MacTahoe.kvconfig",
+        "MacTahoeDark.kvconfig",
+    ]
+    assert not (sandbox.home / ".local/share/plasma").exists()
+    assert "tools/theme.py set nord" in result.stdout
+
+
+def test_desktop_themes_never_lets_the_gtk_installer_use_sudo(
+    sandbox: Sandbox,
+) -> None:
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+    assert not sandbox.sudo_called
+    assert _logged(sandbox, "gtk-install.sudo") == []
+
+
+def test_desktop_themes_removes_the_theme_switcher_it_did_not_ask_for(
+    sandbox: Sandbox,
+) -> None:
+    kept = (
+        sandbox.home / ".local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop"
+    )
+    kept.parent.mkdir(parents=True)
+    kept.write_text("mine\n")
+
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+
+    assert result.returncode == 0, result.stderr
+    assert not (sandbox.home / ".local/bin/gnome-theme-switcher").exists()
+    # It was there before the run, so it is yours: it stays as it was.
+    assert kept.read_text() == "mine\n"
+
+
+@pytest.mark.parametrize("had_it", [False, True])
+def test_desktop_themes_cleans_up_the_switcher_when_the_gtk_installer_fails(
+    sandbox: Sandbox, had_it: bool
+) -> None:
+    switcher = sandbox.home / ".local/bin/gnome-theme-switcher"
+    if had_it:
+        switcher.parent.mkdir(parents=True)
+        switcher.write_text("mine\n")
+    env = _theme_archives(sandbox) | {"FAKE_GTK_FAIL": "1"}
+
+    result = sandbox.run("--desktop-themes", env_extra=env)
+
+    assert result.returncode != 0
+    assert "MacTahoe's GTK installer failed (exit 3)" in result.stderr
+    if had_it:
+        assert switcher.read_text() == "mine\n"
+    else:
+        assert not switcher.exists()
+
+
+def test_desktop_themes_gives_the_installers_a_terminal_type(sandbox: Sandbox) -> None:
+    # Upstream runs `setterm -cursor off`, which fails without TERM.
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+    assert _logged(sandbox, "gtk-install.term") == ["dumb", "dumb"]
+    assert _logged(sandbox, "icons-install.term") == ["dumb"]
+
+
+def test_desktop_themes_keeps_your_terminal_type(sandbox: Sandbox) -> None:
+    env = _theme_archives(sandbox) | {"TERM": "xterm-kitty"}
+    result = sandbox.run("--desktop-themes", env_extra=env)
+    assert result.returncode == 0, result.stderr
+    assert _logged(sandbox, "gtk-install.term") == ["xterm-kitty", "xterm-kitty"]
+
+
+def test_desktop_themes_keeps_a_switcher_you_linked_from_elsewhere(
+    sandbox: Sandbox,
+) -> None:
+    target = sandbox.root / "dotfiles" / "gnome-theme-switcher"
+    target.parent.mkdir()
+    target.write_text("mine\n")
+    link = sandbox.home / ".local/bin/gnome-theme-switcher"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(target)
+
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+
+    assert result.returncode == 0, result.stderr
+    assert link.is_symlink() and link.resolve() == target
+    assert target.read_text() == "mine\n"
+
+
+@pytest.mark.parametrize(("signal", "status"), [("INT", 130), ("TERM", 143)])
+@pytest.mark.parametrize("had_it", [True, False])
+def test_desktop_themes_puts_your_switcher_back_when_interrupted(
+    sandbox: Sandbox, signal: str, status: int, had_it: bool
+) -> None:
+    switcher = sandbox.home / ".local/bin/gnome-theme-switcher"
+    if had_it:
+        switcher.parent.mkdir(parents=True)
+        switcher.write_text("mine\n")
+    env = _theme_archives(sandbox) | {"FAKE_GTK_SIGNAL": signal}
+
+    result = sandbox.run("--desktop-themes", env_extra=env)
+
+    assert result.returncode == status
+    if had_it:
+        assert switcher.read_text() == "mine\n"
+    else:
+        assert not switcher.exists()
+    assert _logged(sandbox, "icons-install.args") == []
+
+
+def test_desktop_themes_keeps_your_switcher_when_it_cannot_be_put_back(
+    sandbox: Sandbox,
+) -> None:
+    switcher = sandbox.home / ".local/bin/gnome-theme-switcher"
+    switcher.parent.mkdir(parents=True)
+    switcher.write_text("mine\n")
+    env = _theme_archives(sandbox)
+    # mv fails only for the restore, as on a full disk.
+    real_mv = os.readlink(sandbox.fakebin / "mv")
+    (sandbox.fakebin / "mv").unlink()
+    _write_executable(
+        sandbox.fakebin / "mv",
+        f'#!{BASH}\n[[ "$*" == *.saved.* ]] && exit 1\nexec {real_mv} "$@"\n',
+    )
+
+    result = sandbox.run("--desktop-themes", env_extra=env)
+
+    assert result.returncode == 0, result.stderr
+    line = next(x for x in result.stdout.splitlines() if "Could not put back" in x)
+    saved = Path(line.rsplit("Your copy is at ", 1)[1].rstrip("."))
+    assert saved.read_text() == "mine\n"
+    assert not list(switcher.parent.glob("*.saved.*"))
+
+
+def test_desktop_themes_refuses_an_archive_with_an_unexpected_layout(
+    sandbox: Sandbox,
+) -> None:
+    env = _theme_archives(sandbox)
+    served = Path(env["FAKE_CURL_DIR"])
+    kde_url = next(
+        u for k, u in PINNED_THEME.findall(INSTALL_SH.read_text()) if k == "KDE"
+    )
+    kde = served / kde_url.rsplit("/", 1)[1]
+    tree = sandbox.root / "two-tops"
+    (tree / "a").mkdir(parents=True)
+    (tree / "b").mkdir()
+    subprocess.run(["tar", "-czf", str(kde), "-C", str(tree), "a", "b"], check=True)
+    script = sandbox.repo / "install.sh"
+    digest = hashlib.sha256(kde.read_bytes()).hexdigest()
+    script.write_text(
+        re.sub(
+            r'^MACTAHOE_KDE_SHA256="[0-9a-f]{64}"$',
+            f'MACTAHOE_KDE_SHA256="{digest}"',
+            script.read_text(),
+            flags=re.MULTILINE,
+        )
+    )
+
+    result = sandbox.run("--desktop-themes", env_extra=env)
+
+    assert result.returncode == 1
+    assert "Unexpected layout in kde.tar.gz" in result.stderr
+    assert _logged(sandbox, "gtk-install.args") == []
+    assert _logged(sandbox, "icons-install.args") == []
+
+
+@pytest.mark.parametrize("tool", BUILD_TOOLS)
+def test_desktop_themes_stops_before_downloading_without_a_build_tool(
+    sandbox: Sandbox, tool: str
+) -> None:
+    env = _theme_archives(sandbox)
+    (sandbox.fakebin / tool).unlink()
+    result = sandbox.run("--desktop-themes", env_extra=env)
+    assert result.returncode != 0
+    assert f"--desktop-themes needs {tool}" in result.stderr
+    assert "packages/apt.txt" in result.stderr
+    assert not sandbox.curl_called
+    assert not _themes(sandbox).exists()
+
+
+def test_desktop_themes_already_installed_is_skipped(sandbox: Sandbox) -> None:
+    for name in GTK_THEMES:
+        (_themes(sandbox) / name / "gtk-3.0").mkdir(parents=True)
+    for name in (*ICON_THEMES, "MacTahoe-cursors"):
+        (_icons(sandbox) / name).mkdir(parents=True)
+        (_icons(sandbox) / name / "index.theme").write_text("")
+    _kvantum(sandbox).mkdir(parents=True)
+    (_kvantum(sandbox) / "MacTahoeDark.kvconfig").write_text("")
+    (_kvantum(sandbox) / "MacTahoe.kvconfig").write_text("")
+
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+
+    assert result.returncode == 0, result.stderr
+    assert "MacTahoe themes are already installed — skipping" in result.stdout
+    assert not sandbox.curl_called
+
+
+def test_desktop_themes_checksum_mismatch_installs_nothing(sandbox: Sandbox) -> None:
+    result = sandbox.run(
+        "--desktop-themes", env_extra=_theme_archives(sandbox, pin=False)
+    )
+    assert result.returncode != 0
+    assert "Checksum mismatch" in result.stderr
+    assert not _themes(sandbox).exists()
+    assert not _icons(sandbox).exists()
+    assert _logged(sandbox, "gtk-install.args") == []
+
+
+def test_desktop_themes_names_a_theme_the_installers_did_not_create(
+    sandbox: Sandbox,
+) -> None:
+    env = _theme_archives(sandbox) | {"FAKE_ICONS_SKIP": "MacTahoe-nord-dark"}
+    result = sandbox.run("--desktop-themes", env_extra=env)
+    assert result.returncode == 0, result.stderr
+    assert (
+        "The MacTahoe installers did not create: icon theme MacTahoe-nord-dark"
+        in result.stdout
+    )
+
+
+def test_desktop_themes_reports_a_failed_gtk_installer(sandbox: Sandbox) -> None:
+    env = _theme_archives(sandbox) | {"FAKE_GTK_FAIL": "1"}
+    result = sandbox.run("--desktop-themes", env_extra=env)
+    assert result.returncode != 0
+    assert "MacTahoe's GTK installer failed" in result.stderr
+    assert not (sandbox.home / ".local/bin/gnome-theme-switcher").exists()
+
+
+def test_desktop_themes_pins_three_https_archives_with_a_sha256() -> None:
+    script = INSTALL_SH.read_text()
+    assert sorted(kind for kind, _ in PINNED_THEME.findall(script)) == [
+        "GTK",
+        "ICONS",
+        "KDE",
+    ]
+    assert sorted(kind for kind, _ in PINNED_THEME_SHA.findall(script)) == [
+        "GTK",
+        "ICONS",
+        "KDE",
+    ]
+
+
+def test_desktop_themes_cover_every_desktop_theme_the_themes_name() -> None:
+    import tomllib
+
+    named: dict[str, set[str]] = {"gtk": set(), "icon": set(), "cursor": set()}
+    for path in (ROOT / "themes").glob("*.toml"):
+        data = tomllib.loads(path.read_text())
+        for mode in ("light", "dark"):
+            desktop = data.get(mode, {}).get("desktop")
+            if desktop:
+                named["gtk"].add(desktop["gtk_theme"])
+                named["icon"].add(desktop["icon_theme"])
+                named["cursor"].add(desktop["cursor_theme"])
+    assert named["gtk"] == set(GTK_THEMES)
+    assert named["icon"] == set(ICON_THEMES)
+    assert named["cursor"] == {"MacTahoe-cursors"}
+
+
+@pytest.mark.parametrize(
+    "package", ["sassc", "libgio-2.0-dev-bin", "libxml2-utils", "gtk-update-icon-cache"]
+)
+def test_shipped_package_list_has_the_theme_build_tools(package: str) -> None:
     assert package in _shipped_packages()
 
 
@@ -1407,4 +2047,6 @@ def test_usage_documents_uv_force_backup_and_the_default_interpreter(
     assert "--skip-xsession" not in result.stdout
     assert "--system-packages" in result.stdout
     assert "--nerd-font" in result.stdout
+    assert "--fonts" in result.stdout
+    assert "--desktop-themes" in result.stdout
     assert "pip" not in result.stdout.lower()

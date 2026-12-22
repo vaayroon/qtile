@@ -8,8 +8,10 @@
 # sets up the .env file, registers a Wayland session entry so your display
 # manager can launch Qtile from this repo's venv, and installs the portal config
 # apps need for screen sharing and the notification timeouts. With --system-packages it
-# first installs the apt packages listed in packages/apt.txt; with --nerd-font
-# it installs the bar's Nerd Font for the current user.
+# first installs the apt packages listed in packages/apt.txt. For the current
+# user, --nerd-font installs the Nerd Font TreeTab and the scratchpad terminal
+# use, --fonts the bar's Inter and JetBrains Mono, and --desktop-themes the
+# MacTahoe themes the theme files name.
 #
 # Requires uv (https://docs.astral.sh/uv/). It is never installed from here.
 # Re-runnable: .env is preserved and the venv is converged to uv.lock on every
@@ -34,7 +36,25 @@ APT_PACKAGES_FILE="${REPO_DIR}/packages/apt.txt"
 NERD_FONT_NAME="CaskaydiaCove Nerd Font"
 NERD_FONT_URL="https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/CascadiaCode.tar.xz"
 NERD_FONT_SHA256="ae598e9401e2846aa3ee364513715de0490b844a4b54f0768991f45f23aa8369"
-NERD_FONT_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/fonts/CaskaydiaCove-NerdFont"
+FONTS_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}/fonts"
+NERD_FONT_DIR="${FONTS_HOME}/CaskaydiaCove-NerdFont"
+# The bar and the desktop themes use Inter; terminals can use JetBrains Mono.
+# Both ship their releases as zips. Each URL and its SHA-256 change together.
+INTER_URL="https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"
+INTER_SHA256="9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e"
+JETBRAINS_MONO_URL="https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip"
+JETBRAINS_MONO_SHA256="6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf"
+# The MacTahoe GTK, icon, cursor and Kvantum themes the themes/*.toml files
+# name, by vinceliuice. No release ships the blue-nord and purple GTK variants,
+# so these are the source archives of pinned commits. GitHub generates them
+# and does not promise stable bytes: on a checksum mismatch, download the same
+# URL, check the commit is unchanged and update the SHA-256.
+MACTAHOE_GTK_URL="https://github.com/vinceliuice/MacTahoe-gtk-theme/archive/1e45e19f510edb8cde18fa84d6cd5319f60b086b.tar.gz"
+MACTAHOE_GTK_SHA256="8cc38bb4e19a9dcf6246f43e1210c949c691e00f692ff162a1cff743e409f589"
+MACTAHOE_ICONS_URL="https://github.com/vinceliuice/MacTahoe-icon-theme/archive/839848b9a8a38a92a6936e30c4abe35cc6f2546d.tar.gz"
+MACTAHOE_ICONS_SHA256="00cb36a3883e40687ade9f57a0c1dd3e14fda84b73efc69aa86e2be67f32ab0a"
+MACTAHOE_KDE_URL="https://github.com/vinceliuice/MacTahoe-kde/archive/cbf6a1f71b591d143184855d62f6272ce533e7c3.tar.gz"
+MACTAHOE_KDE_SHA256="b8b427a036438100faeaf2204cde3e5b4e09efc1a06e7b620a072167bd6b4256"
 # Where the Wayland session entry is written. QTILE_SESSION_FILE overrides it
 # (an empty value keeps the default); the tests use it to write to a temp dir.
 DEFAULT_SESSION_FILE="/usr/share/wayland-sessions/qtile-venv.desktop"
@@ -70,6 +90,8 @@ FORCE=false
 SKIP_SESSION=false
 SYSTEM_PACKAGES=false
 NERD_FONT=false
+FONTS=false
+DESKTOP_THEMES=false
 
 usage() {
     cat <<EOF
@@ -80,6 +102,11 @@ Options:
                      apt only; the names target Ubuntu 26.04)
   --nerd-font        Also install ${NERD_FONT_NAME} into ~/.local/share/fonts
                      (pinned release, checksum verified; skipped if already installed)
+  --fonts            Also install Inter and JetBrains Mono into ~/.local/share/fonts
+                     (pinned releases, checksums verified; each skipped if already installed)
+  --desktop-themes   Also install the MacTahoe GTK, icon, cursor and Kvantum themes the
+                     themes use, for your user (pinned, checksums verified; never sudo:
+                     stops first when a build tool from packages/apt.txt is missing)
   --dev              Also install dev tools (ruff, mypy, pytest, pre-commit); without it they are removed
   --force            Recreate the virtual environment (the old one is kept as .venv.bak
                      during the sync and restored if it fails)
@@ -102,6 +129,8 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --system-packages) SYSTEM_PACKAGES=true ;;
         --nerd-font) NERD_FONT=true ;;
+        --fonts) FONTS=true ;;
+        --desktop-themes) DESKTOP_THEMES=true ;;
         --dev) INSTALL_DEV=true ;;
         --force) FORCE=true ;;
         --skip-session) SKIP_SESSION=true ;;
@@ -342,6 +371,16 @@ install_user_config "${REPO_DIR}/src/assets/portals/qtile-portals.conf" \
     "${CONFIG_HOME}/xdg-desktop-portal/qtile-portals.conf" \
     "screen-sharing portal config" "Screen sharing needs"
 
+# The shipped mako config includes the colours tools/theme.py writes, and mako
+# does not start when a file it includes is missing: start with an empty one.
+# A file a theme switch already wrote is kept. mako's include takes only ~/ or
+# absolute paths, so this file stays in ~/.config even with XDG_CONFIG_HOME.
+MAKO_THEME="${HOME}/.config/mako/qtile-theme"
+if [[ ! -e "$MAKO_THEME" && ! -L "$MAKO_THEME" ]]; then
+    { mkdir -p "$(dirname "$MAKO_THEME")" && : > "$MAKO_THEME"; } \
+        || warn "Could not write ${MAKO_THEME}; mako does not start until it exists. Create it: touch $(printf '%q' "$MAKO_THEME")"
+fi
+
 # mako, started by autostart.sh, keeps every notification until it is clicked
 # unless this file gives it a timeout.
 install_user_config "${REPO_DIR}/src/assets/mako/config" \
@@ -361,41 +400,259 @@ chmod +x "$SCRATCHPAD_TOGGLE" 2>/dev/null || true
 "${VENV_DIR}/bin/python" "$DESKTOP_GENERATOR" \
     || warn "Could not write the rofi launchers. Re-run: ${VENV_DIR}/bin/python ${DESKTOP_GENERATOR}"
 
-# --- 5. Nerd Font (opt-in) ---------------------------------------------------
-# Downloads the pinned release, refuses it unless the checksum matches, and
-# unpacks it into a temp dir next to the target first, so a failed download or
-# extraction never leaves a half-installed font behind and the final mv is an
-# atomic rename on the same filesystem. No sudo: the font is per user.
+# --- 5. Fonts (opt-in) --------------------------------------------------------
+# Each font: download the pinned archive, refuse it unless the checksum
+# matches, and unpack it into a temp dir next to the target first, so a failed
+# download or extraction never leaves a half-installed font behind and the
+# final mv is an atomic rename on the same filesystem. No sudo: fonts are per
+# user. A font fontconfig already knows is skipped.
+CLEANUP=()
+# Set while MacTahoe's GTK installer may have replaced the switcher app (see
+# step 6): the folder where the copies you had are saved.
+SWITCHER_SAVED=""
+on_exit() {
+    [[ -z "$SWITCHER_SAVED" ]] || restore_switcher
+    rm -rf "${CLEANUP[@]}"
+}
+trap on_exit EXIT
+# Without these, a Ctrl-C or kill could end bash without running on_exit.
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Dies naming the first tool the option needs that is missing.
+#   $1 option   $2... tools
+need_tools() {
+    local option="$1" tool
+    shift
+    for tool in "$@"; do
+        command -v "$tool" >/dev/null 2>&1 \
+            || die "${option} needs ${tool} (see packages/apt.txt)."
+    done
+}
+
+# Downloads over https only and dies unless the SHA-256 matches.
+#   $1 what it is (for messages)   $2 URL   $3 SHA-256   $4 output file
+#   $5 what a failure leaves, for its message (default: "<what> was not installed")
+download_verified() {
+    local name="$1" url="$2" sha="$3" out="$4" outcome="${5:-$1 was not installed}"
+    log "Downloading ${name} from ${url}"
+    curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 \
+        --max-time 600 -o "$out" "$url" \
+        || die "Could not download ${url}; ${outcome}."
+    printf '%s  %s\n' "$sha" "$out" | sha256sum --check --status \
+        || die "Checksum mismatch for ${url}; ${outcome}."
+}
+
+#   $1 option   $2 family name (as fc-list knows it)   $3 URL   $4 SHA-256
+#   $5 target directory   $6 font files to keep, as a find -path pattern
+#      inside the archive; empty keeps the whole archive
+#   $7 what a failure leaves, for its messages (default: "<name> was not installed")
+install_font() {
+    local option="$1" name="$2" url="$3" sha="$4" dir="$5" files="$6" tmp
+    local outcome="${7:-$2 was not installed}"
+    if [[ -n "$(fc-list "$name" family)" ]]; then
+        log "${name} is already installed — skipping (${option})"
+        return 0
+    fi
+    mkdir -p "$(dirname "$dir")"
+    tmp="$(mktemp -d "$(dirname "$dir")/.font.XXXXXX")"
+    CLEANUP+=("$tmp")
+
+    download_verified "$name" "$url" "$sha" "${tmp}/archive" "$outcome"
+    mkdir "${tmp}/unpacked" "${tmp}/font"
+    case "$url" in
+        *.zip) unzip -q "${tmp}/archive" -d "${tmp}/unpacked" ;;
+        *) tar -xf "${tmp}/archive" -C "${tmp}/unpacked" ;;
+    esac || die "Could not unpack the ${name} archive; ${outcome}."
+    if [[ -z "$files" ]]; then
+        rm -rf "${tmp}/font"
+        mv "${tmp}/unpacked" "${tmp}/font"
+    else
+        find "${tmp}/unpacked" -type f -path "$files" -exec cp -t "${tmp}/font" {} + \
+            || die "Could not copy the ${name} files; ${outcome}."
+        compgen -G "${tmp}/font/*" >/dev/null \
+            || die "The ${name} archive holds no ${files##*/} files; ${outcome}."
+    fi
+
+    log "Installing ${name} into ${dir}"
+    rm -rf "$dir"
+    mv "${tmp}/font" "$dir"
+    fc-cache -f "$dir" || warn "fc-cache failed. Run it yourself: fc-cache -f ${dir}"
+}
+
 if [[ "$NERD_FONT" == true ]]; then
     command -v fc-list >/dev/null 2>&1 \
         || die "--nerd-font needs fc-list (fontconfig, listed in packages/apt.txt)."
     if [[ -n "$(fc-list "$NERD_FONT_NAME" family)" ]]; then
         log "${NERD_FONT_NAME} is already installed — skipping (--nerd-font)"
     else
-        for tool in curl tar xz sha256sum mktemp fc-cache; do
-            command -v "$tool" >/dev/null 2>&1 \
-                || die "--nerd-font needs ${tool} (see packages/apt.txt)."
+        need_tools --nerd-font curl tar xz sha256sum mktemp fc-cache
+        install_font --nerd-font "$NERD_FONT_NAME" "$NERD_FONT_URL" \
+            "$NERD_FONT_SHA256" "$NERD_FONT_DIR" "" "no font was installed"
+    fi
+fi
+
+if [[ "$FONTS" == true ]]; then
+    need_tools --fonts fc-list
+    # The download tools matter only for a font fontconfig does not know yet.
+    if [[ -z "$(fc-list "Inter" family)" || -z "$(fc-list "JetBrains Mono" family)" ]]; then
+        need_tools --fonts curl unzip find sha256sum mktemp fc-cache
+    fi
+    # The folders carry a qtile- prefix, so a font folder of your own is never
+    # replaced. Inter: the static files; the variable font is a family of its
+    # own ("Inter Variable"), so "Inter Medium" would not match it.
+    install_font --fonts "Inter" "$INTER_URL" "$INTER_SHA256" \
+        "${FONTS_HOME}/qtile-Inter" "*/extras/ttf/Inter-*.ttf"
+    install_font --fonts "JetBrains Mono" "$JETBRAINS_MONO_URL" \
+        "$JETBRAINS_MONO_SHA256" "${FONTS_HOME}/qtile-JetBrainsMono" \
+        "*/fonts/ttf/JetBrainsMono-*.ttf"
+fi
+
+# --- 6. MacTahoe desktop themes (opt-in) ---------------------------------------
+# The GTK, icon, cursor and Kvantum themes tools/theme.py switches between,
+# installed for this user only. MacTahoe's own GTK installer compiles its CSS
+# and, when sassc, glib-compile-resources or xmllint is missing, installs them
+# with sudo; so this step stops first when one is missing, and runs the
+# installers with a sudo that always refuses. That GTK installer also drops a
+# gnome-theme-switcher app; it is removed unless it was there before.
+THEMES_HOME="${HOME}/.themes"
+ICONS_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}/icons"
+KVANTUM_HOME="${CONFIG_HOME}/Kvantum"
+MACTAHOE_GTK=(MacTahoe-Dark MacTahoe-Light MacTahoe-Dark-purple MacTahoe-Light-purple
+    MacTahoe-Dark-blue-nord MacTahoe-Light-blue-nord)
+MACTAHOE_ICONS=(MacTahoe MacTahoe-dark MacTahoe-purple MacTahoe-purple-dark
+    MacTahoe-nord MacTahoe-nord-dark)
+
+SWITCHER_FILES=("${HOME}/.local/bin/gnome-theme-switcher"
+    "${HOME}/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop")
+
+# Puts back the switcher files saved in SWITCHER_SAVED and removes the ones
+# that were not there. Each is replaced in one rename, so a failed copy never
+# leaves you without your file.
+restore_switcher() {
+    local file saved next
+    for file in "${SWITCHER_FILES[@]}"; do
+        saved="${SWITCHER_SAVED}/${file##*/}"
+        if [[ -e "$saved" || -L "$saved" ]]; then
+            next="${file}.saved.$$"
+            if cp -a "$saved" "$next" && mv -fT "$next" "$file"; then
+                :
+            else
+                rm -f "$next"
+                # Keep the temp dirs, so the saved copy is not deleted on exit.
+                CLEANUP=()
+                warn "Could not put back ${file}; MacTahoe's version is in its place. Your copy is at ${saved}."
+            fi
+        else
+            rm -f "$file"
+        fi
+    done
+    SWITCHER_SAVED=""
+}
+
+# Prints each MacTahoe theme that is not installed yet, one per line.
+missing_desktop_themes() {
+    local name
+    for name in "${MACTAHOE_GTK[@]}"; do
+        [[ -d "${THEMES_HOME}/${name}/gtk-3.0" ]] || echo "GTK theme ${name}"
+    done
+    for name in "${MACTAHOE_ICONS[@]}"; do
+        [[ -f "${ICONS_HOME}/${name}/index.theme" ]] || echo "icon theme ${name}"
+    done
+    [[ -f "${ICONS_HOME}/MacTahoe-cursors/index.theme" ]] || echo "cursor theme MacTahoe-cursors"
+    [[ -f "${KVANTUM_HOME}/MacTahoe/MacTahoeDark.kvconfig" ]] || echo "Kvantum theme MacTahoe"
+}
+
+# Unpacks a source archive and prints its one top-level directory.
+#   $1 archive   $2 directory to unpack into
+unpack_source() {
+    local top
+    mkdir -p "$2"
+    tar -xzf "$1" -C "$2" || die "Could not unpack ${1##*/}; no theme was installed."
+    top=("$2"/*/)
+    [[ ${#top[@]} -eq 1 && -d "${top[0]}" ]] || die "Unexpected layout in ${1##*/}; no theme was installed."
+    printf '%s\n' "${top[0]%/}"
+}
+
+# Replaces a directory in one rename, from a copy next to it.
+#   $1 source directory   $2 target directory
+replace_dir() {
+    local next="${2}.new.$$"
+    rm -rf "$next"
+    mkdir -p "$(dirname "$2")"
+    cp -a "$1" "$next" || { rm -rf "$next"; die "Could not copy ${1} to ${2}."; }
+    rm -rf "$2"
+    mv -T "$next" "$2"
+}
+
+if [[ "$DESKTOP_THEMES" == true ]]; then
+    if [[ -z "$(missing_desktop_themes)" ]]; then
+        log "MacTahoe themes are already installed — skipping (--desktop-themes)"
+    else
+        need_tools --desktop-themes curl tar gzip sha256sum mktemp \
+            sassc glib-compile-resources xmllint gtk-update-icon-cache
+        [[ "$ICONS_HOME" != *[[:space:]]* ]] \
+            || die "--desktop-themes cannot install icons into a path with spaces: ${ICONS_HOME}"
+        themes_tmp="$(mktemp -d)"
+        CLEANUP+=("$themes_tmp")
+        download_verified "MacTahoe GTK theme" "$MACTAHOE_GTK_URL" "$MACTAHOE_GTK_SHA256" \
+            "${themes_tmp}/gtk.tar.gz"
+        download_verified "MacTahoe icon theme" "$MACTAHOE_ICONS_URL" "$MACTAHOE_ICONS_SHA256" \
+            "${themes_tmp}/icons.tar.gz"
+        download_verified "MacTahoe Kvantum theme" "$MACTAHOE_KDE_URL" "$MACTAHOE_KDE_SHA256" \
+            "${themes_tmp}/kde.tar.gz"
+        gtk_src="$(unpack_source "${themes_tmp}/gtk.tar.gz" "${themes_tmp}/gtk")"
+        icons_src="$(unpack_source "${themes_tmp}/icons.tar.gz" "${themes_tmp}/icons")"
+        kde_src="$(unpack_source "${themes_tmp}/kde.tar.gz" "${themes_tmp}/kde")"
+
+        # A sudo that always refuses, first on PATH for the installers.
+        mkdir "${themes_tmp}/no-sudo"
+        printf '#!%s\necho "install.sh: MacTahoe installer asked for sudo; refused" >&2\nexit 1\n' \
+            "$BASH" > "${themes_tmp}/no-sudo/sudo"
+        chmod +x "${themes_tmp}/no-sudo/sudo"
+        guarded_path="${themes_tmp}/no-sudo:${PATH}"
+
+        # The switcher app the GTK installer copies before it builds anything:
+        # a copy you already had is saved and put back, a new one is removed,
+        # whether the installer succeeds, fails or is interrupted (on_exit).
+        mkdir "${themes_tmp}/switcher"
+        for file in "${SWITCHER_FILES[@]}"; do
+            if [[ -e "$file" || -L "$file" ]]; then
+                cp -a "$file" "${themes_tmp}/switcher/${file##*/}" \
+                    || die "Could not save ${file}; no theme was installed."
+            fi
         done
-        mkdir -p "$(dirname "$NERD_FONT_DIR")"
-        font_tmp="$(mktemp -d "$(dirname "$NERD_FONT_DIR")/.nerd-font.XXXXXX")"
-        trap 'rm -rf "$font_tmp"' EXIT
+        SWITCHER_SAVED="${themes_tmp}/switcher"
 
-        log "Downloading ${NERD_FONT_NAME} from ${NERD_FONT_URL}"
-        curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 \
-            --max-time 600 -o "${font_tmp}/font.tar.xz" "$NERD_FONT_URL" \
-            || die "Could not download ${NERD_FONT_URL}; no font was installed."
-        printf '%s  %s\n' "$NERD_FONT_SHA256" "${font_tmp}/font.tar.xz" \
-            | sha256sum --check --status \
-            || die "Checksum mismatch for ${NERD_FONT_URL}; no font was installed."
-        mkdir "${font_tmp}/font"
-        tar -xJf "${font_tmp}/font.tar.xz" -C "${font_tmp}/font" \
-            || die "Could not unpack the font archive; no font was installed."
+        log "Installing the MacTahoe GTK themes into ${THEMES_HOME}"
+        # Two runs: one run installs every combination of its options. -o normal
+        # leaves out the solid variants. Upstream runs `setterm`, which fails
+        # without TERM, and keeps its errors in a log it deletes on exit.
+        gtk_status=0
+        ( cd "$gtk_src" && export TERM="${TERM:-dumb}" \
+          && PATH="$guarded_path" "$BASH" ./install.sh \
+              -d "$THEMES_HOME" -o normal -t default -t purple </dev/null \
+          && PATH="$guarded_path" "$BASH" ./install.sh \
+              -d "$THEMES_HOME" -o normal -t blue -s nord </dev/null ) \
+            || gtk_status=$?
+        restore_switcher
+        [[ "$gtk_status" -eq 0 ]] \
+            || die "MacTahoe's GTK installer failed (exit ${gtk_status}). It sends its errors to a log it deletes on exit, so the reason is not shown here; check that sassc, glib-compile-resources and xmllint run."
 
-        log "Installing ${NERD_FONT_NAME} into ${NERD_FONT_DIR}"
-        rm -rf "$NERD_FONT_DIR"
-        mv "${font_tmp}/font" "$NERD_FONT_DIR"
-        fc-cache -f "$NERD_FONT_DIR" \
-            || warn "fc-cache failed. Run it yourself: fc-cache -f ${NERD_FONT_DIR}"
+        log "Installing the MacTahoe icon themes into ${ICONS_HOME}"
+        ( cd "$icons_src" && export TERM="${TERM:-dumb}" \
+          && PATH="$guarded_path" "$BASH" ./install.sh \
+              -d "$ICONS_HOME" -t default purple nord </dev/null ) \
+            || die "MacTahoe's icon installer failed; see its output above."
+
+        log "Installing the MacTahoe cursors and Kvantum theme"
+        replace_dir "${icons_src}/cursors/dist" "${ICONS_HOME}/MacTahoe-cursors"
+        replace_dir "${kde_src}/Kvantum/MacTahoe" "${KVANTUM_HOME}/MacTahoe"
+
+        still_missing="$(missing_desktop_themes)"
+        [[ -z "$still_missing" ]] \
+            || warn "The MacTahoe installers did not create: ${still_missing//$'\n'/, }"
+        log "MacTahoe installed. Apply it with: ${VENV_DIR}/bin/python ${REPO_DIR}/tools/theme.py set nord"
     fi
 fi
 

@@ -5,14 +5,21 @@ from libqtile import bar
 from libqtile.config import Output, Screen
 from libqtile.log_utils import logger
 
+from settings import palette, wallpaper
 from utils.system import bar_ranks
+from utils.wallpaper import wallpaper_path
 
 from .widgets import init_widgets_screen1, init_widgets_screen2, init_widgets_screen3
 
-BAR_SIZE = 20
+BAR_SIZE = 32
 BAR_OPACITY = 1.0
-# Wayland has no root window to paint, so each screen paints its own.
-SCREEN_BACKGROUND = "#000000"
+# 88% opaque: the screen shows a little through the bar.
+BAR_BACKGROUND = palette.bg + "E0"
+# Wayland has no root window to paint, so each screen paints its own. The
+# colour shows where there is no wallpaper, or while it loads.
+SCREEN_BACKGROUND = palette.screen_bg
+# The theme's wallpaper, drawn for each output's size; None keeps the colour.
+WALLPAPER = wallpaper
 
 
 def _build_screen(widget_factory: Callable[[], list[Any]]) -> Screen:
@@ -21,9 +28,27 @@ def _build_screen(widget_factory: Callable[[], list[Any]]) -> Screen:
             widgets=widget_factory(),
             opacity=BAR_OPACITY,
             size=BAR_SIZE,
+            background=BAR_BACKGROUND,
+            # A 1px line under the bar.
+            border_width=[0, 0, 1, 0],
+            border_color=palette.line,
         ),
         background=SCREEN_BACKGROUND,
     )
+
+
+def _set_wallpaper(screen: Screen, output: Output | None) -> None:
+    """Give the screen the theme's wallpaper at its output's size.
+
+    Also for a kept screen: Qtile repaints ``screen.wallpaper`` whenever it
+    configures the screen, so a resized output gets a wallpaper of its size.
+    """
+    rect = getattr(output, "rect", None)
+    path = None
+    if WALLPAPER is not None and rect is not None:
+        path = wallpaper_path(WALLPAPER, rect.width, rect.height)
+    screen.wallpaper = str(path) if path is not None else None
+    screen.wallpaper_mode = "fill"
 
 
 def _format_backend_outputs(outputs: list[Output]) -> str:
@@ -89,12 +114,13 @@ def generate_screens_module(outputs: list[Output]) -> list[Screen]:
     ]
     keys = [_output_key(index, output) for index, output in enumerate(outputs)]
     ranks = _output_ranks(outputs)
+    sources: list[Output | None] = list(outputs)
     if not keys:
-        keys, ranks = [("output-0", None)], [0]
+        keys, ranks, sources = [("output-0", None)], [0], [None]
 
     screens: list[Screen] = []
     current: dict[tuple[str, str | None], tuple[int, Screen]] = {}
-    for key, rank in zip(keys, ranks, strict=True):
+    for key, rank, output in zip(keys, ranks, sources, strict=True):
         cached = _screen_cache.get(key)
         if cached is not None and cached[0] == rank:
             screen = cached[1]
@@ -110,6 +136,7 @@ def generate_screens_module(outputs: list[Output]) -> list[Screen]:
                         logger.exception("Could not close the old bar of %s", key[0])
             factory = widget_factories[min(rank, len(widget_factories) - 1)]
             screen = _build_screen(factory)
+        _set_wallpaper(screen, output)
         current[key] = (rank, screen)
         screens.append(screen)
 

@@ -1,0 +1,64 @@
+# Tahoe: MacTahoe's default blue accent on its standard greys.
+# Colours from MacTahoe-gtk-theme (src/sass/_colors.scss, dark is --darker);
+# the active TreeTab tab is the accent mixed with 45% white.
+name = "Tahoe"
+default_mode = "dark"
+
+[dark]
+bg = "#1F1F1F"
+surface = "#282828"
+text = "#DEDEDE"
+muted = "#AFAFAF"
+line = "#3A3A3A"
+title = "#DEDEDE"
+accent = "#0088FF"
+on_accent = "#FFFFFF"
+prompt_text = "#DEDEDE"
+border_normal = "#3A3A3A"
+screen_bg = "#1F1F1F"
+tree_bg = "#1F1F1F"
+tree_active_bg = "#73BEFF"
+tree_active_fg = "#1F1F1F"
+tree_inactive_bg = "#282828"
+tree_inactive_fg = "#DEDEDE"
+
+[dark.desktop]
+gtk_theme = "MacTahoe-Dark"
+icon_theme = "MacTahoe-dark"
+cursor_theme = "MacTahoe-cursors"
+kvantum_theme = "MacTahoeDark"
+
+[dark.wallpaper]
+# The mockup wallpaper: a gradient from top to bottom and three soft glows.
+top = "#282828"
+bottom = "#282828"
+glow = ["#0088FF", "#6FC3FF", "#B7A6FF"]
+
+[light]
+bg = "#F5F5F5"
+surface = "#FFFFFF"
+text = "#242424"
+muted = "#565656"
+line = "#E0E0E0"
+title = "#242424"
+accent = "#0088FF"
+on_accent = "#FFFFFF"
+prompt_text = "#242424"
+border_normal = "#E0E0E0"
+screen_bg = "#F5F5F5"
+tree_bg = "#F5F5F5"
+tree_active_bg = "#73BEFF"
+tree_active_fg = "#242424"
+tree_inactive_bg = "#FFFFFF"
+tree_inactive_fg = "#242424"
+
+[light.desktop]
+gtk_theme = "MacTahoe-Light"
+icon_theme = "MacTahoe"
+cursor_theme = "MacTahoe-cursors"
+kvantum_theme = "MacTahoe"
+
+[light.wallpaper]
+top = "#FFFFFF"
+bottom = "#F5F5F5"
+glow = ["#0088FF", "#6FC3FF", "#B7A6FF"]

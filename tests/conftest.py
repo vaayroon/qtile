@@ -1,8 +1,21 @@
-"""Keep the phone mirror tests away from the real state directory."""
+"""Keep every test away from the real state directory."""
 
 from collections.abc import Iterator
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _theme_state_isolation(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No test sees the developer's saved theme or personal themes, nor writes
+    wallpapers to their cache: settings.py loads both, screens draw the third."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("xdg-state")))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path_factory.mktemp("xdg-cache")))
+    monkeypatch.setenv(
+        "QTILE_THEMES_LOCAL_DIR", str(tmp_path_factory.mktemp("themes-local"))
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -29,3 +42,29 @@ def _phone_state_isolation(
         plog.logger.setLevel(saved[1])
         plog.logger.propagate = saved[2]
         mp.undo()
+
+
+@pytest.fixture
+def distinct_palette() -> dict[str, str]:
+    """A personal "nord" theme with a different colour for every role.
+
+    Loaded before settings.py, it shows which role each widget, border and
+    layout takes: in the shipped palettes several roles share a value.
+    """
+    import os
+    from dataclasses import fields
+    from pathlib import Path
+
+    from src.utils.palette import Palette
+
+    roles = [f.name for f in fields(Palette)]
+    colours = {
+        role: f"#{16 + 8 * i:02x}{8 * i:02x}{255 - 8 * i:02x}"
+        for i, role in enumerate(roles)
+    }
+    table = "\n".join(f'{role} = "{colour}"' for role, colour in colours.items())
+    local = Path(os.environ["QTILE_THEMES_LOCAL_DIR"])
+    (local / "nord.toml").write_text(
+        f'name = "Distinct"\ndefault_mode = "dark"\n\n[dark]\n{table}\n'
+    )
+    return colours

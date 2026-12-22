@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/vaayroon/qtile/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vaayroon/qtile/actions/workflows/ci.yml)
 
-A complete, batteries-included [Qtile](https://qtile.org/) configuration for Wayland: multi-monitor aware, Nerd Font powerline bar, media/brightness keys, and a custom widget to mirror and control an Android phone over wireless ADB + scrcpy.
+A complete, batteries-included [Qtile](https://qtile.org/) configuration for Wayland: multi-monitor aware, a slightly see-through bar with MacTahoe icons, media/brightness keys, and a custom widget to mirror and control an Android phone over wireless ADB + scrcpy.
 
 > Built and tested on Ubuntu 26.04.1 LTS with Python 3.14 and Qtile 0.37.1.
 
@@ -35,7 +35,8 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for Way
   ```
 
   Other installation methods are listed in the [uv docs](https://docs.astral.sh/uv/getting-started/installation/).
-- A **Nerd Font** installed — the bar uses `CaskaydiaCove Nerd Font`. `./install.sh --nerd-font` installs it for your user, or grab it from [nerdfonts.com](https://www.nerdfonts.com/).
+- **Inter** for the bar; until it is installed, the bar falls back to the default sans-serif font. `./install.sh --fonts` installs it, with JetBrains Mono, for your user.
+- A **Nerd Font**: TreeTab's tabs and the scratchpad terminal use `CaskaydiaCove Nerd Font`. `./install.sh --nerd-font` installs it for your user, or grab it from [nerdfonts.com](https://www.nerdfonts.com/).
 - A display manager that reads `/usr/share/wayland-sessions/` (GDM, SDDM, etc.).
 - The **system packages** in [`packages/apt.txt`](packages/apt.txt): the native libraries the venv loads (cairo, pango, xcb), what the wlroots and Wayland backend builds need, the X utilities and the programs the keybindings, bar and autostart use. On Ubuntu 26.04, `./install.sh --system-packages` installs them.
 
@@ -62,6 +63,8 @@ Useful flags:
 |---|---|
 | `--system-packages` | First run `sudo apt-get update` and `sudo apt-get install` with every package in [`packages/apt.txt`](packages/apt.txt). The names target Ubuntu 26.04, and apt asks before it installs. It fails without `apt-get`. Without the flag, apt is never touched. |
 | `--nerd-font` | Install `CaskaydiaCove Nerd Font` into `~/.local/share/fonts` (no `sudo`). It downloads a pinned Nerd Fonts release, refuses it unless the SHA-256 matches, and is skipped when `fc-list` already finds the font. |
+| `--fonts` | Install Inter (its static files, which Pango matches as `Inter Medium` and `Inter Semibold`) and JetBrains Mono into `~/.local/share/fonts/qtile-Inter` and `qtile-JetBrainsMono` (no `sudo`; a font folder of your own is never touched), the same way: pinned downloads, SHA-256 checked, each skipped when `fc-list` already finds it. Needs `unzip`. |
+| `--desktop-themes` | Install the MacTahoe GTK, icon, cursor and Kvantum themes that `tools/theme.py` switches between, for your user: GTK themes in `~/.themes`, icons and cursors in `~/.local/share/icons`, Kvantum in `~/.config/Kvantum`. It downloads pinned commits, checks their SHA-256 and runs MacTahoe's own GTK and icon installers. It never uses `sudo`: it stops first when `sassc`, `glib-compile-resources`, `xmllint` or `gtk-update-icon-cache` is missing (all in `packages/apt.txt`), and it removes the `gnome-theme-switcher` app MacTahoe's GTK installer adds, unless you had it already. Skipped when every theme is already installed. |
 | `--dev` | Also install the dev tools (`ruff`, `mypy`, `pytest`, `pytest-asyncio`, `pre-commit`). Without it they are removed. |
 | `--force` | Recreate the virtual environment. The old one is moved to `.venv.bak` while the new one is synced, restored if the sync or the Wayland backend build fails, and deleted once both succeed. |
 | `--skip-session` | Don't write the Wayland session entry (no `sudo`). It replaces `--skip-xsession`, which now stops the run with a message naming the new flag. |
@@ -176,7 +179,7 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 |---|---|---|
 | `QTILE_SCREEN_SERIAL_ORDER` | _(empty)_ | Comma-separated monitor serials, highest priority for ordering. Use the `serial` that `wlr-randr --json` prints. |
 | `QTILE_SCREEN_PORT_ORDER` | _(empty: alphabetical)_ | Port-name fallback order when serials are missing. Use the `name` that `wlr-randr` prints, such as `DP-1` or `HDMI-A-1`. |
-| `QTILE_PRIMARY_MONITOR` | _(empty: the leftmost)_ | Monitor that gets the main bar (tray) and the focus at login, by serial or port name. Position does not change: the order variables still place it. |
+| `QTILE_PRIMARY_MONITOR` | _(empty: the leftmost)_ | Monitor that gets the main bar (tray) and the focus at login, by serial or port name. Position does not change: the order variables still place it. A change takes effect on a config reload (`mod + Shift + r`): the main bar moves, the keyboard focus stays where it is. To go back to the leftmost, leave the value empty; deleting the line keeps the old value until Qtile restarts. |
 | `QTILE_SCREEN_GROUPS` | _(empty: 1, 2, 3...)_ | Workspace numbers shown at login on the monitors from left to right, such as `2,1`. Unlisted workspaces follow in order; plugging a monitor in later never moves them. |
 | `QTILE_INTERNAL_OUTPUTS` | `eDP-1` | Outputs treated as the internal laptop panel. |
 
@@ -206,7 +209,7 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 
 The script is started in the background; a missing or non-executable script only logs a warning. Its output is written to `$XDG_DATA_HOME/qtile/autostart.log` (default `~/.local/share/qtile/autostart.log`) and truncated each session.
 
-The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring, the `mako` notification daemon and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`, `upowertray`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`. Applets that send an icon name (`pasystray`, `nm-applet`, `udiskie`) get it from the `Tela-dark` icon theme (set as `TRAY_ICON_THEME` in `src/modules/widgets.py`, installed as in [the Ubuntu guide](docs/setup/ubuntu.md)) through `pyxdg`; without them the tray draws a `?`. Its light panel icons suit the black bar. Applets that send a picture instead get its alpha premultiplied (`src/utils/qtile_patches.py`), so their transparent pixels do not draw white.
+The shipped `autostart.sh` is plain POSIX `sh`. It starts the keyring, the `mako` notification daemon and the tray applets (`pasystray`, `udiskie`, `nm-applet`, `blueman-applet`, `upowertray`). A program that is not installed is logged and skipped. Their icons appear in the bar's `StatusNotifier` tray on the first screen: Wayland has no X11 system tray, so only StatusNotifierItem (AppIndicator) applets show. That is why `udiskie` runs with `--appindicator`. Applets that send an icon name (`pasystray`, `nm-applet`, `udiskie`) get it through `pyxdg` from the theme's MacTahoe icon theme when it is installed, otherwise from `Tela-dark` on a dark bar or `Tela-light` on a light one (installed as in [the Ubuntu guide](docs/setup/ubuntu.md#desktop-theme)); without an icon theme the tray draws a `?`. Applets that send a picture instead get its alpha premultiplied (`src/utils/qtile_patches.py`), so their transparent pixels do not draw white, and on a dark bar a black-only picture (Claude Desktop's logo) is drawn in white.
 
 The battery is the `upowertray` tray applet (battery charge and a power settings dialog). Ubuntu 26.04 does not package it; [Battery tray](docs/setup/ubuntu.md#battery-tray) builds it from source. The critical action (for example hibernating) is UPower's own, set by `CriticalPowerAction` in `/etc/UPower/UPower.conf`.
 
@@ -216,6 +219,8 @@ The battery is the `upowertray` tray applet (battery charge and a power settings
 
 ### Bar widgets
 
+Each monitor's bar shows the workspace on that monitor as its icon, inside an accent pill on the monitor with the focus. Every other workspace is a small chip, in the accent colour when one of its windows asks for attention; click a workspace to show it on that monitor, or scroll over them to step through the workspaces. The icons come from [MacTahoe-icon-theme](https://github.com/vinceliuice/MacTahoe-icon-theme) and live in [`src/assets/icons/`](src/assets/icons), drawn in the theme's colours.
+
 Widgets that depend on hardware, an external tool or a personal preference can be switched off. Every toggle defaults to `true`, so an empty `.env` keeps the full bar.
 
 | Variable | Default | Widget |
@@ -223,22 +228,98 @@ Widgets that depend on hardware, an external tool or a personal preference can b
 | `QTILE_WIDGET_UPDATES` | `true` | Pending apt upgrades (`CheckUpdates`, Debian-based distros). |
 | `QTILE_WIDGET_CRYPTO` | `true` | BTC/EUR ticker (`CryptoTicker`, needs network access). |
 | `QTILE_WIDGET_THERMAL` | `true` | CPU temperature and its icon (`ThermalSensor`, reads the AMD `Tctl` sensor via `lm-sensors`). |
-| `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature, fan and perf level and their icon (`NvidiaSensors`, needs `nvidia-smi`). |
+| `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature and its icon (`NvidiaSensors`, needs `nvidia-smi`). |
 | `QTILE_WIDGET_PHONE_MIRROR` | `true` | The [phone mirror widget](#phone-mirror-widget). |
 
 Values are case-insensitive: `1`, `true`, `yes`, `on` enable a widget and `0`, `false`, `no`, `off` disable it. An empty value uses the default. Any other value also uses the default and logs `env: QTILE_WIDGET_...=... is not a boolean` to `qtile.log`.
 
 A config reload (`mod + Shift + r`) reads `.env` again, so changing a value applies at once. Deleting a line does not: the old value stays in Qtile's environment until you log out. To turn a widget back on, set it to `true` rather than deleting its line.
 
-The powerline segments alternate their two background colors over the widgets that remain, so any combination keeps the arrows matched. The group box, window name, memory, network, clock, current layout and system tray are always shown.
+Each value has its MacTahoe icon before it, and a disabled widget takes its icon with it. The workspaces, window name, memory, network, clock, current layout and system tray are always shown.
 
-### Appearance
+### Themes
 
-Colors, borders, and fonts are defined in [`src/settings.py`](src/settings.py):
+The bar, the window borders, the screens and the wallpaper take their colours from a theme. The repo ships four in [`themes/`](themes):
 
-- **Mod key**: `Super` (Windows key).
-- **Borders**: 2px, focused `#117af0`, normal `#1D2330`, 6px gaps.
-- **Bar font**: `CaskaydiaCove Nerd Font`, size 12.
+| Theme | Modes |
+|---|---|
+| `nord` (default) | light, dark |
+| `tahoe` | light, dark |
+| `tahoe-purple` | light, dark |
+| `classic` | dark |
+
+Qtile reads the choice from `~/.local/state/qtile/theme.json` (`$XDG_STATE_HOME/qtile/theme.json` when that is set) at every start and config reload:
+
+```json
+{"theme": "nord", "mode": "dark"}
+```
+
+`"mode": null` uses the theme's default mode. With no file, Qtile uses Nord in dark mode; with a theme or mode that does not exist, it uses the default and logs why to `qtile.log`. Without any theme file, the bar falls back to the built-in classic colours.
+
+`tools/theme.py` switches the whole desktop at once:
+
+```bash
+.venv/bin/python tools/theme.py list              # * marks the current theme
+.venv/bin/python tools/theme.py set tahoe light   # without a mode it keeps the current one
+.venv/bin/python tools/theme.py mode toggle       # or: mode light, mode dark
+.venv/bin/python tools/theme.py --dry-run set nord   # print what would change
+```
+
+A switch saves the choice, writes colour files for kitty (`~/.config/kitty/qtile-theme.conf`), mako (`~/.config/mako/qtile-theme`, there even when `XDG_CONFIG_HOME` is set, because mako includes only `~/` or absolute paths) and rofi (`~/.config/rofi/themes/qtile.rasi`), sets GTK's light or dark preference with `gsettings`, and reloads kitty, mako and Qtile. When the theme's GTK, icon, cursor and Kvantum themes (MacTahoe) are installed it sets those too, and Qtile's pointer uses the cursor theme; the ones that are missing are named and left as they were. Classic changes no GTK or Qt setting.
+
+The scratchpad terminal already reads its colour file. kitty, rofi and mako configs of your own need one line each, added after the first switch has written the files:
+
+| App | File | Line |
+|---|---|---|
+| kitty | `~/.config/kitty/kitty.conf` | `include qtile-theme.conf` (at the end) |
+| rofi | `~/.config/rofi/config.rasi` | `@theme "qtile"` (at the end) |
+| mako | `~/.config/mako/config` | `include=~/.config/mako/qtile-theme` (first line; the shipped config already has it) |
+
+mako does not start when the file its `include` names is missing, so add that line only once the file exists. Qt apps follow the Kvantum theme once Qt uses Kvantum (`QT_QPA_PLATFORMTHEME=qt5ct` with the kvantum style).
+
+#### Adding a theme
+
+A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
+
+The quickest start is a copy of a shipped theme:
+
+```bash
+mkdir -p themes.local
+cp themes/nord.toml themes.local/forest.toml
+```
+
+Change its `name` and colours, then pick it by its file name:
+
+```bash
+.venv/bin/python tools/theme.py set forest dark
+```
+
+Each mode can also have:
+
+- A `[<mode>.desktop]` table with the `gtk_theme`, `icon_theme`, `cursor_theme` and `kvantum_theme` to apply with it, by their installed names. Without it, the switch leaves GTK and Qt as they are.
+- A `[<mode>.wallpaper]` table, described below.
+
+#### Wallpapers
+
+Each mode of a theme can have a wallpaper, given in a `[<mode>.wallpaper]` table of its file. Nord, Tahoe and Tahoe Purple draw theirs from colours: a gradient from `top` to `bottom` with three soft `glow` colours and two waves. Qtile draws it at each monitor's size and keeps the PNG in `~/.cache/qtile/wallpapers/` (`$XDG_CACHE_HOME/qtile/wallpapers/` when that is set). The first start with a new theme, mode or monitor size takes about 0.4 s per size to draw it; after that the cached file is used. Classic has no wallpaper and paints its solid screen colour.
+
+```toml
+[dark.wallpaper]
+top = "#23272F"
+bottom = "#23272F"
+glow = ["#4C7BD9", "#8FB3E8", "#82AC5D"]
+```
+
+To use a picture of your own, give `image` instead of the colours:
+
+```toml
+[dark.wallpaper]
+image = "~/Pictures/beach.png"
+```
+
+For a shipped theme, copy its file to `themes.local/` with the same name and change the table there; your copy replaces the shipped one. The picture fills each monitor, cropped to its shape. A theme switch (`tools/theme.py`) reloads Qtile, which shows the new wallpaper. When the image is missing, or a wallpaper cannot be drawn, Qtile logs a warning to `qtile.log` and paints the screen colour. Remove the table to keep the screen colour.
+
+Borders are 2px with 6px gaps. The mod key is `Super` (Windows key).
 
 ---
 
@@ -875,13 +956,14 @@ Also manual, also optional, and not applied by anything in the repository:
 ```
 src/
 ├── config.py        # Qtile entry point — assembles everything
-├── settings.py      # Mod key, terminal, colors, fonts, layout theme
+├── settings.py      # Mod key, terminal, palette, fonts, layout theme
 ├── modules/         # groups · hooks · keys · layouts · mouse · screens · widgets
 ├── widgets/         # Custom widgets (PhoneMirrorWidget)
 ├── assets/          # scratchpad/ — kitty.conf and the rofi/script toggle script
-└── utils/           # cheatsheet · desktop_entries · launchers · network · scratchpads · scratchpad_size · startup · system · toml_registry helpers
+└── utils/           # cheatsheet · desktop_entries · launchers · network · palette (colours by role) · themes (theme files, saved choice) · scratchpads · scratchpad_size · startup · system · toml_registry helpers
 scratchpads.toml     # Scratchpad registry (personal overrides go in scratchpads.local.toml, gitignored)
 launchers.toml       # App launcher registry (personal launchers go in launchers.local.toml, gitignored)
+themes/              # Theme files: classic (default), tahoe, tahoe-purple, nord (personal themes go in themes.local/, gitignored)
 .github/             # CI workflow (workflows/ci.yml) and Dependabot config
 tools/               # build_wayland_ffi.py (Qtile Wayland backend, run by install.sh) · check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers)
 .pre-commit-config.yaml  # Local hooks (ruff, uv lock --check, mypy)

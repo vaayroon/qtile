@@ -57,12 +57,30 @@ def premultiply_tray_pixmaps() -> None:
     StatusNotifierItem._reorder_bytes = reorder_and_premultiply  # type: ignore[method-assign]
 
 
+def lighten_black_icons(*, on: bool) -> None:
+    """Whether ``lighten_black_tray_pixmaps`` draws black-only icons in white.
+
+    On for a dark bar, off for a light one, where black reads well. Kept on the
+    class, so a config reload that sets it again reaches the patched method.
+    Like ``apply_all``, it logs a failure instead of raising.
+    """
+    try:
+        from libqtile.widget.helpers.status_notifier.statusnotifier import (
+            StatusNotifierItem,
+        )
+
+        StatusNotifierItem.lighten_black_icons = on  # type: ignore[attr-defined]
+    except Exception:
+        logger.warning("qtile patch: cannot set lighten_black_icons", exc_info=True)
+
+
 def lighten_black_tray_pixmaps() -> None:
     """Draw in white the tray pixmaps that are black only (such as Claude's).
 
-    The bar is black. Claude Desktop picks its tray logo from its own theme,
-    not from the desktop's, so with its light theme it sends a black logo that
-    cannot be seen. An icon with any other colour is left alone. Runs after
+    Claude Desktop picks its tray logo from its own theme, not from the
+    desktop's, so with its light theme it sends a black logo that a dark bar
+    hides. An icon with any other colour is left alone, and so is every icon
+    while ``lighten_black_icons`` is off. Runs after
     ``premultiply_tray_pixmaps``: it expects premultiplied pixels.
     """
     from libqtile.widget.helpers.status_notifier.statusnotifier import (
@@ -78,6 +96,8 @@ def lighten_black_tray_pixmaps() -> None:
     @functools.wraps(original)
     def reorder_and_lighten(self: Any, icon_bytes: bytes) -> bytearray:
         arr: bytearray = original(self, icon_bytes)
+        if not getattr(self, "lighten_black_icons", True):
+            return arr
         pixels = range(0, len(arr) - 3, 4)
         # Near black counts as black; + 1 absorbs the premultiply rounding.
         if any(max(arr[i : i + 3]) > arr[i + 3] // 8 + 1 for i in pixels):

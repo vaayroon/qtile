@@ -5,6 +5,7 @@ from libqtile.config import DropDown, Group, Key, Match, ScratchPad
 from libqtile.lazy import lazy
 
 from settings import mod
+from utils.group_specs import GROUP_SPECS
 from utils.scratchpads import MatchSpec, load_scratchpads
 
 from .keys import GROUPS_SECTION, key_sections
@@ -14,15 +15,7 @@ class GroupCfg(TypedDict):
     layout: str
 
 
-group_names = [
-    (" ", {"layout": "ratiotile"}),
-    (" ", {"layout": "ratiotile"}),
-    ("󰨞 ", {"layout": "max"}),
-    (" ", {"layout": "max"}),
-    (" ", {"layout": "max"}),
-    (" ", {"layout": "max"}),
-    (" ", {"layout": "max"}),
-]
+group_names = [(spec.name, {"layout": spec.layout}) for spec in GROUP_SPECS]
 
 """ groups = [Group(name, **kwargs) for name, kwargs in group_names]
 

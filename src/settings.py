@@ -5,6 +5,9 @@ from typing import Any
 
 from dotenv import dotenv_values
 
+from utils.desktop_theme import installed
+from utils.themes import active_style
+
 # Same logger object qtile configures, without importing libqtile.
 logger = logging.getLogger("libqtile")
 
@@ -42,41 +45,33 @@ def popup_terminal(command: str) -> str:
     return f"kitty --class {POPUP_WM_CLASS} -e {command}"
 
 
+# The desktop's colours, by role, from the saved theme (see utils/themes), the
+# GTK, icon and cursor themes that match them and its wallpaper (both None for
+# classic). One read of the theme files, so a broken one is logged once.
+palette, desktop, wallpaper = active_style()
+
+# Qtile's own pointer follows the theme's cursor when it is installed; None
+# keeps Qtile's default. Qtile applies it on every start and config reload.
+cursor_theme = (
+    desktop.cursor_theme
+    if desktop is not None and installed("cursor", desktop.cursor_theme)
+    else None
+)
+
 # Layout theme settings
 layout_theme: dict[str, Any] = {
     "border_width": 2,
     "margin": 6,
-    "border_focus": "#117af0",
-    "border_normal": "#1D2330",
+    "border_focus": palette.accent,
+    "border_normal": palette.border_normal,
 }
 
-# Color schemes
-colors = [
-    ["#000000", "#000000"],  # panel background
-    ["#434758", "#434758"],  # background for current screen tab
-    ["#ffffff", "#ffffff"],  # font color for group names
-    ["#80b2ea", "#80b2ea"],  # border line color for current tab
-    ["#6441a5", "#6441a5"],  # border line color for other tab and odd widgets
-    ["#668bd7", "#668bd7"],  # color for the even widgets
-    ["#117af0", "#117af0"],  # window name
-]
-
-colors2 = [
-    ["#114ef0", "#114ef0"],  # panel background
-    ["#d8f011", "#d8f011"],  # background for current screen tab
-    ["#11f018", "#11f018"],  # font color for group names
-    ["#11f08e", "#11f08e"],  # border line color for current tab
-    ["#11dff0", "#11dff0"],  # border line color for other tab and odd widgets
-    ["#11c1f0", "#11c1f0"],  # color for the even widgets
-    ["#117af0", "#117af0"],  # window name
-]
-
 # Widget defaults
+# No background: widgets show the bar, which is slightly see-through.
 widget_defaults = {
-    "font": "CaskaydiaCove Nerd Font",
-    "fontsize": 12,
+    "font": "Inter Medium",
+    "fontsize": 13,
     "padding": 0,
-    "background": colors[2],
 }
 
 extension_defaults = widget_defaults.copy()
