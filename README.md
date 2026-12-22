@@ -239,7 +239,7 @@ Each value has its MacTahoe icon before it, and a disabled widget takes its icon
 
 ### Themes
 
-The bar, the window borders and the screens take their colours from a theme. The repo ships four in [`themes/`](themes):
+The bar, the window borders, the screens and the wallpaper take their colours from a theme. The repo ships four in [`themes/`](themes):
 
 | Theme | Modes |
 |---|---|
@@ -278,6 +278,26 @@ The scratchpad terminal already reads its colour file. kitty, rofi and mako conf
 mako does not start when the file its `include` names is missing, so add that line only once the file exists. Qt apps follow the Kvantum theme once Qt uses Kvantum (`QT_QPA_PLATFORMTHEME=qt5ct` with the kvantum style).
 
 A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
+
+#### Wallpapers
+
+Each mode of a theme can have a wallpaper, given in a `[<mode>.wallpaper]` table of its file. Nord, Tahoe and Tahoe Purple draw theirs from colours: a gradient from `top` to `bottom` with three soft `glow` colours and two waves. Qtile draws it at each monitor's size and keeps the PNG in `~/.cache/qtile/wallpapers/` (`$XDG_CACHE_HOME/qtile/wallpapers/` when that is set). The first start with a new theme, mode or monitor size takes about 0.4 s per size to draw it; after that the cached file is used. Classic has no wallpaper and paints its solid screen colour.
+
+```toml
+[dark.wallpaper]
+top = "#23272F"
+bottom = "#23272F"
+glow = ["#4C7BD9", "#8FB3E8", "#82AC5D"]
+```
+
+To use a picture of your own, give `image` instead of the colours:
+
+```toml
+[dark.wallpaper]
+image = "~/Pictures/beach.png"
+```
+
+For a shipped theme, copy its file to `themes.local/` with the same name and change the table there; your copy replaces the shipped one. The picture fills each monitor, cropped to its shape. A theme switch (`tools/theme.py`) reloads Qtile, which shows the new wallpaper. When the image is missing, or a wallpaper cannot be drawn, Qtile logs a warning to `qtile.log` and paints the screen colour. Remove the table to keep the screen colour.
 
 Borders are 2px with 6px gaps. The mod key is `Super` (Windows key).
 
