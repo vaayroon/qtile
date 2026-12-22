@@ -63,7 +63,7 @@ Useful flags:
 |---|---|
 | `--system-packages` | First run `sudo apt-get update` and `sudo apt-get install` with every package in [`packages/apt.txt`](packages/apt.txt). The names target Ubuntu 26.04, and apt asks before it installs. It fails without `apt-get`. Without the flag, apt is never touched. |
 | `--nerd-font` | Install `CaskaydiaCove Nerd Font` into `~/.local/share/fonts` (no `sudo`). It downloads a pinned Nerd Fonts release, refuses it unless the SHA-256 matches, and is skipped when `fc-list` already finds the font. |
-| `--fonts` | Install Inter (its static files, which Pango matches as `Inter Medium` and `Inter Semibold`) and JetBrains Mono into `~/.local/share/fonts` (no `sudo`), the same way: pinned downloads, SHA-256 checked, each skipped when `fc-list` already finds it. Needs `unzip`. |
+| `--fonts` | Install Inter (its static files, which Pango matches as `Inter Medium` and `Inter Semibold`) and JetBrains Mono into `~/.local/share/fonts/qtile-Inter` and `qtile-JetBrainsMono` (no `sudo`; a font folder of your own is never touched), the same way: pinned downloads, SHA-256 checked, each skipped when `fc-list` already finds it. Needs `unzip`. |
 | `--dev` | Also install the dev tools (`ruff`, `mypy`, `pytest`, `pytest-asyncio`, `pre-commit`). Without it they are removed. |
 | `--force` | Recreate the virtual environment. The old one is moved to `.venv.bak` while the new one is synced, restored if the sync or the Wayland backend build fails, and deleted once both succeed. |
 | `--skip-session` | Don't write the Wayland session entry (no `sudo`). It replaces `--skip-xsession`, which now stops the run with a message naming the new flag. |

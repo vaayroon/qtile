@@ -29,7 +29,7 @@ UV_INSTALL_CMD = "curl -LsSf https://astral.sh/uv/install.sh | sh"
 # External tools install.sh needs besides bash builtins (--skip-session path).
 TOOLS = ("dirname", "cat", "rm", "mv", "cp", "mkdir", "chmod", "readlink")
 # Real tools the --nerd-font step needs (curl and fontconfig are faked).
-FONT_TOOLS = ("mktemp", "tar", "xz", "gzip", "unzip", "find", "sha256sum")
+FONT_TOOLS = ("mktemp", "tar", "xz", "unzip", "find", "sha256sum")
 
 # Fake uv: records its call and fabricates a venv the way a real sync would,
 # including the pyvenv.cfg ``home`` of the interpreter it was told to use
@@ -1413,7 +1413,7 @@ PINNED_INTER_URL = re.compile(
 PINNED_INTER_SHA = re.compile(r'^INTER_SHA256="([0-9a-f]{64})"$', re.MULTILINE)
 PINNED_MONO_URL = re.compile(
     r'^JETBRAINS_MONO_URL="(https://github\.com/JetBrains/JetBrainsMono/'
-    r'archive/[0-9a-f]{40}\.tar\.gz)"$',
+    r'releases/download/v[0-9.]+/JetBrainsMono-[0-9.]+\.zip)"$',
     re.MULTILINE,
 )
 PINNED_MONO_SHA = re.compile(r'^JETBRAINS_MONO_SHA256="([0-9a-f]{64})"$', re.MULTILINE)
@@ -1429,7 +1429,9 @@ def _repin(
     script.write_text(text)
 
 
-def _fonts_archives(sandbox: Sandbox, pin: bool = True) -> dict[str, str]:
+def _fonts_archives(
+    sandbox: Sandbox, pin: bool = True, pin_mono: bool = True
+) -> dict[str, str]:
     """Inter's zip and JetBrains Mono's tarball, laid out like upstream's."""
     import zipfile
 
@@ -1447,19 +1449,15 @@ def _fonts_archives(sandbox: Sandbox, pin: bool = True) -> dict[str, str]:
         archive.writestr("extras/ttf/InterDisplay-Medium.ttf", "display\n")
         archive.writestr("InterVariable.ttf", "variable\n")
 
-    top = sandbox.root / "mono-src" / "JetBrainsMono-abc"
-    (top / "fonts" / "ttf").mkdir(parents=True)
-    (top / "fonts" / "ttf" / "JetBrainsMono-Regular.ttf").write_text("mono\n")
-    (top / "fonts" / "ttf" / "JetBrainsMonoNL-Regular.ttf").write_text("nl\n")
     mono = served / mono_url.group(1).rsplit("/", 1)[1]
-    subprocess.run(
-        ["tar", "-czf", str(mono), "-C", str(top.parent), top.name],
-        check=True,
-        timeout=30,
-    )
+    with zipfile.ZipFile(mono, "w") as archive:
+        archive.writestr("fonts/ttf/JetBrainsMono-Regular.ttf", "mono\n")
+        archive.writestr("fonts/ttf/JetBrainsMonoNL-Regular.ttf", "nl\n")
+        archive.writestr("fonts/variable/JetBrainsMono[wght].ttf", "variable\n")
     if pin:
         _repin(sandbox, PINNED_INTER_SHA, "INTER_SHA256", inter)
-        _repin(sandbox, PINNED_MONO_SHA, "JETBRAINS_MONO_SHA256", mono)
+        if pin_mono:
+            _repin(sandbox, PINNED_MONO_SHA, "JETBRAINS_MONO_SHA256", mono)
     return {"FAKE_CURL_DIR": str(served)}
 
 
@@ -1474,14 +1472,17 @@ def test_fonts_installs_the_static_inter_and_jetbrains_mono(sandbox: Sandbox) ->
     fonts = _fonts_home(sandbox)
     # Pango matches "Inter Medium" only on the static files; the variable font
     # is a family of its own ("Inter Variable").
-    assert sorted(p.name for p in (fonts / "Inter").iterdir()) == [
+    assert sorted(p.name for p in (fonts / "qtile-Inter").iterdir()) == [
         "Inter-Medium.ttf",
         "Inter-SemiBold.ttf",
     ]
-    assert sorted(p.name for p in (fonts / "JetBrainsMono").iterdir()) == [
+    assert sorted(p.name for p in (fonts / "qtile-JetBrainsMono").iterdir()) == [
         "JetBrainsMono-Regular.ttf"
     ]
-    assert sorted(p.name for p in fonts.iterdir()) == ["Inter", "JetBrainsMono"]
+    assert sorted(p.name for p in fonts.iterdir()) == [
+        "qtile-Inter",
+        "qtile-JetBrainsMono",
+    ]
     curls = (sandbox.log / "curl.called").read_text().splitlines()
     script = INSTALL_SH.read_text()
     assert [line.split()[-1] for line in curls] == [
@@ -1490,8 +1491,8 @@ def test_fonts_installs_the_static_inter_and_jetbrains_mono(sandbox: Sandbox) ->
     ]
     assert all("--proto =https" in line for line in curls)
     assert (sandbox.log / "fc-cache.args").read_text().splitlines() == [
-        f"-f {fonts / 'Inter'}",
-        f"-f {fonts / 'JetBrainsMono'}",
+        f"-f {fonts / 'qtile-Inter'}",
+        f"-f {fonts / 'qtile-JetBrainsMono'}",
     ]
 
 
@@ -1500,8 +1501,8 @@ def test_fonts_skips_a_font_that_is_already_installed(sandbox: Sandbox) -> None:
     result = sandbox.run("--fonts", env_extra=env)
     assert result.returncode == 0, result.stderr
     assert "Inter is already installed — skipping (--fonts)" in result.stdout
-    assert not (_fonts_home(sandbox) / "Inter").exists()
-    assert (_fonts_home(sandbox) / "JetBrainsMono").is_dir()
+    assert not (_fonts_home(sandbox) / "qtile-Inter").exists()
+    assert (_fonts_home(sandbox) / "qtile-JetBrainsMono").is_dir()
 
 
 def test_fonts_checksum_mismatch_installs_nothing(sandbox: Sandbox) -> None:
@@ -1511,13 +1512,42 @@ def test_fonts_checksum_mismatch_installs_nothing(sandbox: Sandbox) -> None:
     assert list(_fonts_home(sandbox).iterdir()) == []  # temp dir removed
 
 
-@pytest.mark.parametrize("tool", ["unzip", "gzip", "curl", "fc-list"])
+def test_fonts_keeps_a_font_folder_of_your_own(sandbox: Sandbox) -> None:
+    # Say the variable Inter, which fontconfig names "Inter Variable".
+    own = _fonts_home(sandbox) / "Inter"
+    own.mkdir(parents=True)
+    (own / "InterVariable.ttf").write_text("mine\n")
+    result = sandbox.run("--fonts", env_extra=_fonts_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+    assert (own / "InterVariable.ttf").read_text() == "mine\n"
+    assert (_fonts_home(sandbox) / "qtile-Inter").is_dir()
+
+
+def test_fonts_names_the_font_that_failed(sandbox: Sandbox) -> None:
+    env = _fonts_archives(sandbox, pin_mono=False)
+    result = sandbox.run("--fonts", env_extra=env)
+    assert result.returncode != 0
+    assert "JetBrains Mono was not installed" in result.stderr
+    assert (_fonts_home(sandbox) / "qtile-Inter").is_dir()
+    assert not (_fonts_home(sandbox) / "qtile-JetBrainsMono").exists()
+
+
+@pytest.mark.parametrize("tool", ["unzip", "curl", "fc-list"])
 def test_fonts_missing_tool_fails_naming_it(sandbox: Sandbox, tool: str) -> None:
     (sandbox.fakebin / tool).unlink()
     result = sandbox.run("--fonts", env_extra=_fonts_archives(sandbox))
     assert result.returncode != 0
     assert f"--fonts needs {tool}" in result.stderr
-    assert not (_fonts_home(sandbox) / "Inter").exists()
+    assert not (_fonts_home(sandbox) / "qtile-Inter").exists()
+
+
+def test_fonts_already_installed_needs_no_download_tools(sandbox: Sandbox) -> None:
+    (sandbox.fakebin / "unzip").unlink()
+    env = {"FAKE_FC_FAMILIES": "Inter\nJetBrains Mono"}
+    result = sandbox.run("--fonts", env_extra=env)
+    assert result.returncode == 0, result.stderr
+    assert "JetBrains Mono is already installed — skipping (--fonts)" in result.stdout
+    assert not sandbox.curl_called
 
 
 def test_fonts_pins_are_https_downloads_with_a_sha256() -> None:
@@ -1531,7 +1561,7 @@ def test_fonts_pins_are_https_downloads_with_a_sha256() -> None:
         assert pattern.search(script), pattern.pattern
 
 
-@pytest.mark.parametrize("package", ["unzip", "gzip"])
+@pytest.mark.parametrize("package", ["unzip"])
 def test_shipped_package_list_has_the_fonts_tools(package: str) -> None:
     assert package in _shipped_packages()
 

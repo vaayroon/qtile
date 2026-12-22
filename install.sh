@@ -37,13 +37,11 @@ NERD_FONT_SHA256="ae598e9401e2846aa3ee364513715de0490b844a4b54f0768991f45f23aa83
 FONTS_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}/fonts"
 NERD_FONT_DIR="${FONTS_HOME}/CaskaydiaCove-NerdFont"
 # The bar and the desktop themes use Inter; terminals can use JetBrains Mono.
-# Inter only ships a zip. JetBrains Mono's release is a zip too, but the repo
-# commits the built fonts, so the tarball of the release tag (v2.304) works
-# without unzip. Each URL and its SHA-256 change together.
+# Both ship their releases as zips. Each URL and its SHA-256 change together.
 INTER_URL="https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"
 INTER_SHA256="9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e"
-JETBRAINS_MONO_URL="https://github.com/JetBrains/JetBrainsMono/archive/cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9.tar.gz"
-JETBRAINS_MONO_SHA256="8a43d9908d2ede8015a1053cf231f56f03ce7f6c25ceb45dc73372d7325d7354"
+JETBRAINS_MONO_URL="https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip"
+JETBRAINS_MONO_SHA256="6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf"
 # Where the Wayland session entry is written. QTILE_SESSION_FILE overrides it
 # (an empty value keeps the default); the tests use it to write to a temp dir.
 DEFAULT_SESSION_FILE="/usr/share/wayland-sessions/qtile-venv.desktop"
@@ -420,22 +418,22 @@ install_font() {
     log "Downloading ${name} from ${url}"
     curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 \
         --max-time 600 -o "${tmp}/archive" "$url" \
-        || die "Could not download ${url}; no font was installed."
+        || die "Could not download ${url}; ${name} was not installed."
     printf '%s  %s\n' "$sha" "${tmp}/archive" | sha256sum --check --status \
-        || die "Checksum mismatch for ${url}; no font was installed."
+        || die "Checksum mismatch for ${url}; ${name} was not installed."
     mkdir "${tmp}/unpacked" "${tmp}/font"
     case "$url" in
         *.zip) unzip -q "${tmp}/archive" -d "${tmp}/unpacked" ;;
         *) tar -xf "${tmp}/archive" -C "${tmp}/unpacked" ;;
-    esac || die "Could not unpack the ${name} archive; no font was installed."
+    esac || die "Could not unpack the ${name} archive; ${name} was not installed."
     if [[ -z "$files" ]]; then
         rm -rf "${tmp}/font"
         mv "${tmp}/unpacked" "${tmp}/font"
     else
         find "${tmp}/unpacked" -type f -path "$files" -exec cp -t "${tmp}/font" {} + \
-            || die "Could not copy the ${name} files; no font was installed."
+            || die "Could not copy the ${name} files; ${name} was not installed."
         compgen -G "${tmp}/font/*" >/dev/null \
-            || die "The ${name} archive holds no ${files##*/} files; no font was installed."
+            || die "The ${name} archive holds no ${files##*/} files; ${name} was not installed."
     fi
 
     log "Installing ${name} into ${dir}"
@@ -457,13 +455,18 @@ if [[ "$NERD_FONT" == true ]]; then
 fi
 
 if [[ "$FONTS" == true ]]; then
-    need_tools --fonts fc-list curl tar gzip unzip find sha256sum mktemp fc-cache
-    # The static files: the variable font is a family of its own ("Inter
-    # Variable"), so "Inter Medium" would not match it.
+    need_tools --fonts fc-list
+    # The download tools matter only for a font fontconfig does not know yet.
+    if [[ -z "$(fc-list "Inter" family)" || -z "$(fc-list "JetBrains Mono" family)" ]]; then
+        need_tools --fonts curl unzip find sha256sum mktemp fc-cache
+    fi
+    # The folders carry a qtile- prefix, so a font folder of your own is never
+    # replaced. Inter: the static files; the variable font is a family of its
+    # own ("Inter Variable"), so "Inter Medium" would not match it.
     install_font --fonts "Inter" "$INTER_URL" "$INTER_SHA256" \
-        "${FONTS_HOME}/Inter" "*/extras/ttf/Inter-*.ttf"
+        "${FONTS_HOME}/qtile-Inter" "*/extras/ttf/Inter-*.ttf"
     install_font --fonts "JetBrains Mono" "$JETBRAINS_MONO_URL" \
-        "$JETBRAINS_MONO_SHA256" "${FONTS_HOME}/JetBrainsMono" \
+        "$JETBRAINS_MONO_SHA256" "${FONTS_HOME}/qtile-JetBrainsMono" \
         "*/fonts/ttf/JetBrainsMono-*.ttf"
 fi
 

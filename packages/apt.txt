@@ -109,9 +109,8 @@ libnotify-bin
 wtype
 
 # install.sh --nerd-font and --fonts: download, verify, unpack and register
-# the fonts (Inter ships a zip, JetBrains Mono a tar.gz)
+# the fonts (Inter and JetBrains Mono ship zips)
 curl
 xz-utils
-gzip
 unzip
 fontconfig
