@@ -420,21 +420,24 @@ need_tools() {
 
 # Downloads over https only and dies unless the SHA-256 matches.
 #   $1 what it is (for messages)   $2 URL   $3 SHA-256   $4 output file
+#   $5 what a failure leaves, for its message (default: "<what> was not installed")
 download_verified() {
-    local name="$1" url="$2" sha="$3" out="$4"
+    local name="$1" url="$2" sha="$3" out="$4" outcome="${5:-$1 was not installed}"
     log "Downloading ${name} from ${url}"
     curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 \
         --max-time 600 -o "$out" "$url" \
-        || die "Could not download ${url}; ${name} was not installed."
+        || die "Could not download ${url}; ${outcome}."
     printf '%s  %s\n' "$sha" "$out" | sha256sum --check --status \
-        || die "Checksum mismatch for ${url}; ${name} was not installed."
+        || die "Checksum mismatch for ${url}; ${outcome}."
 }
 
 #   $1 option   $2 family name (as fc-list knows it)   $3 URL   $4 SHA-256
 #   $5 target directory   $6 font files to keep, as a find -path pattern
 #      inside the archive; empty keeps the whole archive
+#   $7 what a failure leaves, for its messages (default: "<name> was not installed")
 install_font() {
     local option="$1" name="$2" url="$3" sha="$4" dir="$5" files="$6" tmp
+    local outcome="${7:-$2 was not installed}"
     if [[ -n "$(fc-list "$name" family)" ]]; then
         log "${name} is already installed — skipping (${option})"
         return 0
@@ -443,20 +446,20 @@ install_font() {
     tmp="$(mktemp -d "$(dirname "$dir")/.font.XXXXXX")"
     CLEANUP+=("$tmp")
 
-    download_verified "$name" "$url" "$sha" "${tmp}/archive"
+    download_verified "$name" "$url" "$sha" "${tmp}/archive" "$outcome"
     mkdir "${tmp}/unpacked" "${tmp}/font"
     case "$url" in
         *.zip) unzip -q "${tmp}/archive" -d "${tmp}/unpacked" ;;
         *) tar -xf "${tmp}/archive" -C "${tmp}/unpacked" ;;
-    esac || die "Could not unpack the ${name} archive; ${name} was not installed."
+    esac || die "Could not unpack the ${name} archive; ${outcome}."
     if [[ -z "$files" ]]; then
         rm -rf "${tmp}/font"
         mv "${tmp}/unpacked" "${tmp}/font"
     else
         find "${tmp}/unpacked" -type f -path "$files" -exec cp -t "${tmp}/font" {} + \
-            || die "Could not copy the ${name} files; ${name} was not installed."
+            || die "Could not copy the ${name} files; ${outcome}."
         compgen -G "${tmp}/font/*" >/dev/null \
-            || die "The ${name} archive holds no ${files##*/} files; ${name} was not installed."
+            || die "The ${name} archive holds no ${files##*/} files; ${outcome}."
     fi
 
     log "Installing ${name} into ${dir}"
@@ -473,7 +476,7 @@ if [[ "$NERD_FONT" == true ]]; then
     else
         need_tools --nerd-font curl tar xz sha256sum mktemp fc-cache
         install_font --nerd-font "$NERD_FONT_NAME" "$NERD_FONT_URL" \
-            "$NERD_FONT_SHA256" "$NERD_FONT_DIR" ""
+            "$NERD_FONT_SHA256" "$NERD_FONT_DIR" "" "no font was installed"
     fi
 fi
 
@@ -570,27 +573,42 @@ if [[ "$DESKTOP_THEMES" == true ]]; then
         chmod +x "${themes_tmp}/no-sudo/sudo"
         guarded_path="${themes_tmp}/no-sudo:${PATH}"
 
+        # The switcher app the GTK installer copies before it builds anything:
+        # a copy you already had is saved and put back, a new one is removed,
+        # whether the installer succeeds or not.
         switcher_files=("${HOME}/.local/bin/gnome-theme-switcher"
             "${HOME}/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop")
-        switcher_new=()
+        mkdir "${themes_tmp}/switcher"
         for file in "${switcher_files[@]}"; do
-            [[ -e "$file" || -L "$file" ]] || switcher_new+=("$file")
+            if [[ -e "$file" || -L "$file" ]]; then
+                cp -a "$file" "${themes_tmp}/switcher/${file##*/}"
+            fi
         done
 
         log "Installing the MacTahoe GTK themes into ${THEMES_HOME}"
         # Two runs: one run installs every combination of its options. -o normal
-        # leaves out the solid variants.
-        ( cd "$gtk_src" && PATH="$guarded_path" "$BASH" ./install.sh \
+        # leaves out the solid variants. Upstream runs `setterm`, which fails
+        # without TERM, and keeps its errors in a log it deletes on exit.
+        gtk_status=0
+        ( cd "$gtk_src" && export TERM="${TERM:-dumb}" \
+          && PATH="$guarded_path" "$BASH" ./install.sh \
               -d "$THEMES_HOME" -o normal -t default -t purple </dev/null \
           && PATH="$guarded_path" "$BASH" ./install.sh \
               -d "$THEMES_HOME" -o normal -t blue -s nord </dev/null ) \
-            || die "MacTahoe's GTK installer failed; see its output above."
-        for file in "${switcher_new[@]}"; do
+            || gtk_status=$?
+        for file in "${switcher_files[@]}"; do
+            saved="${themes_tmp}/switcher/${file##*/}"
             rm -f "$file"
+            if [[ -e "$saved" || -L "$saved" ]]; then
+                cp -a "$saved" "$file"
+            fi
         done
+        [[ "$gtk_status" -eq 0 ]] \
+            || die "MacTahoe's GTK installer failed (exit ${gtk_status}). It sends its errors to a log it deletes on exit, so the reason is not shown here; check that sassc, glib-compile-resources and xmllint run."
 
         log "Installing the MacTahoe icon themes into ${ICONS_HOME}"
-        ( cd "$icons_src" && PATH="$guarded_path" "$BASH" ./install.sh \
+        ( cd "$icons_src" && export TERM="${TERM:-dumb}" \
+          && PATH="$guarded_path" "$BASH" ./install.sh \
               -d "$ICONS_HOME" -t default purple nord </dev/null ) \
             || die "MacTahoe's icon installer failed; see its output above."
 

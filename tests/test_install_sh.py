@@ -1362,6 +1362,8 @@ def test_nerd_font_checksum_mismatch_installs_nothing(sandbox: Sandbox) -> None:
     result = sandbox.run("--nerd-font", env_extra=_font_archive(sandbox, pin=False))
     assert result.returncode != 0
     assert "Checksum mismatch" in result.stderr
+    # Same wording as before the step shared its code with --fonts.
+    assert "; no font was installed." in result.stderr
     assert not _font_dir(sandbox).exists()
     assert list(_font_dir(sandbox).parent.iterdir()) == []  # temp dir removed
     assert not (sandbox.log / "fc-cache.args").exists()
@@ -1372,6 +1374,7 @@ def test_nerd_font_download_failure_installs_nothing(sandbox: Sandbox) -> None:
     result = sandbox.run("--nerd-font", env_extra=env)
     assert result.returncode != 0
     assert "Could not download" in result.stderr
+    assert "; no font was installed." in result.stderr
     assert not _font_dir(sandbox).exists()
 
 
@@ -1599,7 +1602,12 @@ ICON_THEMES = (
 # build tool is missing.
 FAKE_GTK_INSTALL = """
 printf '%s\\n' "$*" >> "$FAKEBIN_LOG/gtk-install.args"
+printf '%s\\n' "${TERM:-}" >> "$FAKEBIN_LOG/gtk-install.term"
 sudo true && printf 'sudo ran\\n' >> "$FAKEBIN_LOG/gtk-install.sudo"
+# Like upstream: the switcher app is copied before the themes are built.
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+printf 'new\\n' > "$HOME/.local/bin/gnome-theme-switcher"
+printf 'new\\n' > "$HOME/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop"
 [[ -z "${FAKE_GTK_FAIL:-}" ]] || exit 3
 dest="$2"
 if [[ "$*" == *"-s nord"* ]]; then
@@ -1608,9 +1616,6 @@ else
     names=(MacTahoe-Dark MacTahoe-Light MacTahoe-Dark-purple MacTahoe-Light-purple)
 fi
 for name in "${names[@]}"; do mkdir -p "$dest/$name/gtk-3.0"; done
-mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
-printf 'new\\n' > "$HOME/.local/bin/gnome-theme-switcher"
-printf 'new\\n' > "$HOME/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop"
 """
 
 FAKE_ICONS_INSTALL = """
@@ -1743,8 +1748,67 @@ def test_desktop_themes_removes_the_theme_switcher_it_did_not_ask_for(
 
     assert result.returncode == 0, result.stderr
     assert not (sandbox.home / ".local/bin/gnome-theme-switcher").exists()
-    # It was there before the run, so it is yours: the installer's copy stays.
-    assert kept.exists()
+    # It was there before the run, so it is yours: it stays as it was.
+    assert kept.read_text() == "mine\n"
+
+
+@pytest.mark.parametrize("had_it", [False, True])
+def test_desktop_themes_cleans_up_the_switcher_when_the_gtk_installer_fails(
+    sandbox: Sandbox, had_it: bool
+) -> None:
+    switcher = sandbox.home / ".local/bin/gnome-theme-switcher"
+    if had_it:
+        switcher.parent.mkdir(parents=True)
+        switcher.write_text("mine\n")
+    env = _theme_archives(sandbox) | {"FAKE_GTK_FAIL": "1"}
+
+    result = sandbox.run("--desktop-themes", env_extra=env)
+
+    assert result.returncode != 0
+    assert "MacTahoe's GTK installer failed (exit 3)" in result.stderr
+    if had_it:
+        assert switcher.read_text() == "mine\n"
+    else:
+        assert not switcher.exists()
+
+
+def test_desktop_themes_gives_the_installers_a_terminal_type(sandbox: Sandbox) -> None:
+    # Upstream runs `setterm -cursor off`, which fails without TERM.
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+    assert _logged(sandbox, "gtk-install.term") == ["dumb", "dumb"]
+
+
+def test_desktop_themes_refuses_an_archive_with_an_unexpected_layout(
+    sandbox: Sandbox,
+) -> None:
+    env = _theme_archives(sandbox)
+    served = Path(env["FAKE_CURL_DIR"])
+    kde_url = next(
+        u for k, u in PINNED_THEME.findall(INSTALL_SH.read_text()) if k == "KDE"
+    )
+    kde = served / kde_url.rsplit("/", 1)[1]
+    tree = sandbox.root / "two-tops"
+    (tree / "a").mkdir(parents=True)
+    (tree / "b").mkdir()
+    subprocess.run(["tar", "-czf", str(kde), "-C", str(tree), "a", "b"], check=True)
+    script = sandbox.repo / "install.sh"
+    digest = hashlib.sha256(kde.read_bytes()).hexdigest()
+    script.write_text(
+        re.sub(
+            r'^MACTAHOE_KDE_SHA256="[0-9a-f]{64}"$',
+            f'MACTAHOE_KDE_SHA256="{digest}"',
+            script.read_text(),
+            flags=re.MULTILINE,
+        )
+    )
+
+    result = sandbox.run("--desktop-themes", env_extra=env)
+
+    assert result.returncode == 1
+    assert "Unexpected layout in kde.tar.gz" in result.stderr
+    assert _logged(sandbox, "gtk-install.args") == []
+    assert _logged(sandbox, "icons-install.args") == []
 
 
 @pytest.mark.parametrize("tool", BUILD_TOOLS)
@@ -1806,6 +1870,7 @@ def test_desktop_themes_reports_a_failed_gtk_installer(sandbox: Sandbox) -> None
     result = sandbox.run("--desktop-themes", env_extra=env)
     assert result.returncode != 0
     assert "MacTahoe's GTK installer failed" in result.stderr
+    assert not (sandbox.home / ".local/bin/gnome-theme-switcher").exists()
 
 
 def test_desktop_themes_pins_three_https_archives_with_a_sha256() -> None:
