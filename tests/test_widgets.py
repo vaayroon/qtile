@@ -202,7 +202,8 @@ ROLE_OF = {
         "muted": "muted",
     },
     "Prompt": {"foreground": "prompt_text", "background": "surface"},
-    "Chord": {"foreground": "on_accent", "background": "accent"},
+    # Text, so it needs 4.5:1: the prompt's pair, not the pill's 3:1.
+    "Chord": {"foreground": "prompt_text", "background": "surface"},
     "WindowName": {"foreground": "title"},
     "SymbolicIcon": {"colour": "muted"},
     "CheckUpdates": {

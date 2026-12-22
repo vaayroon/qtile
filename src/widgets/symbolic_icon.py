@@ -35,7 +35,8 @@ def load_svg(name: str) -> bytes:
 
 @functools.lru_cache(maxsize=256)
 def _scaled(svg: bytes, size: int) -> Img:
-    # The bar redraws every second (the clock); decode each icon once.
+    # The bar redraws on every group, window and value change; decode each
+    # icon once.
     img = Img(svg)
     img.resize(height=size)
     return img

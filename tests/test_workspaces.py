@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import cairocffi
 import pytest
 from src.utils.group_specs import GROUP_ICONS, GROUP_SPECS
-from src.widgets.symbolic_icon import ICON_DIR
+from src.widgets.symbolic_icon import ICON_DIR, load_svg
 from src.widgets.workspaces import (
     ALERT,
     CHIP,
@@ -17,7 +17,9 @@ from src.widgets.workspaces import (
     cell_kinds,
     group_at,
     layout_cells,
+    neighbour,
     paint_cells,
+    resolve_icons,
 )
 
 GEOMETRY = Geometry(icon_cell=30, chip_cell=20, cell_height=24, icon_size=16)
@@ -126,7 +128,8 @@ def _paint(kinds, icons):
     width = sum(c.width for c in layout_cells(kinds, GEOMETRY))
     surface = cairocffi.ImageSurface(cairocffi.FORMAT_ARGB32, width, HEIGHT)
     cells = layout_cells(kinds, GEOMETRY)
-    paint_cells(cairocffi.Context(surface), cells, icons, HEIGHT, GEOMETRY, COLOURS)
+    svgs = [None if name is None else load_svg(name) for name in icons]
+    paint_cells(cairocffi.Context(surface), cells, svgs, HEIGHT, GEOMETRY, COLOURS)
     surface.flush()
     return surface
 
@@ -209,3 +212,73 @@ def test_the_widget_keeps_its_margin_for_width_and_clicks():
 
     # A click does not move the pointer.
     assert shown == [("a", False), ("b", False)]
+
+
+def test_a_pill_without_its_icon_still_draws():
+    surface = _paint([FOCUS], [None])
+
+    assert _pixel(surface, 8, 6) == COLOURS.accent
+    assert _pixel(surface, 15, HEIGHT // 2) == COLOURS.accent
+
+
+def test_icons_are_read_once_and_a_missing_one_falls_back_with_one_warning(caplog):
+    with caplog.at_level("WARNING", logger="libqtile"):
+        svgs = resolve_icons({"a": "avatar-default", "b": "no-such-icon"})
+
+    assert svgs == {"a": load_svg("avatar-default"), "b": load_svg("view-grid")}
+    assert [r.getMessage() for r in caplog.records if "no-such-icon" in r.getMessage()]
+    assert len(caplog.records) == 1
+
+
+def test_without_the_icon_files_the_groups_get_no_icon(caplog):
+    def unreadable(name):
+        raise FileNotFoundError(name)
+
+    with caplog.at_level("WARNING", logger="libqtile"):
+        svgs = resolve_icons({"a": "avatar-default"}, load=unreadable)
+
+    assert svgs == {"a": None}
+    assert caplog.records
+
+
+def test_scrolling_moves_to_the_next_or_previous_labelled_group():
+    groups = [_group("a"), _group("scratchpad", label=""), _group("b"), _group("c")]
+
+    assert neighbour(groups, groups[0], 1).name == "b"
+    assert neighbour(groups, groups[3], 1).name == "a"
+    assert neighbour(groups, groups[0], -1).name == "c"
+
+
+def test_the_wheel_changes_this_screens_group():
+    screen = SimpleNamespace()
+    groups = [_group("a"), _group("b"), _group("c")]
+    widget, shown = _bar_widget(groups, screen, margin=0)
+    groups[0].screen = widget.bar.screen
+    widget.bar.screen.group = groups[0]
+
+    widget.button_press(0, 0, 5)
+    widget.button_press(0, 0, 4)
+
+    assert shown == [("b", False), ("c", False)]
+
+
+def test_the_widget_follows_qtiles_group_hooks(monkeypatch):
+    from libqtile import hook
+    from libqtile.widget import base
+
+    monkeypatch.setattr(base._Widget, "_configure", lambda *_a: None)
+    monkeypatch.setattr(base._Widget, "finalize", lambda *_a: None)
+    widget = Workspaces(icons={})
+
+    def subscribed():
+        return {
+            name
+            for name in widget.HOOKS
+            if widget._redraw in hook.subscriptions["qtile"].get(name, [])
+        }
+
+    widget._configure(None, None)
+    assert subscribed() == set(widget.HOOKS)
+
+    widget.finalize()
+    assert subscribed() == set()

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 class Palette:
     # The bar, drawn slightly see-through.
     bg: str
-    # Background of the prompt.
+    # Background of the prompt and of the key chord.
     surface: str
     # Values on the bar: the widgets' text and this screen's group icon.
     text: str
@@ -26,12 +26,12 @@ class Palette:
     line: str
     # Name of the focused window.
     title: str
-    # The focused screen's group pill, an alerting group's chip, the key
-    # chord and the focused window's border.
+    # The focused screen's group pill, an alerting group's chip and the
+    # focused window's border.
     accent: str
-    # Icon and text on the accent.
+    # The icon on the accent pill.
     on_accent: str
-    # Text typed in the prompt.
+    # Text of the prompt and of the key chord.
     prompt_text: str
     # Border of the windows without focus.
     border_normal: str

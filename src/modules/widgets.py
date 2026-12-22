@@ -249,7 +249,7 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
         ),
         # Names the active key mode, such as the passthrough one (Super+F12).
         widget.Chord(
-            padding=8, foreground=palette.on_accent, background=palette.accent
+            padding=8, foreground=palette.prompt_text, background=palette.surface
         ),
         widget.WindowName(foreground=palette.title, padding=20),
         *_stats(enabled_widgets()),

@@ -96,9 +96,10 @@ class ContrastProblem:
     minimum: float
 
 
-# WCAG ratios: 7:1 for the bar's values, 4.5:1 for other text and the muted
-# icons, 3:1 for the workspace pill on the bar, the icon on it and the focused
-# border against the screen.
+# WCAG ratios: 7:1 for the bar's values, 4.5:1 for other text (the window
+# title, the muted labels, the prompt and the key chord, which share
+# prompt_text on surface) and 3:1 for graphics: the workspace pill on the bar,
+# the icon on it and the focused border against the screen.
 CONTRAST_RULES = (
     ContrastRule("text", "bg", 7.0),
     ContrastRule("title", "bg", 4.5),

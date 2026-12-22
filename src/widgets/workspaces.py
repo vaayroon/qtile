@@ -7,7 +7,7 @@ asks for attention. A click on a cell shows that group on this screen.
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, NamedTuple
 
 from libqtile import bar, hook
@@ -97,13 +97,13 @@ def _rounded_rect(ctx: Any, x: float, y: float, w: float, h: float, r: float) ->
 def paint_cells(
     ctx: Any,
     cells: Sequence[Cell],
-    icons: Sequence[str],
+    svgs: Sequence[bytes | None],
     height: int,
     geometry: Geometry,
     colours: Colours,
 ) -> None:
-    """Draw the cells; ``icons`` names the icon of each cell's group."""
-    for cell, icon in zip(cells, icons, strict=True):
+    """Draw the cells; ``svgs`` holds each cell's group icon (None: no icon)."""
+    for cell, svg in zip(cells, svgs, strict=True):
         if cell.kind in _ICON_KINDS:
             colour = colours.text
             if cell.kind == FOCUS:
@@ -120,14 +120,15 @@ def paint_cells(
                 ctx.fill()
                 colour = colours.on_accent
             size = geometry.icon_size
-            paint_icon(
-                ctx,
-                _svg(icon),
-                colour,
-                cell.x + (cell.width - size) / 2,
-                (height - size) / 2,
-                size,
-            )
+            if svg is not None:
+                paint_icon(
+                    ctx,
+                    svg,
+                    colour,
+                    cell.x + (cell.width - size) / 2,
+                    (height - size) / 2,
+                    size,
+                )
         else:
             colour = colours.accent if cell.kind == ALERT else colours.muted
             ctx.set_source_rgba(*rgb(colour))
@@ -142,12 +143,37 @@ def paint_cells(
             ctx.fill()
 
 
-def _svg(icon: str) -> bytes:
+def resolve_icons(
+    icons: Mapping[str, str], load: Callable[[str], bytes] = load_svg
+) -> dict[str, bytes | None]:
+    """The SVG of each group's icon, read once.
+
+    A missing icon gets the fallback, with one warning; without the fallback
+    either, the group gets None and the cell draws no icon.
+    """
+    svgs: dict[str, bytes | None] = {}
+    for group, icon in icons.items():
+        try:
+            svgs[group] = load(icon)
+        except OSError as error:
+            logger.warning("workspaces: %s, drawing %s instead", error, FALLBACK_ICON)
+            svgs[group] = _fallback(load)
+    return svgs
+
+
+def _fallback(load: Callable[[str], bytes]) -> bytes | None:
     try:
-        return load_svg(icon)
+        return load(FALLBACK_ICON)
     except OSError as error:
-        logger.warning("workspaces: %s, drawing %s instead", error, FALLBACK_ICON)
-        return load_svg(FALLBACK_ICON)
+        logger.warning("workspaces: %s, drawing no icon", error)
+        return None
+
+
+def neighbour(groups: Sequence[Any], current: Any, step: int) -> Any:
+    """The labelled group ``step`` places from ``current``, wrapping around."""
+    labelled = [group for group in groups if group.label]
+    index = labelled.index(current) if current in labelled else 0
+    return labelled[(index + step) % len(labelled)]
 
 
 class Workspaces(base._Widget):
@@ -179,6 +205,8 @@ class Workspaces(base._Widget):
     def __init__(self, **config: Any) -> None:
         base._Widget.__init__(self, bar.CALCULATED, **config)
         self.add_defaults(Workspaces.defaults)
+        self.svgs: dict[str, bytes | None] = {}
+        self.fallback_svg: bytes | None = None
 
     @property
     def geometry(self) -> Geometry:
@@ -188,6 +216,8 @@ class Workspaces(base._Widget):
 
     def _configure(self, qtile: Any, bar: Any) -> None:
         base._Widget._configure(self, qtile, bar)
+        self.svgs = resolve_icons(self.icons)
+        self.fallback_svg = _fallback(load_svg)
         for name in self.HOOKS:
             getattr(hook.subscribe, name)(self._redraw)
 
@@ -211,12 +241,12 @@ class Workspaces(base._Widget):
     def draw(self) -> None:
         kinds = self._kinds()
         cells = layout_cells([kind for _, kind in kinds], self.geometry, self.margin)
-        icons = [self.icons.get(group.name, FALLBACK_ICON) for group, _ in kinds]
+        svgs = [self.svgs.get(group.name, self.fallback_svg) for group, _ in kinds]
         self.drawer.clear(self.background or self.bar.background)
         paint_cells(
             self.drawer.ctx,
             cells,
-            icons,
+            svgs,
             self.bar.height,
             self.geometry,
             Colours(self.accent, self.on_accent, self.text, self.muted),
@@ -224,6 +254,12 @@ class Workspaces(base._Widget):
         self.drawer.draw(offsetx=self.offsetx, offsety=self.offsety, width=self.length)
 
     def button_press(self, x: int, _y: int, button: int) -> None:
+        # The wheel steps through the groups, as Qtile's GroupBox does.
+        if button in (4, 5):
+            step = -1 if button == 4 else 1
+            target = neighbour(self.qtile.groups, self.bar.screen.group, step)
+            self.bar.screen.set_group(target, warp=False)
+            return
         if button != 1:
             return
         kinds = self._kinds()

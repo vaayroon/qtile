@@ -217,7 +217,7 @@ The battery is the `upowertray` tray applet (battery charge and a power settings
 
 ### Bar widgets
 
-Each monitor's bar shows the workspace on that monitor as its icon, inside an accent pill on the monitor with the focus. Every other workspace is a small chip, in the accent colour when one of its windows asks for attention; click a workspace to show it on that monitor. The icons come from [MacTahoe-icon-theme](https://github.com/vinceliuice/MacTahoe-icon-theme) and live in [`src/assets/icons/`](src/assets/icons), drawn in the theme's colours.
+Each monitor's bar shows the workspace on that monitor as its icon, inside an accent pill on the monitor with the focus. Every other workspace is a small chip, in the accent colour when one of its windows asks for attention; click a workspace to show it on that monitor, or scroll over them to step through the workspaces. The icons come from [MacTahoe-icon-theme](https://github.com/vinceliuice/MacTahoe-icon-theme) and live in [`src/assets/icons/`](src/assets/icons), drawn in the theme's colours.
 
 Widgets that depend on hardware, an external tool or a personal preference can be switched off. Every toggle defaults to `true`, so an empty `.env` keeps the full bar.
 
