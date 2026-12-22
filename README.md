@@ -254,6 +254,27 @@ Qtile reads the choice from `~/.local/state/qtile/theme.json` (`$XDG_STATE_HOME/
 
 `"mode": null` uses the theme's default mode. With no file, Qtile uses Nord in dark mode; with a theme or mode that does not exist, it uses the default and logs why to `qtile.log`. Without any theme file, the bar falls back to the built-in classic colours.
 
+`tools/theme.py` switches the whole desktop at once:
+
+```bash
+.venv/bin/python tools/theme.py list              # * marks the current theme
+.venv/bin/python tools/theme.py set tahoe light   # without a mode it keeps the current one
+.venv/bin/python tools/theme.py mode toggle       # or: mode light, mode dark
+.venv/bin/python tools/theme.py --dry-run set nord   # print what would change
+```
+
+A switch saves the choice, writes colour files for kitty (`~/.config/kitty/qtile-theme.conf`), mako (`~/.config/mako/qtile-theme`) and rofi (`~/.config/rofi/themes/qtile.rasi`), sets GTK's light or dark preference with `gsettings`, and reloads kitty, mako and Qtile. When the theme's GTK, icon, cursor and Kvantum themes (MacTahoe) are installed it sets those too, and Qtile's pointer uses the cursor theme; the ones that are missing are named and left as they were. Classic changes no GTK or Qt setting.
+
+The scratchpad terminal already reads its colour file. kitty, rofi and mako configs of your own need one line each, added after the first switch has written the files:
+
+| App | File | Line |
+|---|---|---|
+| kitty | `~/.config/kitty/kitty.conf` | `include qtile-theme.conf` (at the end) |
+| rofi | `~/.config/rofi/config.rasi` | `@theme "qtile"` (at the end) |
+| mako | `~/.config/mako/config` | `include=~/.config/mako/qtile-theme` (first line) |
+
+mako does not start when the file its `include` names is missing, so add that line only once the file exists. Qt apps follow the Kvantum theme once Qt uses Kvantum (`QT_QPA_PLATFORMTHEME=qt5ct` with the kvantum style).
+
 A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
 
 Borders are 2px with 6px gaps. The mod key is `Super` (Windows key).

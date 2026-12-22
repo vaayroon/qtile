@@ -310,3 +310,23 @@ def test_apply_writes_through_a_symlinked_file(tmp_path):
 
     assert link.is_symlink()
     assert dotfiles.read_text() == "new"
+
+
+# --- what includes the generated files -----------------------------------------
+
+
+def _settings(path: Path) -> list[str]:
+    return [
+        line.strip()
+        for line in path.read_text().splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+
+def test_the_scratchpad_terminal_takes_the_theme_colours_last():
+    # kitty keeps the last value; its own colours stay when the file is missing
+    # (kitty ignores a missing include).
+    lines = _settings(REPO / "src" / "assets" / "scratchpad" / "kitty.conf")
+
+    assert lines[-1] == "include ~/.config/kitty/qtile-theme.conf"
+    assert "background #1a1b26" in lines
