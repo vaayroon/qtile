@@ -9,9 +9,10 @@ import pytest
 def _theme_state_isolation(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No test sees the developer's saved theme or personal themes: settings.py
-    loads both."""
+    """No test sees the developer's saved theme or personal themes, nor writes
+    wallpapers to their cache: settings.py loads both, screens draw the third."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("xdg-state")))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path_factory.mktemp("xdg-cache")))
     monkeypatch.setenv(
         "QTILE_THEMES_LOCAL_DIR", str(tmp_path_factory.mktemp("themes-local"))
     )
