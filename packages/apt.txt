@@ -114,3 +114,11 @@ curl
 xz-utils
 unzip
 fontconfig
+
+# install.sh --desktop-themes: MacTahoe's GTK installer compiles its CSS with
+# these (and would install them with sudo itself); its icon installer runs
+# gtk-update-icon-cache
+sassc
+libgio-2.0-dev-bin
+libxml2-utils
+gtk-update-icon-cache

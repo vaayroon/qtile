@@ -29,7 +29,7 @@ UV_INSTALL_CMD = "curl -LsSf https://astral.sh/uv/install.sh | sh"
 # External tools install.sh needs besides bash builtins (--skip-session path).
 TOOLS = ("dirname", "cat", "rm", "mv", "cp", "mkdir", "chmod", "readlink")
 # Real tools the --nerd-font step needs (curl and fontconfig are faked).
-FONT_TOOLS = ("mktemp", "tar", "xz", "unzip", "find", "sha256sum")
+FONT_TOOLS = ("mktemp", "tar", "xz", "gzip", "unzip", "find", "sha256sum")
 
 # Fake uv: records its call and fabricates a venv the way a real sync would,
 # including the pyvenv.cfg ``home`` of the interpreter it was told to use
@@ -1566,6 +1566,286 @@ def test_shipped_package_list_has_the_fonts_tools(package: str) -> None:
     assert package in _shipped_packages()
 
 
+# --- MacTahoe desktop themes (--desktop-themes) --------------------------------
+
+PINNED_THEME = re.compile(
+    r'^MACTAHOE_(GTK|ICONS|KDE)_URL="(https://github\.com/vinceliuice/'
+    r'MacTahoe-(?:gtk-theme|icon-theme|kde)/archive/[0-9a-f]{40}\.tar\.gz)"$',
+    re.MULTILINE,
+)
+PINNED_THEME_SHA = re.compile(
+    r'^MACTAHOE_(GTK|ICONS|KDE)_SHA256="([0-9a-f]{64})"$', re.MULTILINE
+)
+BUILD_TOOLS = ("sassc", "glib-compile-resources", "xmllint", "gtk-update-icon-cache")
+GTK_THEMES = (
+    "MacTahoe-Dark",
+    "MacTahoe-Light",
+    "MacTahoe-Dark-purple",
+    "MacTahoe-Light-purple",
+    "MacTahoe-Dark-blue-nord",
+    "MacTahoe-Light-blue-nord",
+)
+ICON_THEMES = (
+    "MacTahoe",
+    "MacTahoe-dark",
+    "MacTahoe-purple",
+    "MacTahoe-purple-dark",
+    "MacTahoe-nord",
+    "MacTahoe-nord-dark",
+)
+
+# Stand-ins for MacTahoe's installers: they record their arguments, create
+# what the real ones would, and try sudo the way the real GTK one does when a
+# build tool is missing.
+FAKE_GTK_INSTALL = """
+printf '%s\\n' "$*" >> "$FAKEBIN_LOG/gtk-install.args"
+sudo true && printf 'sudo ran\\n' >> "$FAKEBIN_LOG/gtk-install.sudo"
+[[ -z "${FAKE_GTK_FAIL:-}" ]] || exit 3
+dest="$2"
+if [[ "$*" == *"-s nord"* ]]; then
+    names=(MacTahoe-Dark-blue-nord MacTahoe-Light-blue-nord)
+else
+    names=(MacTahoe-Dark MacTahoe-Light MacTahoe-Dark-purple MacTahoe-Light-purple)
+fi
+for name in "${names[@]}"; do mkdir -p "$dest/$name/gtk-3.0"; done
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+printf 'new\\n' > "$HOME/.local/bin/gnome-theme-switcher"
+printf 'new\\n' > "$HOME/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop"
+"""
+
+FAKE_ICONS_INSTALL = """
+printf '%s\\n' "$*" >> "$FAKEBIN_LOG/icons-install.args"
+dest="$2"
+for name in MacTahoe MacTahoe-light MacTahoe-dark MacTahoe-purple \\
+        MacTahoe-purple-light MacTahoe-purple-dark MacTahoe-nord \\
+        MacTahoe-nord-light MacTahoe-nord-dark; do
+    [[ "$name" == "${FAKE_ICONS_SKIP:-}" ]] && continue
+    mkdir -p "$dest/$name"
+    printf '[Icon Theme]\\n' > "$dest/$name/index.theme"
+done
+"""
+
+
+def _tarball(root: Path, top: str, files: dict[str, str]) -> Path:
+    tree = root / "trees" / top
+    for name, text in files.items():
+        (tree / name).parent.mkdir(parents=True, exist_ok=True)
+        (tree / name).write_text(text)
+    archive = root / f"{top}.tar.gz"
+    subprocess.run(
+        ["tar", "-czf", str(archive), "-C", str(tree.parent), top],
+        check=True,
+        timeout=30,
+    )
+    return archive
+
+
+def _theme_archives(sandbox: Sandbox, pin: bool = True) -> dict[str, str]:
+    served = sandbox.root / "served"
+    served.mkdir(exist_ok=True)
+    trees = {
+        "GTK": {"install.sh": FAKE_GTK_INSTALL},
+        "ICONS": {
+            "install.sh": FAKE_ICONS_INSTALL,
+            "cursors/dist/index.theme": "[Icon Theme]\nName=MacTahoe Cursors\n",
+            "cursors/dist/cursors/left_ptr": "cursor\n",
+        },
+        "KDE": {
+            "Kvantum/MacTahoe/MacTahoe.kvconfig": "light\n",
+            "Kvantum/MacTahoe/MacTahoeDark.kvconfig": "dark\n",
+            "plasma/look-and-feel/x": "not for us\n",
+        },
+    }
+    script = sandbox.repo / "install.sh"
+    text = script.read_text()
+    for kind, url in PINNED_THEME.findall(INSTALL_SH.read_text()):
+        name = url.rsplit("/", 1)[1]
+        archive = _tarball(sandbox.root, f"{kind}-top", trees[kind])
+        shutil.move(archive, served / name)
+        if pin:
+            digest = hashlib.sha256((served / name).read_bytes()).hexdigest()
+            text, count = re.subn(
+                rf'^MACTAHOE_{kind}_SHA256="[0-9a-f]{{64}}"$',
+                f'MACTAHOE_{kind}_SHA256="{digest}"',
+                text,
+                flags=re.MULTILINE,
+            )
+            assert count == 1
+    script.write_text(text)
+    for tool in BUILD_TOOLS:
+        _write_executable(sandbox.fakebin / tool, f"#!{BASH}\nexit 0\n")
+    return {"FAKE_CURL_DIR": str(served)}
+
+
+def _themes(sandbox: Sandbox) -> Path:
+    return sandbox.home / ".themes"
+
+
+def _icons(sandbox: Sandbox) -> Path:
+    return sandbox.home / ".local/share/icons"
+
+
+def _kvantum(sandbox: Sandbox) -> Path:
+    return sandbox.home / ".config/Kvantum/MacTahoe"
+
+
+def _logged(sandbox: Sandbox, name: str) -> list[str]:
+    path = sandbox.log / name
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def test_desktop_themes_installs_every_theme_the_theme_files_name(
+    sandbox: Sandbox,
+) -> None:
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+
+    assert _logged(sandbox, "gtk-install.args") == [
+        f"-d {_themes(sandbox)} -o normal -t default -t purple",
+        f"-d {_themes(sandbox)} -o normal -t blue -s nord",
+    ]
+    assert _logged(sandbox, "icons-install.args") == [
+        f"-d {_icons(sandbox)} -t default purple nord"
+    ]
+    for name in GTK_THEMES:
+        assert (_themes(sandbox) / name / "gtk-3.0").is_dir(), name
+    for name in ICON_THEMES:
+        assert (_icons(sandbox) / name / "index.theme").is_file(), name
+    cursors = _icons(sandbox) / "MacTahoe-cursors"
+    assert (cursors / "cursors" / "left_ptr").read_text() == "cursor\n"
+    assert sorted(p.name for p in _kvantum(sandbox).iterdir()) == [
+        "MacTahoe.kvconfig",
+        "MacTahoeDark.kvconfig",
+    ]
+    assert not (sandbox.home / ".local/share/plasma").exists()
+    assert "tools/theme.py set nord" in result.stdout
+
+
+def test_desktop_themes_never_lets_the_gtk_installer_use_sudo(
+    sandbox: Sandbox,
+) -> None:
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+    assert result.returncode == 0, result.stderr
+    assert not sandbox.sudo_called
+    assert _logged(sandbox, "gtk-install.sudo") == []
+
+
+def test_desktop_themes_removes_the_theme_switcher_it_did_not_ask_for(
+    sandbox: Sandbox,
+) -> None:
+    kept = (
+        sandbox.home / ".local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop"
+    )
+    kept.parent.mkdir(parents=True)
+    kept.write_text("mine\n")
+
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+
+    assert result.returncode == 0, result.stderr
+    assert not (sandbox.home / ".local/bin/gnome-theme-switcher").exists()
+    # It was there before the run, so it is yours: the installer's copy stays.
+    assert kept.exists()
+
+
+@pytest.mark.parametrize("tool", BUILD_TOOLS)
+def test_desktop_themes_stops_before_downloading_without_a_build_tool(
+    sandbox: Sandbox, tool: str
+) -> None:
+    env = _theme_archives(sandbox)
+    (sandbox.fakebin / tool).unlink()
+    result = sandbox.run("--desktop-themes", env_extra=env)
+    assert result.returncode != 0
+    assert f"--desktop-themes needs {tool}" in result.stderr
+    assert "packages/apt.txt" in result.stderr
+    assert not sandbox.curl_called
+    assert not _themes(sandbox).exists()
+
+
+def test_desktop_themes_already_installed_is_skipped(sandbox: Sandbox) -> None:
+    for name in GTK_THEMES:
+        (_themes(sandbox) / name / "gtk-3.0").mkdir(parents=True)
+    for name in (*ICON_THEMES, "MacTahoe-cursors"):
+        (_icons(sandbox) / name).mkdir(parents=True)
+        (_icons(sandbox) / name / "index.theme").write_text("")
+    _kvantum(sandbox).mkdir(parents=True)
+    (_kvantum(sandbox) / "MacTahoeDark.kvconfig").write_text("")
+    (_kvantum(sandbox) / "MacTahoe.kvconfig").write_text("")
+
+    result = sandbox.run("--desktop-themes", env_extra=_theme_archives(sandbox))
+
+    assert result.returncode == 0, result.stderr
+    assert "MacTahoe themes are already installed — skipping" in result.stdout
+    assert not sandbox.curl_called
+
+
+def test_desktop_themes_checksum_mismatch_installs_nothing(sandbox: Sandbox) -> None:
+    result = sandbox.run(
+        "--desktop-themes", env_extra=_theme_archives(sandbox, pin=False)
+    )
+    assert result.returncode != 0
+    assert "Checksum mismatch" in result.stderr
+    assert not _themes(sandbox).exists()
+    assert not _icons(sandbox).exists()
+    assert _logged(sandbox, "gtk-install.args") == []
+
+
+def test_desktop_themes_names_a_theme_the_installers_did_not_create(
+    sandbox: Sandbox,
+) -> None:
+    env = _theme_archives(sandbox) | {"FAKE_ICONS_SKIP": "MacTahoe-nord-dark"}
+    result = sandbox.run("--desktop-themes", env_extra=env)
+    assert result.returncode == 0, result.stderr
+    assert (
+        "The MacTahoe installers did not create: icon theme MacTahoe-nord-dark"
+        in result.stdout
+    )
+
+
+def test_desktop_themes_reports_a_failed_gtk_installer(sandbox: Sandbox) -> None:
+    env = _theme_archives(sandbox) | {"FAKE_GTK_FAIL": "1"}
+    result = sandbox.run("--desktop-themes", env_extra=env)
+    assert result.returncode != 0
+    assert "MacTahoe's GTK installer failed" in result.stderr
+
+
+def test_desktop_themes_pins_three_https_archives_with_a_sha256() -> None:
+    script = INSTALL_SH.read_text()
+    assert sorted(kind for kind, _ in PINNED_THEME.findall(script)) == [
+        "GTK",
+        "ICONS",
+        "KDE",
+    ]
+    assert sorted(kind for kind, _ in PINNED_THEME_SHA.findall(script)) == [
+        "GTK",
+        "ICONS",
+        "KDE",
+    ]
+
+
+def test_desktop_themes_cover_every_desktop_theme_the_themes_name() -> None:
+    import tomllib
+
+    named: dict[str, set[str]] = {"gtk": set(), "icon": set(), "cursor": set()}
+    for path in (ROOT / "themes").glob("*.toml"):
+        data = tomllib.loads(path.read_text())
+        for mode in ("light", "dark"):
+            desktop = data.get(mode, {}).get("desktop")
+            if desktop:
+                named["gtk"].add(desktop["gtk_theme"])
+                named["icon"].add(desktop["icon_theme"])
+                named["cursor"].add(desktop["cursor_theme"])
+    assert named["gtk"] == set(GTK_THEMES)
+    assert named["icon"] == set(ICON_THEMES)
+    assert named["cursor"] == {"MacTahoe-cursors"}
+
+
+@pytest.mark.parametrize(
+    "package", ["sassc", "libgio-2.0-dev-bin", "libxml2-utils", "gtk-update-icon-cache"]
+)
+def test_shipped_package_list_has_the_theme_build_tools(package: str) -> None:
+    assert package in _shipped_packages()
+
+
 # --- Script text --------------------------------------------------------------
 
 
@@ -1616,4 +1896,5 @@ def test_usage_documents_uv_force_backup_and_the_default_interpreter(
     assert "--system-packages" in result.stdout
     assert "--nerd-font" in result.stdout
     assert "--fonts" in result.stdout
+    assert "--desktop-themes" in result.stdout
     assert "pip" not in result.stdout.lower()
