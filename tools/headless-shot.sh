@@ -61,12 +61,30 @@ done
 TMP="$(mktemp -d)"
 PIDS=()
 cleanup() {
-    local pid
+    local status=$? pid
+    trap - EXIT
+    if [[ $status -ne 0 && -s "$TMP/qtile.log" ]]; then
+        echo "✗ Failed; the end of Qtile's log:" >&2
+        tail -30 "$TMP/qtile.log" >&2
+    fi
     for pid in "${PIDS[@]}"; do
-        kill "$pid" 2>/dev/null || true
+        kill "$pid" 2>/dev/null || continue
+        # A Qtile whose event loop is stuck never handles the signal.
+        wait_for 3 exited "$pid" || kill -KILL "$pid" 2>/dev/null || true
         wait "$pid" 2>/dev/null || true
     done
     rm -rf "$TMP"
+    exit "$status"
+}
+exited() { ! kill -0 "$1"; }
+# wait_for SECONDS COMMAND...: retry until the command succeeds.
+wait_for() {
+    local deadline=$((SECONDS + $1))
+    shift
+    until "$@" >/dev/null 2>&1; do
+        ((SECONDS <= deadline)) || return 1
+        sleep 0.1
+    done
 }
 trap cleanup EXIT
 
@@ -86,7 +104,12 @@ fi
 cd "$OLDPWD"
 printf '%s\n' "${SETTINGS[@]}" > "$COPY/.env"
 if [[ -n "$THEME" ]]; then
-    printf '{"theme": "%s", "mode": "%s"}' "$THEME" "${MODE:-dark}" > "$TMP/state/qtile/theme.json"
+    # Qtile would fall back to its default theme and the shot would mislead.
+    THEME_FILE="$COPY/themes/$THEME.toml"
+    MODE="${MODE:-dark}"
+    [[ -f "$THEME_FILE" ]] || { echo "✗ no theme $THEME in themes/" >&2; exit 1; }
+    grep -q "^\[$MODE\]" "$THEME_FILE" || { echo "✗ $THEME has no $MODE mode" >&2; exit 1; }
+    printf '{"theme": "%s", "mode": "%s"}' "$THEME" "$MODE" > "$TMP/state/qtile/theme.json"
 fi
 
 # --- the isolated session -------------------------------------------------
@@ -109,16 +132,6 @@ export WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS="$OUTPUTS"
 export WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 export PATH="$HELPERS/bin:$PATH"
 
-# wait_for SECONDS COMMAND...: retry until the command succeeds.
-wait_for() {
-    local tries=$(($1 * 10))
-    shift
-    until "$@" >/dev/null 2>&1; do
-        ((tries-- > 0)) || return 1
-        sleep 0.1
-    done
-}
-
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$TMP/run/bus"
 dbus-daemon --config-file="$HELPERS/session.conf" --nofork \
     --address="$DBUS_SESSION_BUS_ADDRESS" > "$TMP/dbus.log" 2>&1 &
@@ -136,8 +149,7 @@ PIDS=($! "${PIDS[@]}")
 socket() { compgen -G "$TMP/run/wayland-*[0-9]"; }
 started() { socket || ! kill -0 "${PIDS[0]}"; }
 if ! wait_for 20 started || ! socket >/dev/null; then
-    echo "✗ Qtile did not start:" >&2
-    tail -30 "$TMP/qtile.log" >&2
+    echo "✗ Qtile did not start" >&2
     exit 1
 fi
 WAYLAND_DISPLAY="$(basename "$(socket | head -1)")"
@@ -149,7 +161,7 @@ shot() {
     echo "→ $1"
 }
 
-wait_for 10 "$QTILE" cmd-obj -o root -f status || { echo "✗ Qtile does not answer" >&2; tail -30 "$TMP/qtile.log" >&2; exit 1; }
+wait_for 10 timeout 5 "$QTILE" cmd-obj -o root -f status || { echo "✗ Qtile does not answer" >&2; exit 1; }
 # Side by side, in one call: a resized monitor keeps its position, so it would
 # overlap the next one.
 layout=() x=0
@@ -161,7 +173,7 @@ wlr-randr "${layout[@]}"
 if [[ ${#RELOAD_SETTINGS[@]} -gt 0 ]]; then
     shot "${OUT%.png}-before.png"
     printf '%s\n' "${RELOAD_SETTINGS[@]}" >> "$COPY/.env"
-    "$QTILE" cmd-obj -o root -f reload_config
+    timeout 20 "$QTILE" cmd-obj -o root -f reload_config
 fi
 if [[ -n "$COMMAND" ]]; then
     sleep "$SETTLE"

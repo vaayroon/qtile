@@ -25,6 +25,11 @@ if [[ $1 == start ]]; then
     [[ -n ${{FAKE_NO_SOCKET:-}} ]] && {{ echo "Qtile crashed"; exit 1; }}
     touch "$XDG_RUNTIME_DIR/wayland-0"
     echo "WARNING something odd"
+    if [[ -n ${{FAKE_IGNORES_TERM:-}} ]]; then
+        trap '' TERM
+        echo $$ > "$FAKE_DIR/pid"
+        while :; do sleep 0.1; done
+    fi
     exec sleep 60
 fi
 if [[ $* == *reload_config* ]]; then
@@ -109,6 +114,7 @@ def repo(tmp_path: Path) -> Repo:
         ignore=shutil.ignore_patterns("__pycache__"),
     )
     (repo.dir / "src" / "config.py").write_text("# committed\n")
+    shutil.copytree(ROOT / "themes", repo.dir / "themes")
     (repo.dir / ".gitignore").write_text(".env\n.venv/\n")
     (repo.dir / ".env").write_text("SECRET=1\n")
     for path, text in (
@@ -217,7 +223,7 @@ def test_a_command_runs_before_the_shot_and_its_failure_fails_the_run(
     repo: Repo,
 ) -> None:
     result = repo.run("-c", 'echo "$WAYLAND_DISPLAY $QTILE"; exit 3', str(repo.out))
-    assert result.returncode != 0
+    assert result.returncode == 3
     assert f"wayland-0 {repo.dir}/.venv/bin/qtile" in result.stdout
 
 
@@ -245,6 +251,36 @@ def test_a_qtile_that_does_not_start_shows_its_log(repo: Repo) -> None:
     assert result.returncode == 1
     assert "Qtile crashed" in result.stderr
     assert not repo.out.exists()
+    assert list((repo.root / "tmp").iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (("-t", "nope"), "no theme nope"),
+        (("-t", "classic", "-m", "light"), "classic has no light mode"),
+    ],
+)
+def test_a_theme_or_mode_that_does_not_exist_is_refused(
+    repo: Repo, args: tuple[str, ...], message: str
+) -> None:
+    # Qtile would start with its default theme and the shot would mislead.
+    result = repo.run(*args, str(repo.out))
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert repo.log() == []
+
+
+def test_a_failure_after_the_start_shows_the_qtile_log(repo: Repo) -> None:
+    result = repo.run("-c", "exit 3", str(repo.out))
+    assert result.returncode == 3
+    assert "WARNING something odd" in result.stderr
+
+
+def test_a_qtile_that_ignores_the_signal_is_killed(repo: Repo) -> None:
+    result = repo.run(str(repo.out), env_extra={"FAKE_IGNORES_TERM": "1"})
+    assert result.returncode == 0, result.stderr
+    assert not Path("/proc", (repo.root / "pid").read_text().strip()).exists()
     assert list((repo.root / "tmp").iterdir()) == []
 
 
