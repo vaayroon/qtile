@@ -2,10 +2,11 @@
 
 A theme is one TOML file, ``themes/<key>.toml``, or ``themes.local/<key>.toml``
 for a personal one (gitignored; it replaces a shipped theme with the same
-file name). It has a ``name``, a ``default_mode`` and a table per mode it
-offers, ``[light]`` and/or ``[dark]``, holding every ``Palette`` role. A mode
-may add a ``[<mode>.desktop]`` table naming the GTK, icon, cursor and Kvantum
-themes to switch to; a theme without one leaves the desktop themes alone.
+file name; ``$QTILE_THEMES_LOCAL_DIR`` moves that directory). It has a
+``name``, a ``default_mode`` and a table per mode it offers, ``[light]``
+and/or ``[dark]``, holding every ``Palette`` role. A mode may add a
+``[<mode>.desktop]`` table naming the GTK, icon, cursor and Kvantum themes
+to switch to; a theme without one leaves the desktop themes alone.
 
 The choice of theme and mode is saved in ``$XDG_STATE_HOME/qtile/theme.json``.
 
@@ -31,12 +32,14 @@ from .palette import CLASSIC, Palette
 logger = logging.getLogger("libqtile")
 
 _REPO = Path(__file__).resolve().parents[2]
-THEME_DIRS: tuple[Path, ...] = (_REPO / "themes", _REPO / "themes.local")
+SHIPPED_DIR = _REPO / "themes"
+# Moves the personal themes directory (the tests point it at a scratch one).
+LOCAL_DIR_ENV = "QTILE_THEMES_LOCAL_DIR"
 DEFAULT_THEME = "classic"
 MODES = ("light", "dark")
 
 _ROLES = tuple(f.name for f in fields(Palette))
-_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+_HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,7 +169,7 @@ def _palette(mode: str, table: Any) -> Palette:
         if role not in table:
             raise ThemeError(f"[{mode}] is missing colour '{role}'")
         value = table[role]
-        if not isinstance(value, str) or not _HEX.match(value):
+        if not isinstance(value, str) or not _HEX.fullmatch(value):
             raise ThemeError(f"[{mode}] '{role}' is not a #RRGGBB colour: {value!r}")
     return Palette(**{role: table[role] for role in _ROLES})
 
@@ -235,6 +238,12 @@ def _load_file(path: Path, *, check_contrast: bool) -> Theme | None:
     return theme
 
 
+def theme_dirs() -> tuple[Path, Path]:
+    """The shipped themes, then the personal ones that can replace them."""
+    local = os.environ.get(LOCAL_DIR_ENV, "").strip()
+    return SHIPPED_DIR, Path(local) if local else _REPO / "themes.local"
+
+
 def load_themes(*dirs: Path) -> dict[str, Theme]:
     """Every usable theme in the directories, keyed by file name.
 
@@ -248,7 +257,7 @@ def load_themes(*dirs: Path) -> dict[str, Theme]:
         if not directory.is_dir():
             continue
         for path in sorted(directory.glob("*.toml")):
-            theme = _load_file(path, check_contrast=directory != THEME_DIRS[0])
+            theme = _load_file(path, check_contrast=directory != SHIPPED_DIR)
             if theme is not None:
                 themes[theme.key] = theme
     return themes
@@ -296,8 +305,18 @@ def save_choice(choice: Choice, path: Path | None = None) -> None:
     with tempfile.NamedTemporaryFile(
         "w", dir=path.parent, prefix=".theme-", suffix=".tmp", delete=False
     ) as handle:
-        json.dump({"theme": choice.theme, "mode": choice.mode}, handle)
-    os.replace(handle.name, path)
+        temporary = Path(handle.name)
+        try:
+            json.dump({"theme": choice.theme, "mode": choice.mode}, handle)
+        except BaseException:
+            handle.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 # --- the active palette ------------------------------------------------------
@@ -324,9 +343,16 @@ def resolve(themes: dict[str, Theme], choice: Choice) -> Resolved:
 def active_palette() -> Palette:
     """The palette of the saved theme and mode. Never raises."""
     try:
-        themes = load_themes(*THEME_DIRS)
+        dirs = theme_dirs()
+        themes = load_themes(*dirs)
         choice = read_choice()
         if choice.theme not in themes and DEFAULT_THEME not in themes:
+            logger.warning(
+                "theme: neither %r nor %s is in %s, using the classic palette",
+                choice.theme,
+                DEFAULT_THEME,
+                ", ".join(str(d) for d in dirs),
+            )
             return CLASSIC
         return resolve(themes, choice).palette
     except Exception:

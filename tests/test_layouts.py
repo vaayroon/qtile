@@ -64,3 +64,29 @@ def test_floating_borders_keep_todays_colours(layouts_module):
     floating = _layout(layouts_module, "Floating")
 
     assert (floating.border_focus, floating.border_normal) == ("#117af0", "#1D2330")
+
+
+@pytest.fixture
+def themed_layouts(request):
+    # The theme first: settings.py reads it when it loads.
+    request.getfixturevalue("distinct_palette")
+    return request.getfixturevalue("layouts_module")
+
+
+def test_layouts_take_the_colour_of_their_roles(themed_layouts, distinct_palette):
+    tree = _layout(themed_layouts, "TreeTab")
+    floating = _layout(themed_layouts, "Floating")
+
+    assert (tree.bg_color, tree.active_bg, tree.active_fg) == (
+        distinct_palette["tree_bg"],
+        distinct_palette["tree_active_bg"],
+        distinct_palette["tree_active_fg"],
+    )
+    assert (tree.inactive_bg, tree.inactive_fg) == (
+        distinct_palette["tree_inactive_bg"],
+        distinct_palette["tree_inactive_fg"],
+    )
+    assert (floating.border_focus, floating.border_normal) == (
+        distinct_palette["accent"],
+        distinct_palette["border_normal"],
+    )

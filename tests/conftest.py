@@ -9,8 +9,12 @@ import pytest
 def _theme_state_isolation(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No test reads the developer's saved theme choice: settings.py loads it."""
+    """No test sees the developer's saved theme or personal themes: settings.py
+    loads both."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("xdg-state")))
+    monkeypatch.setenv(
+        "QTILE_THEMES_LOCAL_DIR", str(tmp_path_factory.mktemp("themes-local"))
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -37,3 +41,29 @@ def _phone_state_isolation(
         plog.logger.setLevel(saved[1])
         plog.logger.propagate = saved[2]
         mp.undo()
+
+
+@pytest.fixture
+def distinct_palette() -> dict[str, str]:
+    """A personal "classic" theme with a different colour for every role.
+
+    Loaded before settings.py, it shows which role each widget, border and
+    layout takes: in the shipped classic palette several roles share a value.
+    """
+    import os
+    from dataclasses import fields
+    from pathlib import Path
+
+    from src.utils.palette import Palette
+
+    roles = [f.name for f in fields(Palette)]
+    colours = {
+        role: f"#{16 + 8 * i:02x}{8 * i:02x}{255 - 8 * i:02x}"
+        for i, role in enumerate(roles)
+    }
+    table = "\n".join(f'{role} = "{colour}"' for role, colour in colours.items())
+    local = Path(os.environ["QTILE_THEMES_LOCAL_DIR"])
+    (local / "classic.toml").write_text(
+        f'name = "Distinct"\ndefault_mode = "dark"\n\n[dark]\n{table}\n'
+    )
+    return colours

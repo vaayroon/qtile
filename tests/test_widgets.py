@@ -213,6 +213,65 @@ def test_window_borders_and_widget_defaults_keep_todays_colours():
     assert (background[0] if isinstance(background, list) else background) == "#ffffff"
 
 
+@pytest.fixture
+def themed_widgets(request):
+    # The theme first: settings.py reads it when it loads.
+    request.getfixturevalue("distinct_palette")
+    return request.getfixturevalue("widgets_module")
+
+
+ROLE_OF = {
+    "GroupBox": {
+        "foreground": "text",
+        "background": "bg",
+        "active": "text",
+        "inactive": "text",
+        "highlight_color": "surface",
+        "block_highlight_text_color": "on_accent",
+        "this_current_screen_border": "accent",
+        "this_screen_border": "other_screen",
+        "other_current_screen_border": "bg",
+        "other_screen_border": "bg",
+    },
+    "Prompt": {"foreground": "prompt_text", "background": "surface"},
+    "Chord": {"foreground": "on_segment", "background": "accent_soft"},
+    "WindowName": {"foreground": "title", "background": "bg"},
+    "CurrentLayout": {"foreground": "text", "background": "bg"},
+    "StatusNotifier": {"background": "bg"},
+}
+
+
+def test_every_widget_takes_the_colour_of_its_role(themed_widgets, distinct_palette):
+    bar = {type(w).__name__: w for w in _bar(themed_widgets)}
+
+    for name, roles in ROLE_OF.items():
+        expected = {attr: distinct_palette[role] for attr, role in roles.items()}
+        assert _colours(bar[name]) == expected, name
+
+
+def test_the_powerline_takes_the_segment_roles(themed_widgets, distinct_palette):
+    pairs = _segments(themed_widgets, _bar(themed_widgets))
+    first_arrow, first = pairs[0]
+    _, second = pairs[1]
+
+    assert (first_arrow.background, first_arrow.foreground) == (
+        distinct_palette["bg"],
+        distinct_palette["segment_even"],
+    )
+    assert _colours(first[0])["background"] == distinct_palette["segment_even"]
+    assert _colours(second[0])["background"] == distinct_palette["segment_odd"]
+    assert _colours(first[0])["foreground"] == distinct_palette["on_segment"]
+
+
+@pytest.mark.usefixtures("themed_widgets")
+def test_borders_and_widget_defaults_take_their_roles(distinct_palette):
+    settings = sys.modules["settings"]
+
+    assert settings.layout_theme["border_focus"] == distinct_palette["accent"]
+    assert settings.layout_theme["border_normal"] == distinct_palette["border_normal"]
+    assert settings.widget_defaults["background"] == distinct_palette["widget_bg"]
+
+
 def test_fixed_widgets_around_the_powerline(widgets_module):
     names = _names(_bar(widgets_module))
 

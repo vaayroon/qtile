@@ -210,6 +210,7 @@ def test_a_missing_directory_adds_no_theme(tmp_path):
         (_dark_only().replace('accent = "#117af0"\n', ""), "missing colour 'accent'"),
         (_dark_only(accent="#12345"), "'accent' is not a #RRGGBB colour"),
         (_dark_only(accent="117af0"), "'accent' is not a #RRGGBB colour"),
+        (_dark_only(accent="#117af0\\n"), "'accent' is not a #RRGGBB colour"),
         (_dark_only() + 'acent = "#117af0"\n', "unknown key 'acent'"),
         (
             _dark_only().replace('default_mode = "dark"', 'default_mode = "light"'),
@@ -227,6 +228,7 @@ def test_a_missing_directory_adds_no_theme(tmp_path):
         "missing-role",
         "short-hex",
         "no-hash",
+        "newline",
         "typo",
         "default-mode",
         "no-name",
@@ -360,12 +362,13 @@ def test_qtile_starts_with_the_saved_theme_and_mode():
 
 
 def test_without_any_theme_file_qtile_still_gets_the_classic_palette(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, caplog_qtile
 ):
-    monkeypatch.setattr(themes, "THEME_DIRS", (tmp_path / "none",))
+    monkeypatch.setattr(themes, "theme_dirs", lambda: (tmp_path / "none",))
     themes.save_choice(themes.Choice("nord", "dark"), themes.state_path())
 
     assert themes.active_palette() == CLASSIC
+    assert any("nord" in r.getMessage() for r in caplog_qtile.records)
 
 
 def test_a_crash_while_loading_themes_still_gives_the_classic_palette(
@@ -380,6 +383,33 @@ def test_a_crash_while_loading_themes_still_gives_the_classic_palette(
     assert caplog_qtile.records
 
 
-def test_local_themes_are_kept_out_of_git():
+def test_local_themes_are_kept_out_of_git(monkeypatch):
+    monkeypatch.delenv(themes.LOCAL_DIR_ENV)
+
     assert "themes.local/" in (REPO / ".gitignore").read_text().splitlines()
-    assert themes.THEME_DIRS == (REPO / "themes", REPO / "themes.local")
+    assert themes.theme_dirs() == (REPO / "themes", REPO / "themes.local")
+
+
+def test_the_local_themes_directory_can_be_moved(monkeypatch, tmp_path):
+    monkeypatch.setenv(themes.LOCAL_DIR_ENV, str(tmp_path))
+    _write_theme(tmp_path, "classic", _dark_only("Mine", accent="#123456"))
+
+    assert themes.theme_dirs() == (REPO / "themes", tmp_path)
+    assert themes.active_palette().accent == "#123456"
+
+
+def test_a_failed_save_keeps_the_previous_choice_and_leaves_no_temp_file(
+    monkeypatch, tmp_path
+):
+    path = tmp_path / "theme.json"
+    themes.save_choice(themes.Choice("nord", "dark"), path)
+
+    def full_disk(*_args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(themes.os, "replace", full_disk)
+    with pytest.raises(OSError):
+        themes.save_choice(themes.Choice("tahoe", "light"), path)
+
+    assert themes.read_choice(path) == themes.Choice("nord", "dark")
+    assert [p.name for p in tmp_path.iterdir()] == ["theme.json"]
