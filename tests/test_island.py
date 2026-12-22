@@ -1,0 +1,152 @@
+"""The island: a pill on the primary bar with the song that plays."""
+
+import cairocffi
+import pytest
+from src.utils.themes import contrast, detail_colour, load_themes, theme_dirs
+from src.widgets.island import Island, share_width
+from src.widgets.island_player import Player
+
+
+class FakeLayout:
+    """10 px a character; a set width cuts it."""
+
+    def __init__(self, text, colour, font):
+        self.text, self.colour, self.font = text, colour, font
+        self.width = 10 * len(text)
+        self.height = 16
+        self.drawn = None
+
+    def draw(self, x, y):
+        self.drawn = (x, y)
+
+    def finalize(self):
+        pass
+
+
+class FakeDrawer:
+    def __init__(self):
+        surface = cairocffi.ImageSurface(cairocffi.FORMAT_ARGB32, 400, 32)
+        self.ctx = cairocffi.Context(surface)
+        self.surface = surface
+        self.layouts = []
+
+    def textlayout(self, text, colour, font, _size, _shadow, **_kw):
+        layout = FakeLayout(text, colour, font)
+        self.layouts.append(layout)
+        return layout
+
+    def clear(self, _colour):
+        self.layouts.clear()
+
+    def draw(self, **_kw):
+        pass
+
+
+class FakeBar:
+    height = 32
+    background = "#000000"
+
+    def __init__(self):
+        self.draws = 0
+
+    def draw(self):
+        self.draws += 1
+
+
+@pytest.fixture
+def island():
+    widget = Island(surface="#112233", text="#ffffff", detail="#aaaaaa")
+    widget.drawer = FakeDrawer()
+    widget.bar = FakeBar()
+    widget.offsetx = widget.offsety = 0
+    return widget
+
+
+def _play(island, player):
+    island.watcher.current = lambda: player
+    island.refresh()
+
+
+def _drawn(island):
+    island.draw()
+    return [layout.text for layout in island.drawer.layouts if layout.drawn]
+
+
+def test_the_pill_names_the_song_and_the_artist(island):
+    _play(island, Player("Song", "Artist", True))
+
+    assert _drawn(island) == ["Song", "Artist"]
+    assert island.bar.draws == 1
+
+
+def test_the_bars_own_padding_leaves_the_text_inside_the_pill(island):
+    # settings.widget_defaults sets padding 0 on every widget.
+    island._user_config["padding"] = 0
+    _play(island, Player("Song", "Artist", True))
+    island.draw()
+
+    x, _y = next(t.drawn for t in island.drawer.layouts if t.drawn)
+    assert x == island.margin + 12
+
+
+@pytest.mark.parametrize("player", [None, Player("Song", "Artist", False)])
+def test_without_music_the_pill_is_only_a_dot(island, player):
+    _play(island, Player("Song", "Artist", True))
+    wide = island.calculate_length()
+    _play(island, player)
+
+    assert _drawn(island) == []
+    assert 0 < island.calculate_length() < wide
+
+
+def test_a_long_song_stops_at_the_maximum_width(island):
+    _play(island, Player("S" * 90, "A" * 90, True))
+
+    assert island.calculate_length() == island.max_width + 2 * island.margin
+
+
+def test_the_same_song_does_not_draw_again(island):
+    _play(island, Player("Song", "Artist", True))
+    _play(island, Player("Song", "Artist", True))
+
+    assert island.bar.draws == 1
+
+
+@pytest.mark.parametrize(
+    ("title", "artist", "room", "expected"),
+    [
+        (100, 50, 200, (100, 50)),
+        # Both too long: the title keeps the larger part.
+        (300, 300, 200, (120, 80)),
+        # A short one leaves its room to the other.
+        (300, 30, 200, (170, 30)),
+        (50, 300, 200, (50, 150)),
+        (300, 0, 200, (200, 0)),
+    ],
+)
+def test_share_width(title, artist, room, expected):
+    assert share_width(title, artist, room) == expected
+
+
+def test_a_closed_bar_lets_go_of_the_players(island, monkeypatch):
+    from libqtile.widget import base
+
+    monkeypatch.setattr(base._Widget, "finalize", lambda _self: None)
+    stopped = []
+    island.watcher.stop = lambda: stopped.append(True)
+
+    island.finalize()
+
+    assert stopped == [True]
+
+
+def test_the_texts_read_well_on_the_pill_in_every_theme():
+    for theme in load_themes(theme_dirs()[0]).values():
+        for mode, palette in theme.palettes.items():
+            detail = detail_colour(palette)
+            where = f"{theme.key} {mode}"
+            assert contrast(palette.text, palette.surface) >= 4.5, where
+            assert contrast(detail, palette.surface) >= 4.5, where
+            # Classic's grey is too dim on its surface; the others keep theirs.
+            expected = palette.text if theme.key == "classic" else palette.muted
+            assert detail == expected, where

@@ -17,9 +17,9 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 
 ## Tasks
 
-- [x] T1 (S7) Headless harness in the repo. Inline. ee64678, warnings fixed in the commit after 403b2ed.
+- [x] T1 (S7) Headless harness in the repo. Inline. ee64678, warnings fixed in 43bbec8.
 - [x] T2 (S6) `theme.py next`. Inline. 403b2ed.
-- [ ] T3 (S1, S2, S3) Pill with the music. Inline.
+- [x] T3 (S1, S2, S3) Pill with the music. Inline.
 - [ ] T4 (S4) Volume peek. Inline.
 - [ ] T5 (S5) Card. Inline.
 - [ ] T6 (S1-S5, S9) `QTILE_WIDGET_ISLAND`, docs, screenshots with 1 and 3 monitors in light and dark, live check by the user.
@@ -33,3 +33,5 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L4 (2026-12-22) T1: `tools/headless-shot.sh` with `tools/headless/` (bus without on-demand services, fake player, dummy keysym, no-op `pkill` so `theme.py` never signals the user's kitty). It clears the `QTILE_*` variables that a running Qtile exports, and places the monitors side by side (a resized one overlapped the next). RED 15 -> GREEN; suite 2186. Real runs: 3 monitors, primary HEADLESS-1 -> HEADLESS-3 moves the tray on reload; `-r main`; `Next` on the fake player changes its title. `test_install_sh.py` must run in the foreground: a background shell job ignores SIGINT, which fails its two INT tests. Risk: none.
 - L5 (2026-12-22) T2: `theme.py next` follows the order of `list`, starts over after the last and includes `themes.local/`; the mode rule is shared with `set`. RED 3 -> GREEN; suite 2189. The first try at the T1 commit failed: the GPG prompt timed out. Risk: none (adds a command).
 - L6 (2026-12-22) Review of T1 and T2 (resilience, reliability): one blocking finding, `-m` without `-t` was dropped in silence; fixed with a usage error, validated, approved and acknowledged. Four warnings fixed next: an unknown theme or mode is refused, any failure prints the end of Qtile's log, a Qtile that ignores SIGTERM is killed after about 3 s, waits count seconds. RED 4 -> GREEN; count 2194. Risk: none.
+- L7 (2026-12-22) User unlocked GPG: "ya está desbloqueada, haz los commits y sigue".
+- L8 (2026-12-22) T3: `widgets/island_player.py` (own D-Bus connection: asks every player at start, merges changes, a playing one wins, the last started first; skips the playerctld proxy) and `widgets/island.py` (pill up to 340 px, title then artist, wave; a dot when nothing plays or it is paused), between WindowName and a Spacer on the primary bar. The artist uses `muted`, or `text` where muted reads under 4.5:1 on `surface` (classic). `QTILE_WIDGET_ISLAND` and its docs came with it; `.env.example` is a denied path, so the user adds the line. Found on the screenshot: `widget_defaults` sets `padding` 0 on every widget and beat the pill's own option, now `inset`. RED -> GREEN; suite 2228. Headless: 1 and 3 monitors, nord, tahoe light, classic; primary HEADLESS-1 -> HEADLESS-2 moves the pill, with its song, on reload; Next and PlayPause follow. Risk: none.

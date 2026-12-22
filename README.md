@@ -245,8 +245,13 @@ Widgets that depend on hardware, an external tool or a personal preference can b
 | `QTILE_WIDGET_THERMAL` | `true` | CPU temperature and its icon (`ThermalSensor`, reads the AMD `Tctl` sensor via `lm-sensors`). |
 | `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature and its icon (`NvidiaSensors`, needs `nvidia-smi`). |
 | `QTILE_WIDGET_PHONE_MIRROR` | `true` | The [phone mirror widget](#phone-mirror-widget). |
+| `QTILE_WIDGET_ISLAND` | `true` | The [island](#island) on the primary monitor's bar. |
 
 Values are case-insensitive: `1`, `true`, `yes`, `on` enable a widget and `0`, `false`, `no`, `off` disable it. An empty value uses the default. Any other value also uses the default and logs `env: QTILE_WIDGET_...=... is not a boolean` to `qtile.log`.
+
+### Island
+
+The bar of the primary monitor has a pill in its centre with the title and artist of what plays. It follows every MPRIS player (browsers, Spotify, VLC and others) and shows the one that started last. When nothing plays, or the player is paused, it shrinks to a dot. It moves with `QTILE_PRIMARY_MONITOR` when you reload the config, and uses the theme's colours.
 
 A config reload (`mod + Shift + r`) reads `.env` again, so changing a value applies at once. Deleting a line does not: the old value stays in Qtile's environment until you log out. To turn a widget back on, set it to `true` rather than deleting its line.
 
@@ -670,7 +675,7 @@ Both rewrite only launchers that changed, remove the ones they wrote for entries
 
 ## The status bar
 
-Left to right, the bar shows: group box → window name → available updates → BTC/EUR ticker → CPU & GPU temps → memory → network → **phone mirror** → clock → current layout → system tray (primary monitor only). The updates, ticker, temperature and phone mirror widgets can be switched off in `.env`; see [Bar widgets](#bar-widgets).
+Left to right, the bar shows: group box → window name → [island](#island) (primary monitor only) → available updates → BTC/EUR ticker → CPU & GPU temps → memory → network → **phone mirror** → clock → current layout → system tray (primary monitor only). The updates, ticker, temperature and phone mirror widgets can be switched off in `.env`; see [Bar widgets](#bar-widgets).
 
 ### Phone mirror widget
 
@@ -974,7 +979,7 @@ src/
 ├── config.py        # Qtile entry point — assembles everything
 ├── settings.py      # Mod key, terminal, palette, fonts, layout theme
 ├── modules/         # groups · hooks · keys · layouts · mouse · screens · widgets
-├── widgets/         # Custom widgets (PhoneMirrorWidget)
+├── widgets/         # Custom widgets (PhoneMirrorWidget, Workspaces, Island)
 ├── assets/          # scratchpad/ — kitty.conf and the rofi/script toggle script
 └── utils/           # cheatsheet · desktop_entries · launchers · network · palette (colours by role) · themes (theme files, saved choice) · scratchpads · scratchpad_size · startup · system · toml_registry helpers
 scratchpads.toml     # Scratchpad registry (personal overrides go in scratchpads.local.toml, gitignored)

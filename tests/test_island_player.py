@@ -1,0 +1,280 @@
+"""What plays, from every MPRIS player on the session bus."""
+
+import asyncio
+
+import pytest
+from dbus_fast import Message, MessageType, Variant
+from src.widgets.island_player import Player, PlayerWatcher
+
+DBUS = "org.freedesktop.DBus"
+PLAYER = "org.mpris.MediaPlayer2.Player"
+PREFIX = "org.mpris.MediaPlayer2."
+
+
+def _props(status="Playing", title="Nightcall", artist=("Kavinsky",)):
+    return {
+        "PlaybackStatus": Variant("s", status),
+        "Metadata": Variant(
+            "a{sv}",
+            {
+                "xesam:title": Variant("s", title),
+                "xesam:artist": Variant("as", list(artist)),
+            },
+        ),
+    }
+
+
+class FakeBus:
+    """Answers what the watcher asks; ``players`` is {name: (owner, properties)}."""
+
+    def __init__(self, players=None):
+        self.players = players or {}
+        self.handler = None
+        self.calls = []
+        self.disconnected = False
+
+    def add_message_handler(self, handler):
+        self.handler = handler
+
+    def disconnect(self):
+        self.disconnected = True
+
+    async def call(self, message):
+        self.calls.append(message)
+
+        def reply(signature="", body=(), sender=DBUS, kind=MessageType.METHOD_RETURN):
+            return Message(
+                message_type=kind,
+                reply_serial=1,
+                sender=sender,
+                signature=signature,
+                body=list(body),
+                error_name="x.Error" if kind is MessageType.ERROR else None,
+            )
+
+        if message.member == "ListNames":
+            return reply("as", [["org.other", *self.players]])
+        if message.member == "GetAll":
+            owner, properties = self.players[message.destination]
+            if properties is None:
+                return reply(kind=MessageType.ERROR)
+            return reply("a{sv}", [properties], sender=owner)
+        return reply()
+
+    def signal(self, member, signature, body, *, sender, interface):
+        self.handler(
+            Message(
+                message_type=MessageType.SIGNAL,
+                path="/org/mpris/MediaPlayer2",
+                interface=interface,
+                member=member,
+                sender=sender,
+                signature=signature,
+                body=body,
+            )
+        )
+
+    def change(self, sender, changed, invalidated=()):
+        self.signal(
+            "PropertiesChanged",
+            "sa{sv}as",
+            [PLAYER, changed, list(invalidated)],
+            sender=sender,
+            interface="org.freedesktop.DBus.Properties",
+        )
+
+    def owner_changed(self, name, old, new):
+        self.signal(
+            "NameOwnerChanged", "sss", [name, old, new], sender=DBUS, interface=DBUS
+        )
+
+
+async def _started(bus):
+    changes = []
+
+    async def connect():
+        return bus
+
+    watcher = PlayerWatcher(lambda: changes.append(watcher.current()), connect)
+    await watcher.start()
+    return watcher, changes
+
+
+async def _settle():
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+async def test_a_song_already_playing_is_found_at_start():
+    # Every theme change reloads Qtile, and a player only signals changes.
+    watcher, changes = await _started(FakeBus({PREFIX + "vlc": (":1.5", _props())}))
+
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+    assert changes[-1] == watcher.current()
+
+
+async def test_nothing_on_the_bus_is_no_player():
+    watcher, _ = await _started(FakeBus())
+
+    assert watcher.current() is None
+
+
+async def test_the_playerctld_proxy_is_not_a_player():
+    # It repeats another player's state under its own name.
+    bus = FakeBus({PREFIX + "playerctld": (":1.4", _props())})
+    watcher, _ = await _started(bus)
+
+    assert watcher.current() is None
+
+
+async def test_changes_are_merged_into_the_state():
+    bus = FakeBus({PREFIX + "vlc": (":1.5", _props())})
+    watcher, changes = await _started(bus)
+
+    bus.change(":1.5", {"PlaybackStatus": Variant("s", "Paused")})
+
+    assert watcher.current() == Player("Nightcall", "Kavinsky", False)
+    assert changes[-1] == watcher.current()
+
+
+async def test_a_signal_from_something_else_changes_nothing():
+    bus = FakeBus({PREFIX + "vlc": (":1.5", _props())})
+    watcher, changes = await _started(bus)
+    count = len(changes)
+
+    bus.change(":1.99", _props(title="Other"))
+    bus.change(":1.5", {"Volume": Variant("d", 0.5)})
+
+    assert watcher.current().title == "Nightcall"
+    assert len(changes) == count
+
+
+async def test_invalidated_metadata_is_read_again():
+    bus = FakeBus({PREFIX + "vlc": (":1.5", _props())})
+    watcher, _ = await _started(bus)
+
+    bus.players[PREFIX + "vlc"] = (":1.5", _props(title="Odd Look"))
+    bus.change(":1.5", {}, invalidated=["Metadata"])
+    await _settle()
+
+    assert watcher.current().title == "Odd Look"
+
+
+async def test_the_player_that_plays_wins_over_a_paused_one():
+    bus = FakeBus(
+        {
+            PREFIX + "vlc": (":1.5", _props()),
+            PREFIX + "brave.instance1": (":1.6", _props("Paused", "Video")),
+        }
+    )
+    watcher, _ = await _started(bus)
+
+    bus.change(":1.6", {"Metadata": _props(title="Video 2")["Metadata"]})
+    assert watcher.current().title == "Nightcall"
+
+    # Of two that play, the one that started last.
+    bus.change(":1.6", {"PlaybackStatus": Variant("s", "Playing")})
+    assert watcher.current().title == "Video 2"
+
+
+async def test_players_come_and_go():
+    bus = FakeBus()
+    watcher, _ = await _started(bus)
+
+    bus.players[PREFIX + "vlc"] = (":1.5", _props())
+    bus.owner_changed(PREFIX + "vlc", "", ":1.5")
+    await _settle()
+    assert watcher.current().title == "Nightcall"
+
+    bus.owner_changed("org.other", ":1.5", "")
+    assert watcher.current() is not None
+    bus.owner_changed(PREFIX + "vlc", ":1.5", "")
+    assert watcher.current() is None
+
+
+async def test_a_stopped_player_is_no_player():
+    bus = FakeBus({PREFIX + "vlc": (":1.5", _props("Stopped"))})
+    watcher, _ = await _started(bus)
+
+    assert watcher.current() is None
+
+
+@pytest.mark.parametrize(
+    ("properties", "expected"),
+    [
+        (_props(artist=("A", "B")), Player("Nightcall", "A, B", True)),
+        (_props(title="Two\nlines"), Player("Two lines", "Kavinsky", True)),
+        # Without a title, the player's name says what makes the sound.
+        (_props(title="", artist=()), Player("Brave", "", True)),
+        ({"PlaybackStatus": Variant("s", "Playing")}, Player("Brave", "", True)),
+        # Some players send the artist as plain text.
+        (
+            {
+                "PlaybackStatus": Variant("s", "Playing"),
+                "Metadata": Variant(
+                    "a{sv}",
+                    {
+                        "xesam:title": Variant("s", "T"),
+                        "xesam:artist": Variant("s", "A"),
+                    },
+                ),
+            },
+            Player("T", "A", True),
+        ),
+    ],
+)
+async def test_odd_metadata(properties, expected):
+    bus = FakeBus({PREFIX + "brave.instance42": (":1.5", properties)})
+    watcher, _ = await _started(bus)
+
+    assert watcher.current() == expected
+
+
+async def test_a_player_that_answers_with_an_error_is_left_out():
+    bus = FakeBus(
+        {PREFIX + "broken": (":1.4", None), PREFIX + "vlc": (":1.5", _props())}
+    )
+    watcher, _ = await _started(bus)
+
+    assert watcher.current().title == "Nightcall"
+
+
+async def test_stop_leaves_the_bus():
+    bus = FakeBus()
+    watcher, _ = await _started(bus)
+
+    watcher.stop()
+
+    assert bus.disconnected
+
+
+async def test_stop_while_connecting_leaves_no_connection():
+    # Two quick reloads: the first bar goes before its connection is made.
+    bus = FakeBus()
+    ready = asyncio.Event()
+
+    async def connect():
+        await ready.wait()
+        return bus
+
+    watcher = PlayerWatcher(lambda: None, connect)
+    task = asyncio.create_task(watcher.start())
+    await _settle()
+    watcher.stop()
+    ready.set()
+    await task
+
+    assert bus.disconnected
+    assert bus.calls == []
+
+
+async def test_without_a_session_bus_there_is_no_music(caplog):
+    async def connect():
+        raise OSError("no bus")
+
+    watcher = PlayerWatcher(lambda: None, connect)
+    with caplog.at_level("WARNING", logger="libqtile"):
+        await watcher.start()
+
+    assert watcher.current() is None
+    assert "no bus" in caplog.text

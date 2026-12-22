@@ -146,6 +146,12 @@ def contrast(a: str, b: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
+def detail_colour(palette: Palette) -> str:
+    """Secondary text on ``surface``: muted, or text where muted is too dim."""
+    readable = contrast(palette.muted, palette.surface) >= 4.5
+    return palette.muted if readable else palette.text
+
+
 def is_dark(colour: str) -> bool:
     """Whether white reads better than black on ``colour``."""
     return contrast(colour, "#FFFFFF") > contrast(colour, "#000000")

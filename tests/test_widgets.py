@@ -24,7 +24,10 @@ TOGGLES = {
     "thermal": "QTILE_WIDGET_THERMAL",
     "nvidia": "QTILE_WIDGET_NVIDIA",
     "phone_mirror": "QTILE_WIDGET_PHONE_MIRROR",
+    "island": "QTILE_WIDGET_ISLAND",
 }
+# Toggles of a value on the bar; the island is not one of those.
+STAT_TOGGLES = {name: var for name, var in TOGGLES.items() if name != "island"}
 # Widget classes each toggle owns (labels are TextBoxes, checked separately).
 OWNED = {
     "updates": "CheckUpdates",
@@ -91,6 +94,8 @@ ALL_ON = [
     "Prompt",
     "Chord",
     "WindowName",
+    "Island",
+    "Spacer",
     "SymbolicIcon",
     "CheckUpdates",
     "SymbolicIcon",
@@ -162,6 +167,9 @@ COLOUR_ATTRS = (
     "muted",
     "colour_have_updates",
     "colour_no_updates",
+    "surface",
+    "line",
+    "detail",
 )
 
 
@@ -205,6 +213,15 @@ ROLE_OF = {
     # Text, so it needs 4.5:1: the prompt's pair, not the pill's 3:1.
     "Chord": {"foreground": "prompt_text", "background": "surface"},
     "WindowName": {"foreground": "title"},
+    "Island": {
+        "surface": "surface",
+        "line": "line",
+        "text": "text",
+        # This palette's muted is too dim on its surface (see detail_colour).
+        "detail": "text",
+        "accent": "accent",
+    },
+    "Spacer": {},
     "SymbolicIcon": {"colour": "muted"},
     "CheckUpdates": {
         **_VALUE,
@@ -432,7 +449,7 @@ def _without(names: list[str], *dropped: str) -> list[str]:
     return kept
 
 
-@pytest.mark.parametrize("toggle", sorted(TOGGLES))
+@pytest.mark.parametrize("toggle", sorted(STAT_TOGGLES))
 def test_disabled_toggle_removes_only_its_widget_and_icon(
     widgets_module, monkeypatch, toggle
 ):
@@ -446,15 +463,15 @@ def test_disabled_toggle_removes_only_its_widget_and_icon(
 
 @pytest.mark.parametrize(
     "states",
-    list(itertools.product([True, False], repeat=len(TOGGLES))),
+    list(itertools.product([True, False], repeat=len(STAT_TOGGLES))),
     ids=lambda s: "".join("1" if on else "0" for on in s),
 )
 def test_every_combination_keeps_each_icon_with_its_value(
     widgets_module, monkeypatch, states
 ):
-    for var, on in zip(TOGGLES.values(), states, strict=True):
+    for var, on in zip(STAT_TOGGLES.values(), states, strict=True):
         monkeypatch.setenv(var, "true" if on else "false")
-    off = [OWNED[t] for t, on in zip(TOGGLES, states, strict=True) if not on]
+    off = [OWNED[t] for t, on in zip(STAT_TOGGLES, states, strict=True) if not on]
 
     bar = _bar(widgets_module)
 
@@ -475,6 +492,42 @@ def test_bad_value_keeps_the_widget_and_warns(widgets_module, monkeypatch, caplo
 
 def test_toggle_table_matches_the_module(widgets_module):
     assert widgets_module.WIDGET_TOGGLES == TOGGLES
+
+
+# --- island ------------------------------------------------------------------
+
+
+def test_the_island_is_only_on_the_primary_bar(widgets_module):
+    assert "Island" in _names(widgets_module.init_widgets_screen1())
+    for other in (
+        widgets_module.init_widgets_screen2(),
+        widgets_module.init_widgets_screen3(),
+    ):
+        # Without it, the window name takes the free space on its own again.
+        assert "Island" not in _names(other)
+        assert "Spacer" not in _names(other)
+
+
+def test_the_island_sits_between_two_stretches(widgets_module):
+    # Qtile centres on the bar what is between two widgets that stretch.
+    from libqtile.bar import STRETCH
+
+    bar = _bar(widgets_module)
+    stretches = [i for i, w in enumerate(bar) if w.length_type is STRETCH]
+
+    assert [type(w).__name__ for w in bar[stretches[0] : stretches[-1] + 1]] == [
+        "WindowName",
+        "Island",
+        "Spacer",
+    ]
+
+
+def test_the_island_can_be_turned_off(widgets_module, monkeypatch):
+    monkeypatch.setenv("QTILE_WIDGET_ISLAND", "false")
+
+    assert _names(_bar(widgets_module)) == [
+        name for name in ALL_ON if name not in ("Island", "Spacer")
+    ]
 
 
 # --- click actions -----------------------------------------------------------
