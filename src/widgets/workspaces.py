@@ -170,9 +170,18 @@ def _fallback(load: Callable[[str], bytes]) -> bytes | None:
 
 
 def neighbour(groups: Sequence[Any], current: Any, step: int) -> Any:
-    """The labelled group ``step`` places from ``current``, wrapping around."""
+    """The labelled group ``step`` places from ``current``, wrapping around.
+
+    From a group without a label, a step forward gives the first labelled
+    group and a step back the last; with none labelled, ``current`` stays.
+    """
     labelled = [group for group in groups if group.label]
-    index = labelled.index(current) if current in labelled else 0
+    if not labelled:
+        return current
+    if current in labelled:
+        index = labelled.index(current)
+    else:
+        index = -1 if step > 0 else 0
     return labelled[(index + step) % len(labelled)]
 
 

@@ -247,6 +247,11 @@ def test_scrolling_moves_to_the_next_or_previous_labelled_group():
     assert neighbour(groups, groups[0], 1).name == "b"
     assert neighbour(groups, groups[3], 1).name == "a"
     assert neighbour(groups, groups[0], -1).name == "c"
+    # From a group without a label (the scratchpad), the ends of the list.
+    assert neighbour(groups, groups[1], 1).name == "a"
+    assert neighbour(groups, groups[1], -1).name == "c"
+    # With no labelled group, nothing to step to.
+    assert neighbour([groups[1]], groups[1], 1) is groups[1]
 
 
 def test_the_wheel_changes_this_screens_group():
