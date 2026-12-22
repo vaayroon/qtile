@@ -241,7 +241,12 @@ def _load_file(path: Path, *, check_contrast: bool) -> Theme | None:
 def theme_dirs() -> tuple[Path, Path]:
     """The shipped themes, then the personal ones that can replace them."""
     local = os.environ.get(LOCAL_DIR_ENV, "").strip()
-    return SHIPPED_DIR, Path(local) if local else _REPO / "themes.local"
+    if not local:
+        return SHIPPED_DIR, _REPO / "themes.local"
+    directory = Path(local).expanduser()
+    if not directory.is_dir():
+        logger.warning("theme: %s=%s is not a directory", LOCAL_DIR_ENV, directory)
+    return SHIPPED_DIR, directory
 
 
 def load_themes(*dirs: Path) -> dict[str, Theme]:
@@ -302,17 +307,12 @@ def save_choice(choice: Choice, path: Path | None = None) -> None:
     """Save the choice, replacing the file in one step."""
     path = path or state_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        "w", dir=path.parent, prefix=".theme-", suffix=".tmp", delete=False
-    ) as handle:
-        temporary = Path(handle.name)
-        try:
-            json.dump({"theme": choice.theme, "mode": choice.mode}, handle)
-        except BaseException:
-            handle.close()
-            temporary.unlink(missing_ok=True)
-            raise
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".theme-", suffix=".tmp")
+    temporary = Path(name)
     try:
+        # A full disk usually fails on close, when the small buffer is flushed.
+        with os.fdopen(fd, "w") as handle:
+            json.dump({"theme": choice.theme, "mode": choice.mode}, handle)
         os.replace(temporary, path)
     except BaseException:
         temporary.unlink(missing_ok=True)

@@ -398,18 +398,77 @@ def test_the_local_themes_directory_can_be_moved(monkeypatch, tmp_path):
     assert themes.active_palette().accent == "#123456"
 
 
+class _FullOnClose:
+    """A file whose close fails like a full disk, after closing for real."""
+
+    def __init__(self, handle):
+        self.handle = handle
+
+    def write(self, text):
+        return self.handle.write(text)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.handle.close()
+        raise OSError(28, "No space left on device")
+
+
+def _fail_on_write(monkeypatch):
+    def dump(*_args, **_kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(themes.json, "dump", dump)
+
+
+def _fail_on_close(monkeypatch):
+    real_fdopen = themes.os.fdopen
+    monkeypatch.setattr(
+        themes.os, "fdopen", lambda fd, mode: _FullOnClose(real_fdopen(fd, mode))
+    )
+
+
+def _fail_on_rename(monkeypatch):
+    def replace(*_args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(themes.os, "replace", replace)
+
+
+@pytest.mark.parametrize(
+    "fail",
+    [_fail_on_write, _fail_on_close, _fail_on_rename],
+    ids=["write", "close", "rename"],
+)
 def test_a_failed_save_keeps_the_previous_choice_and_leaves_no_temp_file(
-    monkeypatch, tmp_path
+    monkeypatch, tmp_path, fail
 ):
     path = tmp_path / "theme.json"
     themes.save_choice(themes.Choice("nord", "dark"), path)
+    fail(monkeypatch)
 
-    def full_disk(*_args):
-        raise OSError(28, "No space left on device")
-
-    monkeypatch.setattr(themes.os, "replace", full_disk)
     with pytest.raises(OSError):
         themes.save_choice(themes.Choice("tahoe", "light"), path)
 
+    monkeypatch.undo()
     assert themes.read_choice(path) == themes.Choice("nord", "dark")
     assert [p.name for p in tmp_path.iterdir()] == ["theme.json"]
+
+
+def test_a_home_relative_local_directory_is_expanded(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv(themes.LOCAL_DIR_ENV, "~/my-themes")
+
+    assert themes.theme_dirs()[1] == tmp_path / "my-themes"
+
+
+def test_a_local_directory_set_but_missing_is_logged(
+    monkeypatch, tmp_path, caplog_qtile
+):
+    missing = tmp_path / "typo"
+    monkeypatch.setenv(themes.LOCAL_DIR_ENV, str(missing))
+
+    themes.active_palette()
+
+    assert any(str(missing) in r.getMessage() for r in caplog_qtile.records)
