@@ -264,5 +264,6 @@ def test_a_failed_drawing_leaves_no_temporary_file(tmp_path, monkeypatch, caplog
     path = wallpaper.wallpaper_path(NORD_DARK, 480, 270, cache_dir=tmp_path)
 
     assert path is None
+    assert "480x270" in caplog_qtile.text
     assert "cairo failed" in caplog_qtile.text
     assert list(tmp_path.iterdir()) == []

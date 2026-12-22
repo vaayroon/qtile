@@ -74,7 +74,9 @@ def wallpaper_path(
         directory = cache_dir if cache_dir is not None else _default_cache_dir()
         return _cached(wallpaper, width, height, directory)
     except Exception as error:
-        logger.warning("wallpaper: cannot draw the wallpaper: %s", error)
+        logger.warning(
+            "wallpaper: cannot draw the %dx%d wallpaper: %s", width, height, error
+        )
         return None
 
 

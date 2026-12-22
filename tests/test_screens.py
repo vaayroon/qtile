@@ -8,6 +8,7 @@ outputs it already knows, so nothing here spawns a process or reads a display.
 
 import importlib.util
 import logging
+import os
 import subprocess
 import sys
 import types
@@ -18,7 +19,9 @@ import pytest
 
 pytest.importorskip("libqtile.config")
 
+import cairocffi  # noqa: E402
 from libqtile import widget  # noqa: E402
+from libqtile.config import ScreenRect  # noqa: E402
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 PACKAGE = "_screens_pkg"
@@ -66,8 +69,20 @@ def _bar_labels(screens) -> list[str]:
     return [screen.top.widgets[0].text for screen in screens]
 
 
-def _output(port: str | None, serial: str | None = None):
-    return SimpleNamespace(port=port, make="make", model="model", serial=serial)
+def _output(
+    port: str | None,
+    serial: str | None = None,
+    size: tuple[int, int] | None = (192, 108),
+):
+    rect = ScreenRect(0, 0, *size) if size is not None else None
+    return SimpleNamespace(
+        port=port, make="make", model="model", serial=serial, rect=rect
+    )
+
+
+def _png_size(path: str) -> tuple[int, int]:
+    surface = cairocffi.ImageSurface.create_from_png(path)
+    return surface.get_width(), surface.get_height()
 
 
 def test_one_screen_per_output_in_port_order(screens_module):
@@ -186,6 +201,58 @@ def test_screens_paint_the_themes_screen_colour(screens_module):
     (screen,) = screens_module.generate_screens_module([_output("DP-1")])
 
     assert screen.background == palette.screen_bg
+
+
+def test_each_screen_gets_the_themes_wallpaper_at_its_outputs_size(screens_module):
+    screens = screens_module.generate_screens_module(
+        [_output("DP-1", size=(192, 108)), _output("DP-2", size=(108, 192))]
+    )
+
+    assert [_png_size(s.wallpaper) for s in screens] == [(192, 108), (108, 192)]
+    assert {s.wallpaper_mode for s in screens} == {"fill"}
+    cache = Path(os.environ["XDG_CACHE_HOME"]) / "qtile" / "wallpapers"
+    assert {Path(s.wallpaper).parent for s in screens} == {cache}
+
+
+@pytest.fixture
+def classic_chosen():
+    from src.utils import themes
+
+    themes.save_choice(themes.Choice("classic", None), themes.state_path())
+
+
+@pytest.mark.usefixtures("classic_chosen")
+def test_a_theme_without_a_wallpaper_keeps_the_solid_colour(screens_module):
+    from settings import palette
+
+    (screen,) = screens_module.generate_screens_module([_output("DP-1")])
+
+    assert screen.wallpaper is None
+    assert screen.background == palette.screen_bg
+
+
+def test_an_output_without_a_size_gets_no_wallpaper(screens_module):
+    (screen,) = screens_module.generate_screens_module([_output("DP-1", size=None)])
+
+    assert screen.wallpaper is None
+
+
+def test_no_outputs_gets_no_wallpaper(screens_module):
+    (screen,) = screens_module.generate_screens_module([])
+
+    assert screen.wallpaper is None
+
+
+def test_a_kept_screen_follows_its_outputs_new_size(screens_module):
+    (first,) = screens_module.generate_screens_module(
+        [_output("DP-1", serial="A", size=(192, 108))]
+    )
+    (again,) = screens_module.generate_screens_module(
+        [_output("DP-1", serial="A", size=(96, 54))]
+    )
+
+    assert again is first
+    assert _png_size(again.wallpaper) == (96, 54)
 
 
 def test_the_bar_is_32px_slightly_see_through_with_a_line_below(screens_module):
