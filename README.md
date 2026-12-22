@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/vaayroon/qtile/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vaayroon/qtile/actions/workflows/ci.yml)
 
-A complete, batteries-included [Qtile](https://qtile.org/) configuration for Wayland: multi-monitor aware, Nerd Font powerline bar, media/brightness keys, and a custom widget to mirror and control an Android phone over wireless ADB + scrcpy.
+A complete, batteries-included [Qtile](https://qtile.org/) configuration for Wayland: multi-monitor aware, a slightly see-through bar with MacTahoe icons, media/brightness keys, and a custom widget to mirror and control an Android phone over wireless ADB + scrcpy.
 
 > Built and tested on Ubuntu 26.04.1 LTS with Python 3.14 and Qtile 0.37.1.
 
@@ -35,7 +35,8 @@ A complete, batteries-included [Qtile](https://qtile.org/) configuration for Way
   ```
 
   Other installation methods are listed in the [uv docs](https://docs.astral.sh/uv/getting-started/installation/).
-- A **Nerd Font** installed — the bar uses `CaskaydiaCove Nerd Font`. `./install.sh --nerd-font` installs it for your user, or grab it from [nerdfonts.com](https://www.nerdfonts.com/).
+- **Inter** for the bar; until it is installed, the bar falls back to the default sans-serif font.
+- A **Nerd Font**: TreeTab's tabs and the scratchpad terminal use `CaskaydiaCove Nerd Font`. `./install.sh --nerd-font` installs it for your user, or grab it from [nerdfonts.com](https://www.nerdfonts.com/).
 - A display manager that reads `/usr/share/wayland-sessions/` (GDM, SDDM, etc.).
 - The **system packages** in [`packages/apt.txt`](packages/apt.txt): the native libraries the venv loads (cairo, pango, xcb), what the wlroots and Wayland backend builds need, the X utilities and the programs the keybindings, bar and autostart use. On Ubuntu 26.04, `./install.sh --system-packages` installs them.
 
@@ -216,6 +217,8 @@ The battery is the `upowertray` tray applet (battery charge and a power settings
 
 ### Bar widgets
 
+Each monitor's bar shows the workspace on that monitor as its icon, inside an accent pill on the monitor with the focus. Every other workspace is a small chip, in the accent colour when one of its windows asks for attention; click a workspace to show it on that monitor. The icons come from [MacTahoe-icon-theme](https://github.com/vinceliuice/MacTahoe-icon-theme) and live in [`src/assets/icons/`](src/assets/icons), drawn in the theme's colours.
+
 Widgets that depend on hardware, an external tool or a personal preference can be switched off. Every toggle defaults to `true`, so an empty `.env` keeps the full bar.
 
 | Variable | Default | Widget |
@@ -223,14 +226,14 @@ Widgets that depend on hardware, an external tool or a personal preference can b
 | `QTILE_WIDGET_UPDATES` | `true` | Pending apt upgrades (`CheckUpdates`, Debian-based distros). |
 | `QTILE_WIDGET_CRYPTO` | `true` | BTC/EUR ticker (`CryptoTicker`, needs network access). |
 | `QTILE_WIDGET_THERMAL` | `true` | CPU temperature and its icon (`ThermalSensor`, reads the AMD `Tctl` sensor via `lm-sensors`). |
-| `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature, fan and perf level and their icon (`NvidiaSensors`, needs `nvidia-smi`). |
+| `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature and its icon (`NvidiaSensors`, needs `nvidia-smi`). |
 | `QTILE_WIDGET_PHONE_MIRROR` | `true` | The [phone mirror widget](#phone-mirror-widget). |
 
 Values are case-insensitive: `1`, `true`, `yes`, `on` enable a widget and `0`, `false`, `no`, `off` disable it. An empty value uses the default. Any other value also uses the default and logs `env: QTILE_WIDGET_...=... is not a boolean` to `qtile.log`.
 
 A config reload (`mod + Shift + r`) reads `.env` again, so changing a value applies at once. Deleting a line does not: the old value stays in Qtile's environment until you log out. To turn a widget back on, set it to `true` rather than deleting its line.
 
-The powerline segments alternate their two background colors over the widgets that remain, so any combination keeps the arrows matched. The group box, window name, memory, network, clock, current layout and system tray are always shown.
+Each value has its MacTahoe icon before it, and a disabled widget takes its icon with it. The workspaces, window name, memory, network, clock, current layout and system tray are always shown.
 
 ### Themes
 

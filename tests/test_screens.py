@@ -186,6 +186,19 @@ def test_screens_paint_a_black_background(screens_module):
     assert screen.background == "#000000"
 
 
+def test_the_bar_is_32px_slightly_see_through_with_a_line_below(screens_module):
+    from settings import palette
+
+    (screen,) = screens_module.generate_screens_module([_output("DP-1")])
+    top = screen.top
+
+    assert top.size == 32
+    # 0xE0 alpha: 88% opaque, so the wallpaper shows a little through the bar.
+    assert top._user_config["background"] == palette.bg + "E0"
+    assert top._user_config["border_width"] == [0, 0, 1, 0]
+    assert top._user_config["border_color"] == palette.line
+
+
 def test_regenerating_the_same_outputs_reuses_the_screens(screens_module):
     # Qtile calls generate_screens on every screen reconfiguration (twice at
     # startup on Wayland) and only finalizes screens whose output vanished, so a

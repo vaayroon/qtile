@@ -1348,8 +1348,9 @@ def test_nerd_font_pin_is_an_https_release_with_a_sha256() -> None:
 
 
 def test_nerd_font_name_matches_the_font_the_config_uses() -> None:
-    settings = (ROOT / "src" / "settings.py").read_text()
-    assert '"font": "CaskaydiaCove Nerd Font"' in settings
+    # TreeTab's tab panel still writes in the Nerd Font; the bar uses Inter.
+    layouts = (ROOT / "src" / "modules" / "layouts.py").read_text()
+    assert 'font="CaskaydiaCove Nerd Font"' in layouts
     assert 'NERD_FONT_NAME="CaskaydiaCove Nerd Font"' in INSTALL_SH.read_text()
 
 

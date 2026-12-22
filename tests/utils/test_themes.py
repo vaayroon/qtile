@@ -141,12 +141,10 @@ def test_mactahoe_themes_meet_wcag_contrast(shipped, key, mode):
 
 
 def test_classic_has_only_its_known_low_contrast_pairs(shipped):
-    # Today's look, kept as is: white icons on the green block of a group
-    # shown on another screen, the prompt text and TreeTab's inactive tabs.
+    # Kept from the old look: the prompt text and TreeTab's inactive tabs.
     problems = themes.contrast_problems(shipped["classic"].palettes["dark"])
 
     assert [(p.foreground, p.background) for p in problems] == [
-        ("on_accent", "other_screen"),
         ("prompt_text", "surface"),
         ("tree_inactive_fg", "tree_inactive_bg"),
     ]
@@ -173,6 +171,18 @@ def test_every_role_a_rule_names_exists():
         r.background for r in themes.CONTRAST_RULES
     }
     assert named <= set(ROLES)
+
+
+def test_the_bar_colours_are_checked():
+    pairs = {(r.foreground, r.background) for r in themes.CONTRAST_RULES}
+
+    # Values, their icons, the focused workspace's pill and its icon.
+    assert {
+        ("text", "bg"),
+        ("muted", "bg"),
+        ("accent", "bg"),
+        ("on_accent", "accent"),
+    } <= pairs
 
 
 # --- loading theme files -----------------------------------------------------

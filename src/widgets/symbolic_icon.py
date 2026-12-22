@@ -61,6 +61,7 @@ class SymbolicIcon(base._Widget):
         ("colour", "#ffffff", "Colour to draw the icon in."),
         ("size", 16, "Icon height in pixels."),
         ("padding", 4, "Space on each side of the icon."),
+        ("space_before", 0, "Extra space before the left padding."),
     ]
 
     def __init__(self, **config: Any) -> None:
@@ -78,13 +79,18 @@ class SymbolicIcon(base._Widget):
             self.svg = None
 
     def calculate_length(self) -> int:
-        return int(self.size + 2 * self.padding)
+        return int(self.space_before + self.size + 2 * self.padding)
 
     def draw(self) -> None:
         self.drawer.clear(self.background or self.bar.background)
         if self.svg is not None:
             y = (self.bar.height - self.size) / 2
             paint_icon(
-                self.drawer.ctx, self.svg, self.colour, self.padding, y, self.size
+                self.drawer.ctx,
+                self.svg,
+                self.colour,
+                self.space_before + self.padding,
+                y,
+                self.size,
             )
         self.drawer.draw(offsetx=self.offsetx, offsety=self.offsety, width=self.length)

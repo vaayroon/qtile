@@ -78,6 +78,12 @@ def test_the_widget_is_as_wide_as_its_icon_and_padding():
     assert icon.calculate_length() == 26
 
 
+def test_space_before_the_icon_adds_to_its_width():
+    icon = SymbolicIcon(icon="am-memory", size=16, padding=4, space_before=10)
+
+    assert icon.calculate_length() == 34
+
+
 def test_a_missing_icon_leaves_an_empty_widget_and_a_warning(caplog, monkeypatch):
     icon = SymbolicIcon(icon="no-such-icon", colour="#ffffff")
     monkeypatch.setattr(symbolic_icon.base._Widget, "_configure", lambda *_a: None)

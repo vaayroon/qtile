@@ -10,8 +10,10 @@ from utils.system import bar_ranks
 
 from .widgets import init_widgets_screen1, init_widgets_screen2, init_widgets_screen3
 
-BAR_SIZE = 20
+BAR_SIZE = 32
 BAR_OPACITY = 1.0
+# 88% opaque: the screen shows a little through the bar.
+BAR_BACKGROUND = palette.bg + "E0"
 # Wayland has no root window to paint, so each screen paints its own.
 SCREEN_BACKGROUND = palette.screen_bg
 
@@ -22,6 +24,10 @@ def _build_screen(widget_factory: Callable[[], list[Any]]) -> Screen:
             widgets=widget_factory(),
             opacity=BAR_OPACITY,
             size=BAR_SIZE,
+            background=BAR_BACKGROUND,
+            # A 1px line under the bar.
+            border_width=[0, 0, 1, 0],
+            border_color=palette.line,
         ),
         background=SCREEN_BACKGROUND,
     )

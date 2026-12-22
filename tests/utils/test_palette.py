@@ -8,21 +8,17 @@ from src.utils.palette import CLASSIC, Palette
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
-def test_classic_palette_names_todays_colours() -> None:
+def test_classic_palette_keeps_its_black_bar_and_blue_accent() -> None:
     assert asdict(CLASSIC) == {
         "bg": "#000000",
         "surface": "#434758",
         "text": "#ffffff",
+        "muted": "#a0a0a0",
+        "line": "#434758",
         "title": "#117af0",
         "accent": "#117af0",
         "on_accent": "#ffffff",
-        "accent_soft": "#80b2ea",
         "prompt_text": "#80b2ea",
-        "on_segment": "#000000",
-        "segment_even": "#11dff0",
-        "segment_odd": "#11f08e",
-        "other_screen": "#11f08e",
-        "widget_bg": "#ffffff",
         "border_normal": "#1D2330",
         "screen_bg": "#000000",
         "tree_bg": "#141414",

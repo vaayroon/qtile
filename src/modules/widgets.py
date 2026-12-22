@@ -9,9 +9,12 @@ from qtile_extras.widget import StatusNotifier
 
 from settings import palette, popup_terminal
 from utils.env import env_flag
+from utils.group_specs import GROUP_ICONS
 from utils.network import get_my_net_ip
 from utils.qtile_patches import apply_all as apply_qtile_patches
 from widgets.phone_mirror import PhoneMirrorWidget
+from widgets.symbolic_icon import SymbolicIcon
+from widgets.workspaces import Workspaces
 
 qtile: Any = _qtile_raw
 
@@ -34,13 +37,9 @@ WIDGET_TOGGLES: dict[str, str] = {
     "phone_mirror": "QTILE_WIDGET_PHONE_MIRROR",
 }
 
-# Powerline segments alternate between these backgrounds, left to right, over
-# the segments that are enabled.
-SEGMENT_BACKGROUNDS = (palette.segment_even, palette.segment_odd)
-ARROW = "\uf0d9"
-
-# A segment builds its widgets on the background it is given.
-Segment = Callable[[Any], list[Any]]
+# Space between one value and the next icon, and the icon size.
+STAT_GAP = 10
+ICON_SIZE = 16
 
 
 def enabled_widgets() -> dict[str, bool]:
@@ -48,199 +47,140 @@ def enabled_widgets() -> dict[str, bool]:
     return {name: env_flag(var, True) for name, var in WIDGET_TOGGLES.items()}
 
 
-def _arrow(*, background: Any, foreground: Any) -> Any:
-    return widget.TextBox(
-        text=ARROW,
-        background=background,
-        foreground=foreground,
-        padding=-2,
-        fontsize=37,
+def _icon(name: str, *, space_before: int = STAT_GAP) -> SymbolicIcon:
+    """A MacTahoe symbolic icon in the muted colour, labelling the next value."""
+    return SymbolicIcon(
+        icon=name,
+        colour=palette.muted,
+        size=ICON_SIZE,
+        padding=4,
+        space_before=space_before,
     )
 
 
-def _powerline(segments: list[Segment], *, start: Any) -> list[Any]:
-    """Segments with alternating backgrounds, each one preceded by an arrow.
-
-    The arrow is drawn in the segment's own background on top of the previous
-    segment's background (`start` for the first one).
-    """
-    widgets: list[Any] = []
-    previous = start
-    for index, segment in enumerate(segments):
-        background = SEGMENT_BACKGROUNDS[index % len(SEGMENT_BACKGROUNDS)]
-        widgets.append(_arrow(background=previous, foreground=background))
-        widgets.extend(segment(background))
-        previous = background
-    return widgets
-
-
-def _joined(parts: list[Segment]) -> Segment:
-    """One segment holding `parts` side by side on a shared background."""
-
-    def segment(background: Any) -> list[Any]:
-        return [item for part in parts for item in part(background)]
-
-    return segment
-
-
-def _updates(background: Any) -> list[Any]:
+def _updates() -> Any:
     """Pending apt upgrades; click to upgrade."""
-    return [
-        widget.CheckUpdates(
-            foreground=palette.on_segment,
-            background=background,
-            colour_have_updates=palette.on_segment,
-            colour_no_updates=palette.on_segment,
-            no_update_string=" ",
-            display_format=" :{updates}",
-            update_interval=1800,
-            padding=5,
-            fontsize=14,
-            mouse_callbacks={
-                "Button1": lambda: qtile.spawn(popup_terminal("sudo apt dist-upgrade"))
-            },
-            distro="Debian",
-        ),
-    ]
+    return widget.CheckUpdates(
+        foreground=palette.text,
+        colour_have_updates=palette.text,
+        colour_no_updates=palette.muted,
+        no_update_string="0",
+        display_format="{updates}",
+        update_interval=1800,
+        mouse_callbacks={
+            "Button1": lambda: qtile.spawn(popup_terminal("sudo apt dist-upgrade"))
+        },
+        distro="Debian",
+    )
 
 
-def _crypto(background: Any) -> list[Any]:
+def _crypto() -> Any:
     """BTC price in EUR; click for cointop."""
-    return [
-        widget.CryptoTicker(
-            currency="EUR",
-            crypto="BTC",
-            symbol=" ",
-            format=" : {symbol}{amount:.2f}",
-            foreground=palette.on_segment,
-            background=background,
-            mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("cointop"))},
-            padding=5,
-        ),
-    ]
+    return widget.CryptoTicker(
+        currency="EUR",
+        crypto="BTC",
+        format="{amount:,.0f} €",
+        foreground=palette.text,
+        mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("cointop"))},
+    )
 
 
-def _thermal(background: Any) -> list[Any]:
+def _thermal() -> Any:
     """CPU temperature (`Tctl`, AMD); click for psensor."""
-    return [
-        widget.TextBox(
-            text=" :",
-            padding=0,
-            foreground=palette.on_segment,
-            background=background,
-            fontsize=12,
-        ),
-        widget.ThermalSensor(
-            foreground=palette.on_segment,
-            background=background,
-            threshold=90,
-            tag_sensor="Tctl",  # Tccd2, Tdie, Tctl, etc. Check with `sensors` command
-            mouse_callbacks={"Button1": lambda: qtile.spawn("psensor")},
-            padding=2,
-        ),
-    ]
+    return widget.ThermalSensor(
+        foreground=palette.text,
+        threshold=90,
+        tag_sensor="Tctl",  # Tccd2, Tdie, Tctl, etc. Check with `sensors` command
+        format="{temp:.0f}°",
+        mouse_callbacks={"Button1": lambda: qtile.spawn("psensor")},
+    )
 
 
-def _nvidia(background: Any) -> list[Any]:
-    """NVIDIA GPU temperature, fan and perf level; click for psensor."""
-    return [
-        widget.TextBox(
-            text="󱤓 :", padding=2, foreground=palette.on_segment, background=background
-        ),
-        widget.NvidiaSensors(
-            foreground=palette.on_segment,
-            background=background,
-            threshold=90,
-            format=": {temp}°C, 󰈐 : {fan_speed}, 󰓅 : {perf}",
-            mouse_callbacks={"Button1": lambda: qtile.spawn("psensor")},
-            padding=2,
-        ),
-    ]
+def _nvidia() -> Any:
+    """NVIDIA GPU temperature; click for psensor."""
+    return widget.NvidiaSensors(
+        foreground=palette.text,
+        threshold=90,
+        format="{temp}°",
+        mouse_callbacks={"Button1": lambda: qtile.spawn("psensor")},
+    )
 
 
-def _memory(background: Any) -> list[Any]:
-    """Used and total RAM; click for htop."""
-    return [
-        widget.Memory(
-            foreground=palette.on_segment,
-            background=background,
-            mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("htop"))},
-            format=" :{MemUsed: .0f}{mm}/{MemTotal:.0f}{mm}",
-            padding=5,
-        ),
-    ]
+def _memory() -> Any:
+    """Used RAM in GiB; click for htop."""
+    return widget.Memory(
+        foreground=palette.text,
+        measure_mem="G",
+        format="{MemUsed:.1f}{mm}",
+        mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("htop"))},
+    )
 
 
-def _net(background: Any) -> list[Any]:
+def _net() -> Any:
     """Throughput of the detected interface; click for glances."""
-    return [
-        widget.Net(
-            interface=webdevice,
-            foreground=palette.on_segment,
-            background=background,
-            padding=5,
-            mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("glances"))},
-            format=str(websymbol) + ": {down}↓↑{up}",
-        ),
-    ]
+    return widget.Net(
+        interface=webdevice,
+        foreground=palette.text,
+        format="{total:.1f}{total_suffix}",
+        mouse_callbacks={"Button1": lambda: qtile.spawn(popup_terminal("glances"))},
+    )
 
 
-def _phone_mirror(background: Any) -> list[Any]:
+def _phone_mirror() -> Any:
     """Android mirroring through adb and scrcpy."""
-    return [
-        PhoneMirrorWidget(
-            foreground=palette.on_segment,
-            background=background,
-            padding=6,
-            adb_path="/opt/genymobile/adb",
-            scrcpy_path="/opt/genymobile/scrcpy",
-            wireless_target="",
-            device="",
-            turn_screen_off=True,
-            quality="balanced",
-            audio=False,
-            restart_on_switch=True,
-            show_device=False,
-            update_interval=8,
-        ),
-    ]
+    return PhoneMirrorWidget(
+        foreground=palette.text,
+        adb_path="/opt/genymobile/adb",
+        scrcpy_path="/opt/genymobile/scrcpy",
+        wireless_target="",
+        device="",
+        turn_screen_off=True,
+        quality="balanced",
+        audio=False,
+        restart_on_switch=True,
+        show_device=False,
+        update_interval=8,
+        format_ready="ready",
+        format_disconnected="off",
+        format_mirroring="live",
+        format_connecting="…",
+        format_error="error",
+        format_pairing="pair {countdown}",
+    )
 
 
-def _clock(background: Any) -> list[Any]:
+def _clock() -> Any:
     """Date and time; click for khal."""
-    return [
-        widget.Clock(
-            padding=3,
-            foreground=palette.on_segment,
-            background=background,
-            mouse_callbacks={
-                "Button1": lambda: qtile.spawn(popup_terminal("khal interactive"))
-            },
-            format=" : %d/%m/%Y - %H:%M:%S",
-        ),
-    ]
+    return widget.Clock(
+        foreground=palette.text,
+        font="Inter Semibold",
+        padding=STAT_GAP,
+        format="%a %d %b  %H:%M",
+        mouse_callbacks={
+            "Button1": lambda: qtile.spawn(popup_terminal("khal interactive"))
+        },
+    )
 
 
-def _segments(enabled: dict[str, bool]) -> list[Segment]:
-    """The bar's powerline segments, left to right, without the disabled ones."""
-    segments: list[Segment] = []
-    if enabled["updates"]:
-        segments.append(_updates)
-    if enabled["crypto"]:
-        segments.append(_crypto)
-    sensors: list[Segment] = [
-        part
-        for name, part in (("thermal", _thermal), ("nvidia", _nvidia))
-        if enabled[name]
-    ]
-    if sensors:
-        segments.append(_joined(sensors))
-    segments.append(_memory)
-    segments.append(_net)
-    if enabled["phone_mirror"]:
-        segments.append(_phone_mirror)
-    segments.append(_clock)
-    return segments
+# The optional values, left to right, with the icon before each one.
+_STATS: tuple[tuple[str | None, str, Callable[[], Any]], ...] = (
+    ("updates", "system-update", _updates),
+    ("crypto", "money", _crypto),
+    ("thermal", "am-temperature", _thermal),
+    ("nvidia", "video-display", _nvidia),
+    (None, "am-memory", _memory),
+    (None, "network-transmit-receive", _net),
+    ("phone_mirror", "smartphone", _phone_mirror),
+)
+
+
+def _stats(enabled: dict[str, bool]) -> list[Any]:
+    """Icon and value of every stat, without the disabled ones."""
+    widgets: list[Any] = []
+    for toggle, icon, make in _STATS:
+        if toggle is None or enabled[toggle]:
+            widgets += [_icon(icon), make()]
+    return widgets
 
 
 # Applets such as pasystray, nm-applet and udiskie send an icon name, which the
@@ -262,28 +202,13 @@ apply_qtile_patches()
 
 def init_widgets_list(*, include_tray: bool) -> list[Any]:
     widgets_list = [
-        widget.Sep(
-            linewidth=0, padding=6, foreground=palette.text, background=palette.bg
-        ),
-        widget.GroupBox(
-            fontsize=19,
-            margin_y=4,
-            margin_x=2,
-            padding_y=8,
-            padding_x=10,
-            borderwidth=1,
-            active=palette.text,
-            inactive=palette.text,
-            rounded=False,
-            highlight_color=palette.surface,
-            highlight_method="block",
-            block_highlight_text_color=palette.on_accent,
-            this_current_screen_border=palette.accent,
-            this_screen_border=palette.other_screen,
-            other_current_screen_border=palette.bg,
-            other_screen_border=palette.bg,
-            foreground=palette.text,
-            background=palette.bg,
+        Workspaces(
+            icons=GROUP_ICONS,
+            accent=palette.accent,
+            on_accent=palette.on_accent,
+            text=palette.text,
+            muted=palette.muted,
+            margin=9,
         ),
         widget.Prompt(
             prompt=prompt,
@@ -293,26 +218,25 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
         ),
         # Names the active key mode, such as the passthrough one (Super+F12).
         widget.Chord(
-            padding=10, foreground=palette.on_segment, background=palette.accent_soft
+            padding=8, foreground=palette.on_accent, background=palette.accent
         ),
-        widget.Sep(
-            linewidth=0, padding=40, foreground=palette.text, background=palette.bg
-        ),
-        widget.WindowName(foreground=palette.title, background=palette.bg, padding=0),
-        *_powerline(_segments(enabled_widgets()), start=palette.bg),
-        widget.Sep(
-            linewidth=0, padding=10, foreground=palette.bg, background=palette.bg
-        ),
-        widget.CurrentLayout(foreground=palette.text, background=palette.bg, padding=5),
+        widget.WindowName(foreground=palette.title, padding=20),
+        *_stats(enabled_widgets()),
+        _clock(),
+        _icon("view-grid", space_before=0),
+        widget.CurrentLayout(foreground=palette.muted, padding=2),
     ]
 
     if include_tray:
         # StatusNotifierItem tray: X11's Systray (XEmbed) does not exist under
         # Wayland, and Qtile drops it from the bar with a warning. qtile-extras'
         # version, unlike Qtile's, shows the applet's menu on right click.
-        widgets_list.append(
-            StatusNotifier(background=palette.bg, padding=5, icon_theme=TRAY_ICON_THEME)
-        )
+        widgets_list += [
+            widget.Sep(
+                linewidth=1, padding=20, size_percent=50, foreground=palette.line
+            ),
+            StatusNotifier(padding=6, icon_theme=TRAY_ICON_THEME),
+        ]
 
     return widgets_list
 

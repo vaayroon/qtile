@@ -96,20 +96,16 @@ class ContrastProblem:
     minimum: float
 
 
-# WCAG ratios: 7:1 for the bar's main text, 4.5:1 for other text, 3:1 for
-# group icons and for the focused border against the screen. The GroupBox
-# draws every group shown on a screen in on_accent: on the accent block, on
-# the other_screen block, and on the bar for groups on another screen.
+# WCAG ratios: 7:1 for the bar's values, 4.5:1 for other text and the muted
+# icons, 3:1 for the workspace pill on the bar, the icon on it and the focused
+# border against the screen.
 CONTRAST_RULES = (
     ContrastRule("text", "bg", 7.0),
     ContrastRule("title", "bg", 4.5),
+    ContrastRule("muted", "bg", 4.5),
+    ContrastRule("accent", "bg", 3.0),
     ContrastRule("on_accent", "accent", 3.0),
-    ContrastRule("on_accent", "other_screen", 3.0),
-    ContrastRule("on_accent", "bg", 3.0),
     ContrastRule("prompt_text", "surface", 4.5),
-    ContrastRule("on_segment", "accent_soft", 4.5),
-    ContrastRule("on_segment", "segment_even", 4.5),
-    ContrastRule("on_segment", "segment_odd", 4.5),
     ContrastRule("accent", "screen_bg", 3.0),
     ContrastRule("tree_active_fg", "tree_active_bg", 4.5),
     ContrastRule("tree_inactive_fg", "tree_inactive_bg", 4.5),

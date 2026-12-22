@@ -96,6 +96,13 @@ def test_icons_take_a_wide_cell_and_chips_a_narrow_one():
     assert [(c.x, c.width) for c in cells] == [(0, 30), (30, 20), (50, 20), (70, 30)]
 
 
+def test_cells_can_start_after_a_margin():
+    cells = layout_cells([FOCUS, CHIP], GEOMETRY, start=9)
+
+    assert [(c.x, c.width) for c in cells] == [(9, 30), (39, 20)]
+    assert [group_at(cells, x) for x in (8, 9, 39)] == [None, 0, 1]
+
+
 def test_a_click_finds_the_cell_under_the_pointer():
     cells = layout_cells([FOCUS, CHIP, CHIP], GEOMETRY)
 

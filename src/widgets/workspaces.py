@@ -64,9 +64,11 @@ def cell_kinds(groups: Sequence[Any], bar_screen: Any, current_screen: Any) -> l
     return kinds
 
 
-def layout_cells(kinds: Sequence[str], geometry: Geometry) -> list[Cell]:
+def layout_cells(
+    kinds: Sequence[str], geometry: Geometry, start: int = 0
+) -> list[Cell]:
     cells = []
-    x = 0
+    x = start
     for kind in kinds:
         width = geometry.icon_cell if kind in _ICON_KINDS else geometry.chip_cell
         cells.append(Cell(kind, x, width))
@@ -171,6 +173,7 @@ class Workspaces(base._Widget):
         ("chip_cell", 20, "Width of a cell with a chip."),
         ("cell_height", 24, "Height of the pill."),
         ("icon_size", 16, "Icon height."),
+        ("margin", 0, "Space before the first cell and after the last."),
     ]
 
     def __init__(self, **config: Any) -> None:
@@ -203,11 +206,11 @@ class Workspaces(base._Widget):
         if self.qtile is None:
             return 0
         cells = layout_cells([kind for _, kind in self._kinds()], self.geometry)
-        return sum(cell.width for cell in cells)
+        return int(sum(cell.width for cell in cells) + 2 * self.margin)
 
     def draw(self) -> None:
         kinds = self._kinds()
-        cells = layout_cells([kind for _, kind in kinds], self.geometry)
+        cells = layout_cells([kind for _, kind in kinds], self.geometry, self.margin)
         icons = [self.icons.get(group.name, FALLBACK_ICON) for group, _ in kinds]
         self.drawer.clear(self.background or self.bar.background)
         paint_cells(
@@ -224,6 +227,7 @@ class Workspaces(base._Widget):
         if button != 1:
             return
         kinds = self._kinds()
-        index = group_at(layout_cells([kind for _, kind in kinds], self.geometry), x)
+        cells = layout_cells([kind for _, kind in kinds], self.geometry, self.margin)
+        index = group_at(cells, x)
         if index is not None:
             self.bar.screen.set_group(kinds[index][0], warp=False)

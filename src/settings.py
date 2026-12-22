@@ -56,11 +56,11 @@ layout_theme: dict[str, Any] = {
 }
 
 # Widget defaults
+# No background: widgets show the bar, which is slightly see-through.
 widget_defaults = {
-    "font": "CaskaydiaCove Nerd Font",
-    "fontsize": 12,
+    "font": "Inter Medium",
+    "fontsize": 13,
     "padding": 0,
-    "background": palette.widget_bg,
 }
 
 extension_defaults = widget_defaults.copy()

@@ -40,7 +40,7 @@ All of them are in the Ubuntu 26.04 archive; `lsd` no longer needs a `.deb`
 from GitHub.
 
 The icons in `lsd` and in the prompt need a Nerd Font in the terminal. The
-kitty config uses `CaskaydiaCove Nerd Font`, the same font as the bar.
+kitty config uses `CaskaydiaCove Nerd Font`, the same font as TreeTab's tabs.
 `./install.sh --nerd-font` in this repo installs it.
 
 ## Plugins
