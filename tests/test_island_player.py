@@ -274,6 +274,26 @@ async def test_a_player_is_asked_until_it_gives_its_song():
     assert watcher.current() == Player("Nightcall", "Kavinsky", True)
 
 
+async def test_a_burst_of_signals_asks_once_and_a_known_player_is_left_alone():
+    bus = FakeBus({PREFIX + "slow": (":1.4", None)})
+    watcher, _ = await _started(bus)
+    bus.players[PREFIX + "slow"] = (":1.4", _props())
+    bus.calls.clear()
+
+    def reads():
+        return len([m for m in bus.calls if m.member == "GetAll"])
+
+    for _ in range(5):
+        bus.change(":1.4", {"PlaybackStatus": Variant("s", "Playing")})
+    await _settle()
+    assert reads() == 1
+    assert watcher.current().title == "Nightcall"
+
+    bus.change(":1.4", {"PlaybackStatus": Variant("s", "Paused")})
+    await _settle()
+    assert reads() == 1
+
+
 async def test_a_change_during_the_first_read_is_not_lost():
     bus = FakeBus({PREFIX + "vlc": (":1.5", _props())})
 

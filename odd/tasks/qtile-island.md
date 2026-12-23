@@ -19,10 +19,10 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 
 - [x] T1 (S7) Headless harness in the repo. Inline. ee64678, warnings fixed in 43bbec8.
 - [x] T2 (S6) `theme.py next`. Inline. 403b2ed.
-- [x] T3 (S1, S2, S3) Pill with the music. Inline.
-- [x] T4 (S4) Volume peek. Inline.
-- [x] T5 (S5) Card. Inline.
-- [ ] T6 (S1-S5, S9) `QTILE_WIDGET_ISLAND`, docs, screenshots with 1 and 3 monitors in light and dark, live check by the user.
+- [x] T3 (S1, S2, S3) Pill with the music. Inline. fcf5008, 5a0e4e7, 912dbeb.
+- [x] T4 (S4) Volume peek. Inline. a933979, 912dbeb.
+- [x] T5 (S5) Card. Inline. 64cec41.
+- [x] T6 (S1-S5, S9) `QTILE_WIDGET_ISLAND`, docs, screenshots with 1 and 3 monitors in light and dark, live check by the user.
 - [ ] T7 (S8) Phase 2: notifications.
 
 ## Log
@@ -39,3 +39,5 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L10 (2026-12-22) T4: `widgets/island_volume.py` (pulsectl-asyncio, loaded on first use so a missing library or libpulse only costs the volume; baseline at connect; another default output is followed without a peek; reconnects every 10 s with one warning) and a `Peek` that takes the pill for 2 s at a fixed width. Four MacTahoe volume icons. Harness `-a`: a private PipeWire with one null sink, no session manager and no ALSA. Found on the screenshots: the song vanished after the monitor was resized, because the cached texts belonged to the bar's old drawer; pinned by a test. Headless: pamixer down, mute, back to the song, after a reload, light theme. New dependency: the runtime clone needs `./install.sh` (uv sync). Risk: item 5 (new runtime dependency); its absence is tested.
 - L11 (2026-12-22) T5: `widgets/island_card.py`, an internal window drawn by hand instead of a qtile-extras popup, whose buttons take the keyboard focus. Made once, then hidden and shown (Qtile reuses window ids); killed in `finalize`. Song (a paused one too), previous, play/pause, next through `PlayerWatcher.control`, light/dark when the theme has both modes, next theme. The theme buttons close the card and spawn `tools/theme.py`; after the reload the pill names the theme when it differs from the one kept on the Qtile object, so not at startup nor on a plain reload. Buttons are tinted with the text colour, since `line` equals `surface` in Classic. Six MacTahoe icons. Harness: `qtile` on the PATH for `theme.py`. No album art nor progress bar (not in the approved plan). Headless with real pointer events: nord dark and light, tahoe, classic; an open scratchpad stays open and focused; reload with the card open, 40 toggles and 3 more reloads leave no window behind; card on the second monitor. RED -> GREEN; suite count in ci.yml. Risk: none.
 - L12 (2026-12-22) Review of L9-L11's work (reliability, resilience) approved and acknowledged; its two warnings fixed: a sound server that accepts and then fails is logged once per outage, and a player is asked again at each signal until it gives its whole state. RED 2 -> GREEN; suite 2288. T6: screenshots with 1, 2 and 3 monitors, light and dark, done; the user's live check and the `.env.example` line are pending. Risk: none.
+- L13 (2026-12-23) Headless: `main` to the island with a plain reload works. User's live check in the real session: "El resto de la prueba bien." The user adds the `.env.example` line by hand (denied path).  Next: T7, deciding which notifications the island shows.
+- L14 (2026-12-23) Review of 912dbeb (reliability) approved and acknowledged; its two notes closed: a test for the second warning after a steady connection, and a burst of signals from a player not fully known reads it once. RED 1 -> GREEN (the other test covers code that was right); suite 2290. Risk: none.

@@ -161,6 +161,20 @@ async def test_a_server_that_accepts_and_then_fails_is_logged_once(watch, caplog
     assert caplog.text.count("lost the sound server") == 1
 
 
+async def test_an_outage_after_a_steady_connection_is_logged_again(
+    watch, caplog, monkeypatch
+):
+    monkeypatch.setattr("src.widgets.island_volume._STEADY", -1)
+    first, second, third = (FakePulse(_sink()) for _ in range(3))
+    with caplog.at_level("WARNING", logger="libqtile"):
+        await watch(first, second, third)
+        for pulse in (first, second):
+            pulse.events.put_nowait(ConnectionError("gone"))
+            await _settle()
+
+    assert caplog.text.count("lost the sound server") == 2
+
+
 async def test_without_the_library_the_island_only_loses_the_volume(watch, caplog):
     # The code was updated and `uv sync` was not run, or libpulse is missing.
     with caplog.at_level("WARNING", logger="libqtile"):

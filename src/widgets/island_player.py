@@ -100,6 +100,8 @@ class PlayerWatcher:
         self._owners: dict[str, str] = {}
         # By unique bus name.
         self._states: dict[str, _State] = {}
+        # Players ``_read_missing`` is reading now.
+        self._asking: set[str] = set()
         self._count = 0
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -200,6 +202,20 @@ class PlayerWatcher:
                 return
             # A signal arrived meanwhile, so this answer may be older than it.
 
+    def _read_missing(self, owner: str) -> None:
+        """Read a player not fully known yet, once for a burst of signals."""
+        if owner in self._asking:
+            return
+        self._asking.add(owner)
+
+        async def ask() -> None:
+            try:
+                await self._read(owner)
+            finally:
+                self._asking.discard(owner)
+
+        self._spawn(ask())
+
     def _changes(self, owner: str) -> int:
         state = self._states.get(owner)
         return state.changes if state is not None else 0
@@ -236,9 +252,10 @@ class PlayerWatcher:
                 return
             self._merge(owner, changed)
             state = self._states.get(owner)
-            unread = state is None or not state.complete
-            if unread or {"Metadata", "PlaybackStatus"} & set(invalidated):
+            if {"Metadata", "PlaybackStatus"} & set(invalidated):
                 self._spawn(self._read(owner))
+            elif state is None or not state.complete:
+                self._read_missing(owner)
 
     def _name_moved(self, name: str, new: str) -> None:
         old = self._owners.pop(name, None)
