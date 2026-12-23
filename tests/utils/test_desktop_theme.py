@@ -56,10 +56,18 @@ def test_terminal_colours_read_on_the_background(shipped, key, mode):
     palette, _ = _look(shipped, key, mode)
     colours = _values(dt.kitty_colours(palette, mode))
 
-    # red, green, yellow, blue, magenta, cyan and their bright versions.
-    for index in (*range(1, 7), *range(9, 15)):
+    # All but black (0): programs write secondary text in white and grey too.
+    for index in range(1, 16):
         ratio = themes.contrast(colours[f"color{index}"], palette.bg)
         assert ratio >= 4.5, (key, mode, index, ratio)
+
+
+@pytest.mark.parametrize("key", ["nord", "tahoe", "tahoe-purple"])
+def test_light_modes_use_the_icons_for_a_light_bar(shipped, key):
+    # MacTahoe without -light draws the tray icons in white, for a dark bar.
+    _, desktop = _look(shipped, key, "light")
+
+    assert desktop.icon_theme.endswith("-light")
 
 
 # --- mako --------------------------------------------------------------------

@@ -1589,11 +1589,11 @@ GTK_THEMES = (
     "MacTahoe-Light-blue-nord",
 )
 ICON_THEMES = (
-    "MacTahoe",
+    "MacTahoe-light",
     "MacTahoe-dark",
-    "MacTahoe-purple",
+    "MacTahoe-purple-light",
     "MacTahoe-purple-dark",
-    "MacTahoe-nord",
+    "MacTahoe-nord-light",
     "MacTahoe-nord-dark",
 )
 
