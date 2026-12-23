@@ -1,4 +1,4 @@
-"""The card under the island: the song, its controls and the theme buttons.
+"""The card under the island: the song, the theme and the notifications.
 
 An internal window drawn by hand. The popups of qtile-extras would take the
 keyboard focus for their buttons, which hides an open scratchpad; an internal
@@ -12,12 +12,16 @@ from typing import Any, NamedTuple
 from libqtile.log_utils import logger
 from libqtile.utils import rgb
 
+from .island_inbox import Notice
 from .island_player import Player
 from .shapes import rounded_rect
 from .symbolic_icon import load_svg, paint_icon
 
 WIDTH = 320
+# Without notifications.
 HEIGHT = 178
+# How many notifications it lists; the rest are only counted.
+ROWS = 5
 # Between the bar and the card.
 GAP = 6
 # How much of the text colour tints a button, at rest and under the pointer,
@@ -31,6 +35,12 @@ _ROUND = 36
 _WIDE = 34
 _TITLE_SIZE = 15
 _TEXT_SIZE = 13
+_SMALL_SIZE = 11
+# The heading of the list, one notification, its cross and the "N more" line.
+_HEAD = 32
+_ROW = 42
+_CROSS = 24
+_MORE = 22
 
 
 class Look(NamedTuple):
@@ -55,7 +65,10 @@ class Box(NamedTuple):
 
 
 class Button(NamedTuple):
-    """``name`` is what a press reports: an MPRIS method, "mode" or "theme"."""
+    """``name`` is what a press reports.
+
+    An MPRIS method, "mode", "theme", "clear" or "dismiss:KEY".
+    """
 
     name: str
     icon: str
@@ -79,6 +92,8 @@ class Card:
         self._mode = mode
         self._modes = modes
         self._player: Player | None = None
+        self._notices: list[Notice] = []
+        self._place = (0, 0)
         self._window: Any = None
         self._drawer: Any = None
         self.is_open = False
@@ -86,7 +101,14 @@ class Card:
 
     # --- open and close ---------------------------------------------------
 
-    def open(self, screen: Any, centre: float, top: int, player: Player | None) -> None:
+    def open(
+        self,
+        screen: Any,
+        centre: float,
+        top: int,
+        player: Player | None,
+        notices: list[Notice],
+    ) -> None:
         """Show the card ``GAP`` under ``top``, around ``centre``."""
         rightmost = screen.x + screen.width - WIDTH
         x = max(screen.x, min(int(centre - WIDTH / 2), rightmost))
@@ -94,9 +116,11 @@ class Card:
         if self._window is None:
             self._create(x, y)
         self._player = player
+        self._notices = notices
+        self._place = (x, y)
         self.hovered = None
         self.is_open = True
-        self._window.place(x, y, WIDTH, HEIGHT, 0, None, above=True)
+        self._fit()
         self._window.unhide()
         self._draw()
 
@@ -112,10 +136,27 @@ class Card:
             self._drawer.finalize()
             self._window = self._drawer = None
 
-    def update(self, player: Player | None) -> None:
-        if self.is_open and player != self._player:
-            self._player = player
-            self._draw()
+    def update(self, player: Player | None, notices: list[Notice]) -> None:
+        if not self.is_open or (player, notices) == (self._player, self._notices):
+            return
+        resized = len(notices) != len(self._notices)
+        self._player = player
+        self._notices = notices
+        if resized:
+            self._fit()
+        self._draw()
+
+    def _height(self) -> int:
+        count = len(self._notices)
+        if not count:
+            return HEIGHT
+        more = _MORE if count > ROWS else 0
+        return HEIGHT + _HEAD + min(count, ROWS) * _ROW + more
+
+    def _fit(self) -> None:
+        height = self._height()
+        self._window.place(*self._place, WIDTH, height, 0, None, above=True)
+        self._drawer.height = height
 
     def _create(self, x: int, y: int) -> None:
         window = self._qtile.core.create_internal(x, y, WIDTH, HEIGHT)
@@ -180,6 +221,18 @@ class Card:
         for i, (name, icon, label) in enumerate(choices):
             box = Box(_PAD + i * (width + gap), top, width, _WIDE)
             buttons.append(Button(name, icon, box, label))
+        return buttons + self._list_buttons()
+
+    def _list_buttons(self) -> list[Button]:
+        if not self._notices:
+            return []
+        width = 76
+        box = Box(WIDTH - _PAD - width, HEIGHT - 2, width, 24)
+        buttons = [Button("clear", "", box, "Clear all")]
+        for i, notice in enumerate(self._notices[:ROWS]):
+            top = HEIGHT + _HEAD + i * _ROW + (_ROW - _CROSS) / 2 - 4
+            box = Box(WIDTH - _PAD - _CROSS, top, _CROSS, _CROSS)
+            buttons.append(Button(f"dismiss:{notice.key}", "window-close", box))
         return buttons
 
     # --- drawing ----------------------------------------------------------
@@ -190,7 +243,7 @@ class Card:
         look, ctx = self._look, self._drawer.ctx
         # The corners outside the rounded card stay see-through.
         self._drawer.clear("#00000000")
-        rounded_rect(ctx, 0.5, 0.5, WIDTH - 1, HEIGHT - 1, 16)
+        rounded_rect(ctx, 0.5, 0.5, WIDTH - 1, self._height() - 1, 16)
         ctx.set_source_rgba(*rgb(look.surface))
         ctx.fill_preserve()
         ctx.set_source_rgba(*rgb(look.line))
@@ -201,9 +254,31 @@ class Card:
         self._line(title, look.text, look.title_font, _TITLE_SIZE, 14)
         if player is not None and player.artist:
             self._line(player.artist, look.detail, look.font, _TEXT_SIZE, 37)
+        self._draw_list()
         for button in self.buttons():
             self._draw_button(button)
         self._drawer.draw()
+
+    def _draw_list(self) -> None:
+        if not self._notices:
+            return
+        look = self._look
+        self._left("Notifications", look.text, look.title_font, _TEXT_SIZE, HEIGHT + 1)
+        for i, notice in enumerate(self._notices[:ROWS]):
+            top = HEIGHT + _HEAD + i * _ROW
+            self._left(notice.title, look.text, look.font, _TEXT_SIZE, top)
+            self._left(notice.app, look.detail, look.font, _SMALL_SIZE, top + 17)
+        more = len(self._notices) - ROWS
+        if more > 0:
+            top = HEIGHT + _HEAD + ROWS * _ROW - 2
+            self._left(f"{more} more", look.detail, look.font, _SMALL_SIZE, top)
+
+    def _left(self, text: str, colour: str, font: str, size: int, y: float) -> None:
+        """A line from the left edge, clear of the cross on its right."""
+        layout = self._text(text, colour, font, size)
+        layout.width = min(layout.width, WIDTH - 2 * _PAD - _CROSS - 8)
+        layout.draw(_PAD, y)
+        layout.finalize()
 
     def _text(self, text: str, colour: str, font: str, size: int) -> Any:
         return self._drawer.textlayout(text, colour, font, size, None, wrap=False)
@@ -223,15 +298,18 @@ class Card:
             ctx.set_source_rgba(red, green, blue, LIT if lit else IDLE)
             rounded_rect(ctx, *box, box.height / 2)
             ctx.fill()
-        width: float = _ICON
+        width: float = _ICON if button.icon else 0
+        gap = 8 if button.icon and button.label else 0
         layout = None
         if button.label:
             layout = self._text(button.label, look.text, look.font, _TEXT_SIZE)
-            width += 8 + layout.width
+            width += gap + layout.width
         x = box.x + (box.width - width) / 2
-        self._icon(button, x, box.y + (box.height - _ICON) / 2)
+        if button.icon:
+            self._icon(button, x, box.y + (box.height - _ICON) / 2)
+            x += _ICON + gap
         if layout is not None:
-            layout.draw(x + _ICON + 8, box.y + (box.height - layout.height) / 2)
+            layout.draw(x, box.y + (box.height - layout.height) / 2)
             layout.finalize()
 
     def _icon(self, button: Button, x: float, y: float) -> None:

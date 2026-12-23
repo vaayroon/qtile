@@ -1,8 +1,9 @@
 """The island: a pill in the middle of the primary monitor's bar.
 
 It names the song that plays, from any MPRIS player, and shrinks to a dot when
-nothing does. A volume change or a new theme takes its place for two seconds. A
-click opens a card with the controls and the theme buttons. It lives in the
+nothing does. A bell counts the notifications that expired untouched. A volume
+change or a new theme takes its place for two seconds. A click opens a card with
+the controls, the theme buttons and those notifications. It lives in the
 bar, so it follows ``QTILE_PRIMARY_MONITOR`` and takes the colours of the theme
 like every other widget.
 """
@@ -17,6 +18,7 @@ from libqtile.utils import rgb
 from libqtile.widget import base
 
 from .island_card import Card, Look
+from .island_inbox import Inbox, Notice
 from .island_player import Player, PlayerWatcher
 from .island_volume import Volume, VolumeWatcher
 from .shapes import rounded_rect
@@ -103,6 +105,7 @@ class Island(base._Widget):
         self.watcher = PlayerWatcher(self.refresh)
         self.volume = VolumeWatcher(self.show_volume)
         self.card: Card | None = None
+        self.inbox: Inbox | None = None
         self.player: Player | None = None
         self.peek: Peek | None = None
         self._peek_timer: Any = None
@@ -125,6 +128,10 @@ class Island(base._Widget):
                 self.title_font,
             )
             self.card = Card(qtile, look, self.press, self.mode, self.modes)
+            # The state is on the Qtile object, the only thing a reload keeps.
+            if not hasattr(qtile, "island_inbox"):
+                qtile.island_inbox = {}
+            self.inbox = Inbox(qtile.island_inbox, self.refresh_notices)
         else:
             # The monitor changed under it.
             self.card.close()
@@ -132,11 +139,15 @@ class Island(base._Widget):
     async def _config_async(self) -> None:
         self.announce_theme()
         self.volume.start()
+        if self.inbox is not None:
+            await self.inbox.start()
         await self.watcher.start()
 
     def finalize(self) -> None:
         self.watcher.stop()
         self.volume.stop()
+        if self.inbox is not None:
+            self.inbox.stop()
         if self.card is not None:
             self.card.kill()
         self._drop_parts()
@@ -146,12 +157,21 @@ class Island(base._Widget):
         """Take the current song; redraw the bar when the pill changes."""
         player = self.watcher.current()
         if self.card is not None:
-            self.card.update(player)
+            self.card.update(player, self._notices())
         if player is not None and not player.playing:
             player = None
         if player != self.player:
             self.player = player
             self._changed()
+
+    def _notices(self) -> list[Notice]:
+        return self.inbox.pending() if self.inbox is not None else []
+
+    def refresh_notices(self) -> None:
+        """Take the pending notifications to the pill and to an open card."""
+        if self.card is not None:
+            self.card.update(self.watcher.current(), self._notices())
+        self._changed()
 
     @expose_command()
     def toggle_card(self) -> None:
@@ -167,10 +187,17 @@ class Island(base._Widget):
             window.x + self.offsetx + self.length / 2,
             window.y + window.height,
             self.watcher.current(),
+            self._notices(),
         )
 
     def press(self, name: str) -> None:
         """A button of the card."""
+        if self.inbox is not None and name == "clear":
+            self.inbox.clear()
+            return
+        if self.inbox is not None and name.startswith("dismiss:"):
+            self.inbox.dismiss(int(name.removeprefix("dismiss:")))
+            return
         command = {"theme": self.next_theme, "mode": self.toggle_mode}.get(name)
         if command is None:
             self.watcher.control(name)
@@ -229,16 +256,28 @@ class Island(base._Widget):
         if self._parts is None:
             if self.peek is not None:
                 self._parts = self._peek_parts(self.peek)
-            elif self.player is not None:
-                self._parts = self._song_parts(self.player)
             else:
-                self._parts = []
+                bell = self._bell_parts(len(self._notices()))
+                self._parts = self._song_parts(self.player, bell) + bell
         return self._parts
 
-    def _song_parts(self, player: Player) -> list[Part]:
+    def _bell_parts(self, count: int) -> list[Part]:
+        if not count:
+            return []
+        number = self._text(str(count), self.text, self.title_font)
+        return [
+            Part(_ICON, lambda x: self._paint_icon("notification", x)),
+            self._text_part(number, number.width),
+        ]
+
+    def _song_parts(self, player: Player | None, after: list[Part]) -> list[Part]:
+        """The song, leaving room for the parts that come after it."""
+        if player is None:
+            return []
         title = self._text(player.title, self.text, self.title_font)
         wave = Part(_WAVE_WIDTH, self._paint_wave)
         room = self.max_width - 2 * self.inset - _WAVE_WIDTH - self.gap
+        room -= sum(part.width + self.gap for part in after)
         if not player.artist:
             return [self._text_part(title, min(title.width, room)), wave]
         artist = self._text(player.artist, self.detail, self.font)

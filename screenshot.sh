@@ -109,7 +109,8 @@ if ! capture "$file"; then
     fail "grim could not capture the screen"
 fi
 if wl-copy --type image/png <"$file"; then
-    notify "Screenshot saved" "$file (copied)"
+    # -e: nothing to act on, so the island does not keep it as pending.
+    notify -e "Screenshot saved" "$file (copied)"
 else
     notify "Screenshot saved" "$file (not copied)"
     exit 1

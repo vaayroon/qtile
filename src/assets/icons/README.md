@@ -21,6 +21,7 @@ A file named after a link in the theme holds the file the link points to:
 | `media-skip-forward-symbolic.svg` | `src/actions/symbolic/media-skip-forward-symbolic.svg` |
 | `money-symbolic.svg` | `src/actions/symbolic/money-symbolic.svg` |
 | `network-transmit-receive-symbolic.svg` | `src/status/symbolic/network-wired-acquiring-symbolic.svg` |
+| `notification-symbolic.svg` | `src/status/symbolic/notification-symbolic.svg` |
 | `package-x-generic-symbolic.svg` | `src/actions/symbolic/package-x-generic-symbolic.svg` |
 | `preferences-color-symbolic.svg` | `src/apps/symbolic/preferences-color-symbolic.svg` |
 | `security-high-symbolic.svg` | `src/status/symbolic/security-high-symbolic.svg` |
@@ -31,3 +32,4 @@ A file named after a link in the theme holds the file the link points to:
 | `video-display-symbolic.svg` | `src/devices/symbolic/video-display-symbolic.svg` |
 | `view-grid-symbolic.svg` | `src/actions/symbolic/view-grid-symbolic.svg` |
 | `vscode-symbolic.svg` | `src/apps/symbolic/vscode-symbolic.svg` |
+| `window-close-symbolic.svg` | `src/actions/symbolic/window-close-symbolic.svg` |

@@ -6,6 +6,7 @@ import cairocffi
 import pytest
 from src.utils.themes import contrast, detail_colour, load_themes, theme_dirs
 from src.widgets.island import Island, share_width
+from src.widgets.island_inbox import Notice
 from src.widgets.island_player import Player
 from src.widgets.island_volume import Volume
 
@@ -74,6 +75,29 @@ def island():
     return widget
 
 
+class FakeInbox:
+    def __init__(self, count):
+        self.notices = [Notice(key, "Mail", f"Title {key}") for key in range(count)]
+        self.log = []
+
+    def pending(self):
+        return self.notices
+
+    def dismiss(self, key):
+        self.log.append(key)
+
+    def clear(self):
+        self.log.append("clear")
+
+    def stop(self):
+        self.log.append("stop")
+
+
+def _receive(island, count):
+    island.inbox = FakeInbox(count)
+    island.refresh_notices()
+
+
 def _play(island, player):
     island.watcher.current = lambda: player
     island.refresh()
@@ -81,7 +105,9 @@ def _play(island, player):
 
 def _drawn(island):
     island.draw()
-    return [layout.text for layout in island.drawer.layouts if layout.drawn]
+    drawn = [layout for layout in island.drawer.layouts if layout.drawn]
+    # Left to right.
+    return [layout.text for layout in sorted(drawn, key=lambda t: t.drawn[0])]
 
 
 def test_the_pill_names_the_song_and_the_artist(island):
@@ -228,10 +254,12 @@ def test_a_closed_bar_lets_go_of_the_players(island, monkeypatch):
     island.watcher.stop = lambda: stopped.append("players")
     island.volume.stop = lambda: stopped.append("volume")
     island.card = FakeCard()
+    island.inbox = FakeInbox(0)
 
     island.finalize()
 
     assert stopped == ["players", "volume"]
+    assert island.inbox.log == ["stop"]
     assert "kill" in island.card.log
 
 
@@ -255,11 +283,11 @@ class FakeCard:
         self.is_open = False
         self.log = []
 
-    def open(self, _screen, centre, top, player):
+    def open(self, _screen, centre, top, player, _notices):
         self.is_open = True
         self.log.append(("open", centre, top, player))
 
-    def update(self, player):
+    def update(self, player, _notices):
         self.log.append(("update", player))
 
     def close(self):
@@ -272,6 +300,7 @@ class FakeCard:
 @pytest.fixture
 def carded(island):
     island.card = FakeCard()
+    island.inbox = FakeInbox(0)
     island.offsetx = 900
     island.bar.window = SimpleNamespace(x=1920, y=0, height=32)
     island.bar.screen = SimpleNamespace()
@@ -333,3 +362,41 @@ def test_a_new_theme_is_named_once_after_the_reload(island):
     island.announce_theme()
     assert _drawn(island) == ["Tahoe · Light"]
     assert island.peek.icon == "preferences-color"
+
+
+# --- pending notifications ---------------------------------------------------
+
+
+def test_the_bell_takes_the_place_of_the_dot(island):
+    _receive(island, 3)
+    assert _drawn(island) == ["3"]
+    _receive(island, 0)
+    assert _drawn(island) == []
+
+
+def test_the_bell_goes_after_the_song(island):
+    _play(island, Player("Song", "Artist", True))
+    alone = island.calculate_length()
+    _receive(island, 12)
+    assert _drawn(island) == ["Song", "Artist", "12"]
+    assert island.calculate_length() > alone
+
+
+def test_a_long_song_leaves_room_for_the_bell(island):
+    _play(island, Player("T" * 80, "A" * 80, True))
+    _receive(island, 3)
+    assert island.calculate_length() <= island.max_width + 2 * island.margin
+
+
+def test_a_volume_change_hides_the_bell_for_a_moment(island):
+    _receive(island, 3)
+    island.show_volume(Volume(50, False))
+    assert _drawn(island) == ["50%"]
+
+
+def test_the_card_acts_on_the_list_and_stays_open(carded):
+    carded.card.is_open = True
+    carded.press("dismiss:7")
+    carded.press("clear")
+    assert carded.inbox.log == [7, "clear"]
+    assert carded.card.is_open

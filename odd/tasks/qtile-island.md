@@ -13,6 +13,7 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - S6 Next theme: `tools/theme.py next`, by name order, keeping the mode when the theme has it.
 - S7 Harness: "prueba en Qtile aislado con capturas antes de pedirme que pruebe"; "shot.sh todavía apunta al scratchpad de la sesión anterior y a una carpeta de fuentes que ya no existe: adáptalo primero, o propón meterlo en el repo como herramienta de pruebas." Approved: `tools/headless-shot.sh`, with its own D-Bus, a fake player and a change of primary monitor on reload.
 - S8 Phase 2: "notificaciones, sin quitarle el sitio a mako." Which ones the island shows is decided then.
+  Decided with the user (2026-12-23): mako keeps showing them and the island does not repeat them; one that expires untouched becomes pending, with a bell and its number "dentro de la pildora" and a list in the card (app and title, a cross each, "Clear all"). Not counted: dismissed by the user, withdrawn by the app, low urgency.
 - S9 Unchanged: "no toques ~/.config/qtile (dime qué hacer); el arreglo del parpadeo de NVIDIA y la bandeja tienen que seguir funcionando; push y PR solo cuando lo diga".
 
 ## Tasks
@@ -23,7 +24,7 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - [x] T4 (S4) Volume peek. Inline. a933979, 912dbeb.
 - [x] T5 (S5) Card. Inline. 64cec41.
 - [x] T6 (S1-S5, S9) `QTILE_WIDGET_ISLAND`, docs, screenshots with 1 and 3 monitors in light and dark, live check by the user.
-- [ ] T7 (S8) Phase 2: notifications.
+- [x] T7 (S8) Phase 2: notifications.
 
 ## Log
 
@@ -41,3 +42,5 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L12 (2026-12-22) Review of L9-L11's work (reliability, resilience) approved and acknowledged; its two warnings fixed: a sound server that accepts and then fails is logged once per outage, and a player is asked again at each signal until it gives its whole state. RED 2 -> GREEN; suite 2288. T6: screenshots with 1, 2 and 3 monitors, light and dark, done; the user's live check and the `.env.example` line are pending. Risk: none.
 - L13 (2026-12-23) Headless: `main` to the island with a plain reload works. User's live check in the real session: "El resto de la prueba bien." The user adds the `.env.example` line by hand (denied path).  Next: T7, deciding which notifications the island shows.
 - L14 (2026-12-23) Review of 912dbeb (reliability) approved and acknowledged; its two notes closed: a test for the second warning after a steady connection, and a burst of signals from a player not fully known reads it once. RED 1 -> GREEN (the other test covers code that was right); suite 2290. Risk: none.
+- L15 (2026-12-23) User on phase 2: "cuando salga una notificacion y desaparece y no lo haya atentido, es decir darle a su x cerrarlo, que se yo, entones no deberia de aparecer un icono con las otificaciones pendientes [...]? antes de seguir vamos a refinar y romar una decision para esto." Compared with macOS, Windows 11 and swaync: the banner in one place, what was missed in another. Then: "dentro de la pildora". The user declined a native review of the whole branch, so 6579a2e and 4396c6c are unreviewed.
+- L16 (2026-12-23) T7: `widgets/island_inbox.py` listens on its own D-Bus connection with `BecomeMonitor`. Checked against mako 1.10: NotificationClosed gives 1 for expired, 2 for dismissed, 3 for withdrawn, and an update of an expired one gets a new id. The state is a plain dictionary on the Qtile object, so it survives a reload; bodies are not kept; at most 50. Transient ones do not count (freedesktop spec), and the success notices of `screenshot.sh` and `record.sh` are now transient, or each capture would leave one pending. The card lists 5 and counts the rest. RED -> GREEN; suite count in ci.yml. Headless with a real mako: expired, dismissed, low, update, reload, seven pending, cross and clear all. Risk: none (adds behaviour; the scripts' notices still show).

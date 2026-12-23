@@ -260,6 +260,8 @@ The bar of the primary monitor has a pill in its centre with the title and artis
 
 A click on the pill opens a card under it, and another click closes it. The card has the song, previous, play or pause, next, and two buttons for the desktop theme: light or dark (only when the theme has both) and the next theme. Changing the theme closes the card, and the pill names the new one for two seconds. The card never takes the keyboard, so an open scratchpad stays open.
 
+mako shows the notifications; the island keeps the ones you missed. One that expires untouched adds to a bell with a number in the pill, and the card lists them, newest first, with the app and the title. Each has a cross, and "Clear all" empties the list. It leaves out the ones you dismissed, the ones the app withdrew, low urgency ones and those sent as transient (`notify-send -e`). The text of a notification is never kept, and the list is lost when you log out.
+
 The pill moves with `QTILE_PRIMARY_MONITOR` when you reload the config, and uses the theme's colours.
 
 ### Themes

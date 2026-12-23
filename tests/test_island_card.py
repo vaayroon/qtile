@@ -5,7 +5,8 @@ from types import SimpleNamespace
 import cairocffi
 import pytest
 from src.utils.themes import contrast, load_themes, theme_dirs
-from src.widgets.island_card import GAP, IDLE, LIT, WIDTH, Card, Look
+from src.widgets.island_card import GAP, HEIGHT, IDLE, LIT, ROWS, WIDTH, Card, Look
+from src.widgets.island_inbox import Notice
 from src.widgets.island_player import Player
 
 SONG = Player("Song", "Artist", True)
@@ -97,8 +98,8 @@ def _card(mode="dark", modes=("dark", "light")):
     return SimpleNamespace(card=card, qtile=qtile, pressed=pressed)
 
 
-def _open(rig, player=SONG, centre=2880, top=36):
-    rig.card.open(SCREEN, centre, top, player)
+def _open(rig, player=SONG, centre=2880, top=36, notices=()):
+    rig.card.open(SCREEN, centre, top, player, list(notices))
     return rig.qtile.windows[0]
 
 
@@ -135,12 +136,12 @@ def test_it_names_the_song():
 def test_a_new_song_redraws_an_open_card_only():
     rig = _card()
     window = _open(rig)
-    rig.card.update(Player("Other", "Artist", True))
+    rig.card.update(Player("Other", "Artist", True), [])
     assert "Other" in window.drawer.texts
 
     rig.card.close()
     draws = window.drawer.draws
-    rig.card.update(SONG)
+    rig.card.update(SONG, [])
     assert window.drawer.draws == draws
 
 
@@ -186,7 +187,7 @@ def test_the_play_button_shows_what_it_does():
     _open(rig)
     icons = {b.name: b.icon for b in rig.card.buttons()}
     assert icons["PlayPause"] == "media-playback-pause"
-    rig.card.update(SONG._replace(playing=False))
+    rig.card.update(SONG._replace(playing=False), [])
     icons = {b.name: b.icon for b in rig.card.buttons()}
     assert icons["PlayPause"] == "media-playback-start"
 
@@ -254,3 +255,58 @@ def test_the_buttons_show_and_read_in_every_theme():
                 button = _blend(palette.text, palette.surface, tint)
                 assert button != palette.surface
                 assert contrast(palette.text, button) >= 4.5, (theme.key, mode)
+
+
+# --- notifications -----------------------------------------------------------
+
+
+def _notices(count):
+    return [Notice(key, f"App {key}", f"Title {key}") for key in range(count)]
+
+
+def _height(window):
+    return window.place_args[0][3]
+
+
+def test_without_notifications_the_card_is_as_before():
+    rig = _card()
+    window = _open(rig)
+    assert _height(window) == HEIGHT
+    assert "Notifications" not in window.drawer.texts
+
+
+def test_the_card_grows_with_the_list_and_names_app_and_title():
+    rig = _card()
+    window = _open(rig, notices=_notices(2))
+    assert _height(window) == window.drawer.height > HEIGHT
+    assert {"App 0", "Title 0", "App 1", "Title 1"} <= set(window.drawer.texts)
+    # Every button is inside the window.
+    for button in rig.card.buttons():
+        assert button.box.y + button.box.height <= _height(window)
+
+
+def test_a_long_list_shows_the_first_rows_and_counts_the_rest():
+    window = _open(_card(), notices=_notices(ROWS + 3))
+    texts = window.drawer.texts
+    assert f"Title {ROWS - 1}" in texts and f"Title {ROWS}" not in texts
+    assert "3 more" in texts
+
+
+def test_a_cross_reports_its_notification_and_clear_all_itself():
+    rig = _card()
+    _open(rig, notices=_notices(3))
+    _click(rig, "dismiss:1")
+    _click(rig, "clear")
+    assert rig.pressed == ["dismiss:1", "clear"]
+
+
+def test_an_open_card_shrinks_when_the_list_does():
+    rig = _card()
+    window = _open(rig, notices=_notices(2))
+    tall = _height(window)
+    rig.card.update(SONG, _notices(1))
+    assert HEIGHT < _height(window) < tall
+    rig.card.update(SONG, [])
+    assert _height(window) == window.drawer.height == HEIGHT
+    # It stays where it was.
+    assert window.place_args[0][:2] == (2880 - WIDTH // 2, 36 + GAP)

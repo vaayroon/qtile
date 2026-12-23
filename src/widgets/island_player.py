@@ -58,7 +58,7 @@ class _State:
         return str(self.properties.get("PlaybackStatus", "Stopped"))
 
 
-def _text(value: Any) -> str:
+def one_line(value: Any) -> str:
     """One line of text from a string or a list of them."""
     if isinstance(value, list):
         value = ", ".join(str(item) for item in value if item)
@@ -73,8 +73,8 @@ def _player(state: _State) -> Player:
     # org.mpris.MediaPlayer2.brave.instance42 -> Brave
     app = state.name.removeprefix(PREFIX).split(".")[0].capitalize()
     return Player(
-        _text(metadata.get("xesam:title")) or app,
-        _text(metadata.get("xesam:artist")),
+        one_line(metadata.get("xesam:title")) or app,
+        one_line(metadata.get("xesam:artist")),
         state.status == "Playing",
     )
 
