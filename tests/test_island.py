@@ -373,13 +373,22 @@ def test_a_quick_skip_starts_the_time_again(island):
     assert [bool(t.cancelled) for t in island.timers] == [True, False]
 
 
-def test_a_reload_does_not_name_the_song_again(island):
-    # Every theme change reloads; the song's state outlives the widget.
-    island.song.update(title="Song", artist="Artist")
+def test_a_reload_does_not_name_the_song_again(island, monkeypatch):
+    # Every theme change reloads: a new widget, the same Qtile object.
+    monkeypatch.setattr(island_module.base._Widget, "_configure", lambda *_a: None)
+    monkeypatch.setattr(island_module, "Card", lambda *_a: FakeCard())
+    qtile = SimpleNamespace()
+    before = Island()
+    before.bar, before.timeout_add = FakeBar(), lambda *_a: None
+    before._configure(qtile, before.bar)
+    _play(before, Player("Song", "Artist", True))
 
+    island._configure(qtile, island.bar)
+    island.inbox = None
     _play(island, Player("Song", "Artist", True))
 
     assert _drawn(island) == []
+    assert island.timers == []
 
 
 # --- the card and the theme --------------------------------------------------

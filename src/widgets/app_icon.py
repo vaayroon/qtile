@@ -21,16 +21,16 @@ def app_icon(app: str, theme: str | None, size: int) -> Img | None:
         name for base in (app, app.lower()) for name in (base, base.replace("_", "-"))
     )
     for name in filter(None, names):
-        path = getIconPath(name, _LOOKUP_SIZE, theme, ["svg", "png"])
-        if not path:
-            continue
         try:
+            path = getIconPath(name, _LOOKUP_SIZE, theme, ["svg", "png"])
+            if not path:
+                continue
             icon: Img = Img.from_path(path)
             icon.resize(height=size)
             # Decoded here, so a broken file fails now and not while drawing.
             _ = icon.pattern
         except Exception as error:
-            logger.warning("app icon: cannot read %s: %s", path, error)
+            logger.warning("app icon: cannot load %s: %s", name, error)
             continue
         return icon
     return None

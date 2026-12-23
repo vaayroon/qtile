@@ -54,3 +54,21 @@ def test_a_broken_icon_is_logged_and_left_out(theme, caplog):
         assert module.app_icon("brave", "Icons", 18) is None
 
     assert any("brave" in r.getMessage() for r in caplog.records)
+
+
+def test_a_broken_icon_theme_is_logged_once_and_leaves_no_icon(
+    theme, monkeypatch, caplog
+):
+    # The bar asks on every redraw, and must be drawn all the same.
+    theme("brave")
+
+    def broken(*_args):
+        raise ValueError("bad index.theme")
+
+    monkeypatch.setattr(module, "getIconPath", broken)
+
+    with caplog.at_level(logging.WARNING, logger="libqtile"):
+        assert module.app_icon("brave", "Icons", 18) is None
+        assert module.app_icon("brave", "Icons", 18) is None
+
+    assert len([r for r in caplog.records if "bad index" in r.getMessage()]) == 1
