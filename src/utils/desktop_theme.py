@@ -31,6 +31,9 @@ _ANSI = {
     "dark": ("#FF6B6B", "#5FD38D", "#F2C94C", "#6CB4FF", "#D08CF5", "#5ED4E6"),
     "light": ("#C4271F", "#1E7A3D", "#8A5A00", "#1F5FC4", "#8A3BBF", "#0B6E7A"),
 }
+# "White" text on a light background. White would vanish on it, and programs
+# that keep to the terminal's colours write secondary text in it.
+_WHITE_ON_LIGHT = "#606775"
 
 _INTERFACE = ("gsettings", "set", "org.gnome.desktop.interface")
 
@@ -54,7 +57,7 @@ def kitty_colours(palette: Palette, mode: str) -> str:
     dark = mode == "dark"
     ansi = _ANSI["dark" if dark else "light"]
     black, white = (
-        (palette.line, palette.text) if dark else (palette.text, palette.line)
+        (palette.line, palette.text) if dark else (palette.text, _WHITE_ON_LIGHT)
     )
     colours = {
         "background": palette.bg,

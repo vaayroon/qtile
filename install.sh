@@ -520,8 +520,8 @@ ICONS_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}/icons"
 KVANTUM_HOME="${CONFIG_HOME}/Kvantum"
 MACTAHOE_GTK=(MacTahoe-Dark MacTahoe-Light MacTahoe-Dark-purple MacTahoe-Light-purple
     MacTahoe-Dark-blue-nord MacTahoe-Light-blue-nord)
-MACTAHOE_ICONS=(MacTahoe MacTahoe-dark MacTahoe-purple MacTahoe-purple-dark
-    MacTahoe-nord MacTahoe-nord-dark)
+MACTAHOE_ICONS=(MacTahoe-light MacTahoe-dark MacTahoe-purple-light
+    MacTahoe-purple-dark MacTahoe-nord-light MacTahoe-nord-dark)
 
 SWITCHER_FILES=("${HOME}/.local/bin/gnome-theme-switcher"
     "${HOME}/.local/share/applications/org.gnome.GTK4ThemeSwitcher.desktop")

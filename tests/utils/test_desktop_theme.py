@@ -56,10 +56,18 @@ def test_terminal_colours_read_on_the_background(shipped, key, mode):
     palette, _ = _look(shipped, key, mode)
     colours = _values(dt.kitty_colours(palette, mode))
 
-    # red, green, yellow, blue, magenta, cyan and their bright versions.
-    for index in (*range(1, 7), *range(9, 15)):
+    # All but black (0): programs write secondary text in white and grey too.
+    for index in range(1, 16):
         ratio = themes.contrast(colours[f"color{index}"], palette.bg)
         assert ratio >= 4.5, (key, mode, index, ratio)
+
+
+@pytest.mark.parametrize("key", ["nord", "tahoe", "tahoe-purple"])
+def test_light_modes_use_the_icons_for_a_light_bar(shipped, key):
+    # MacTahoe without -light draws the tray icons in white, for a dark bar.
+    _, desktop = _look(shipped, key, "light")
+
+    assert desktop.icon_theme.endswith("-light")
 
 
 # --- mako --------------------------------------------------------------------
@@ -325,10 +333,11 @@ def _settings(path: Path) -> list[str]:
     ]
 
 
-def test_the_scratchpad_terminal_takes_the_theme_colours_last():
-    # kitty keeps the last value; its own colours stay when the file is missing
-    # (kitty ignores a missing include).
-    lines = _settings(REPO / "src" / "assets" / "scratchpad" / "kitty.conf")
+def test_the_scratchpad_terminal_keeps_its_own_colours():
+    # The theme is opt-in in every terminal: the line is there to uncomment.
+    path = REPO / "src" / "assets" / "scratchpad" / "kitty.conf"
+    lines = _settings(path)
 
-    assert lines[-1] == "include ~/.config/kitty/qtile-theme.conf"
     assert "background #1a1b26" in lines
+    assert not any(line.startswith("include") for line in lines)
+    assert "# include ~/.config/kitty/qtile-theme.conf" in path.read_text()

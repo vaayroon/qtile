@@ -54,7 +54,7 @@ tree_inactive_fg = "#242424"
 
 [light.desktop]
 gtk_theme = "MacTahoe-Light-purple"
-icon_theme = "MacTahoe-purple"
+icon_theme = "MacTahoe-purple-light"
 cursor_theme = "MacTahoe-cursors"
 kvantum_theme = "MacTahoe"
 

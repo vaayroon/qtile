@@ -5,6 +5,7 @@ attributes, and loading ``widgets.py`` elsewhere in the suite applies them) and
 ``monkeypatch`` puts back whatever was there before, so no test leaks a patch.
 """
 
+import asyncio
 import inspect
 import logging
 import sys
@@ -16,6 +17,7 @@ import pytest
 pytest.importorskip("libqtile.widget.helpers.status_notifier.statusnotifier")
 
 from libqtile.widget.helpers.status_notifier.statusnotifier import (  # noqa: E402
+    StatusNotifierHost,
     StatusNotifierItem,
 )
 from src.utils import qtile_patches  # noqa: E402
@@ -219,6 +221,198 @@ def test_keeping_the_scratchpad_twice_patches_once(toggler):
     assert type(toggler).on_focus_change is patched
 
 
+# --- tray icons after a config reload ----------------------------------------
+
+
+SYMBOLIC = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><defs><style>'
+    ".ColorScheme-Text { color: #fcfcfc; }</style></defs>"
+    '<path class="ColorScheme-Text" fill="currentColor" d="M0 0h16v16H0z"/></svg>'
+)
+
+
+class _AppletItem:
+    """The D-Bus side of an applet: an icon name, a picture, or both."""
+
+    def __init__(self, name="", pixmap=(), error=None):
+        self.name, self.pixmap, self.error = name, list(pixmap), error
+
+    async def get_icon_name(self):
+        if self.error is not None:
+            raise self.error
+        return self.name
+
+    async def get_icon_theme_path(self):
+        return ""
+
+    async def get_icon_pixmap(self):
+        return self.pixmap
+
+
+@pytest.fixture
+def tray(monkeypatch, tray_item):  # noqa: ARG001  (restores the pixmap methods)
+    """A host that is already running, as a config reload finds it."""
+    monkeypatch.setattr(
+        StatusNotifierHost, "start", _unpatched(StatusNotifierHost, "start")
+    )
+    monkeypatch.setattr(
+        StatusNotifierItem, "_get_xdg_icon", lambda self, name: (self.icon_theme, name)
+    )
+    host = StatusNotifierHost()
+    host.started = True
+    host.icon_theme = "new"
+    drawn = []
+
+    def add(applet, icon=None):
+        item = StatusNotifierItem(None, "svc", icon_theme="old")
+        item.item = applet
+        item.icon = icon
+        item.last_icon_name = applet.name
+        item.images = {16: "stale"}
+        item.on_icon_changed = host.item_icon_changed
+        host.items.append(item)
+        return item
+
+    def start():
+        return host.start(on_icon_changed=drawn.append)
+
+    return SimpleNamespace(
+        add=add, start=start, reload=lambda: asyncio.run(start()), drawn=drawn
+    )
+
+
+def test_a_reload_takes_open_applets_to_the_new_icon_theme(tray):
+    # Qtile keeps the items across a reload, each with the theme it started with.
+    qtile_patches.refresh_tray_icons_on_reload()
+    item = tray.add(_AppletItem("nm-signal-75"), icon=("old", "nm-signal-75"))
+
+    tray.reload()
+
+    assert item.icon == ("new", "nm-signal-75")
+    assert item.images == {}
+    assert tray.drawn == [item]
+
+
+def test_a_reload_converts_the_pictures_again(tray):
+    # The black logo was drawn white for the dark bar; a light one wants it black.
+    qtile_patches.lighten_black_tray_pixmaps()
+    qtile_patches.refresh_tray_icons_on_reload()
+    item = tray.add(_AppletItem(pixmap=[(1, 1, _pixels((255, 0, 0, 0)))]))
+    item._pixmaps = {"Icon": {1: bytearray([255, 255, 255, 255])}}
+    qtile_patches.lighten_black_icons(on=False)
+
+    tray.reload()
+
+    assert item._pixmaps["Icon"][1] == bytearray([0, 0, 0, 255])
+
+
+def test_an_applet_that_fails_keeps_the_others_updating(tray, caplog):
+    qtile_patches.refresh_tray_icons_on_reload()
+    tray.add(_AppletItem("gone", error=RuntimeError("bus closed")))
+    item = tray.add(_AppletItem("blueman"), icon=("old", "blueman"))
+
+    with caplog.at_level(logging.WARNING, logger="libqtile"):
+        tray.reload()
+
+    assert item.icon == ("new", "blueman")
+    assert any("tray icon" in r.getMessage() for r in caplog.records)
+
+
+def test_an_applet_that_never_answers_does_not_hold_the_others(
+    tray, caplog, monkeypatch
+):
+    class Hung(_AppletItem):
+        async def get_icon_name(self):
+            await asyncio.sleep(3600)
+
+    monkeypatch.setattr(qtile_patches, "TRAY_ICON_TIMEOUT", 0.05)
+    qtile_patches.refresh_tray_icons_on_reload()
+    tray.add(Hung("hung"))
+    item = tray.add(_AppletItem("blueman"), icon=("old", "blueman"))
+
+    with caplog.at_level(logging.WARNING, logger="libqtile"):
+        asyncio.run(asyncio.wait_for(tray.start(), 2))
+
+    assert item.icon == ("new", "blueman")
+    assert any("tray icon" in r.getMessage() for r in caplog.records)
+
+
+def test_an_icon_the_new_theme_lacks_falls_back_to_qtiles(tray, monkeypatch):
+    monkeypatch.setattr(StatusNotifierItem, "_get_xdg_icon", lambda _s, _n: None)
+    qtile_patches.refresh_tray_icons_on_reload()
+    item = tray.add(_AppletItem("only-in-the-old-theme"), icon=("old", "x"))
+
+    tray.reload()
+
+    assert item.icon.name == "fallback_icon"
+
+
+@pytest.mark.usefixtures("tray")
+def test_refreshing_on_reload_twice_patches_once():
+    qtile_patches.refresh_tray_icons_on_reload()
+    patched = StatusNotifierHost.start
+
+    qtile_patches.refresh_tray_icons_on_reload()
+
+    assert StatusNotifierHost.start is patched
+
+
+@pytest.fixture
+def xdg_item(monkeypatch, tmp_path, tray_item):
+    """An item whose icon lookup finds ``SYMBOLIC`` in the given icon theme."""
+    from libqtile.images import Img
+
+    def in_theme(theme, name="app-symbolic.svg", svg=SYMBOLIC):
+        path = tmp_path / theme / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(svg)
+        monkeypatch.setattr(
+            StatusNotifierItem, "_get_xdg_icon", lambda _s, _n: Img.from_path(str(path))
+        )
+        qtile_patches.recolour_symbolic_tray_icons()
+        return tray_item._get_xdg_icon("app-symbolic").backend.bytes_img.decode()
+
+    monkeypatch.setattr(StatusNotifierItem, "symbolic_colour", "#112233", raising=False)
+    return in_theme
+
+
+def test_a_symbolic_icon_of_the_app_takes_the_colour_of_the_bar(xdg_item):
+    # Rusty Teams ships its own tray icon in white, for a dark panel.
+    svg = xdg_item("hicolor")
+
+    assert ".ColorScheme-Text { color: #112233; }" in svg
+
+
+def test_an_icon_of_the_icon_theme_keeps_its_colour(xdg_item):
+    # The theme already has one variant per bar shade.
+    assert xdg_item("MacTahoe-light") == SYMBOLIC
+
+
+def test_an_app_icon_without_the_text_class_keeps_its_colours(xdg_item):
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><path fill="#fcfcfc"/></svg>'
+
+    assert xdg_item("hicolor", svg=svg) == svg
+
+
+def test_a_symbolic_icon_keeps_its_colour_until_one_is_set(xdg_item, monkeypatch):
+    monkeypatch.setattr(StatusNotifierItem, "symbolic_colour", None)
+
+    assert xdg_item("hicolor") == SYMBOLIC
+
+
+def test_the_symbolic_colour_logs_instead_of_raising_when_qtile_moves(
+    monkeypatch, caplog
+):
+    monkeypatch.setitem(
+        sys.modules, "libqtile.widget.helpers.status_notifier.statusnotifier", None
+    )
+
+    with caplog.at_level(logging.WARNING, logger="libqtile"):
+        qtile_patches.colour_symbolic_icons("#112233")
+
+    assert any("symbolic" in r.getMessage() for r in caplog.records)
+
+
 # --- internal window kill ----------------------------------------------------
 
 
@@ -312,6 +506,8 @@ def test_apply_all_applies_every_patch(internal_class, toggler):
     assert applied == [
         "premultiply_tray_pixmaps",
         "lighten_black_tray_pixmaps",
+        "recolour_symbolic_tray_icons",
+        "refresh_tray_icons_on_reload",
         "guard_internal_kill",
         "keep_scratchpad_under_prompt",
     ]
@@ -338,6 +534,8 @@ def test_a_failing_patch_is_logged_and_the_others_still_apply(
 
     assert applied == [
         "lighten_black_tray_pixmaps",
+        "recolour_symbolic_tray_icons",
+        "refresh_tray_icons_on_reload",
         "guard_internal_kill",
         "keep_scratchpad_under_prompt",
     ]

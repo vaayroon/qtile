@@ -14,7 +14,7 @@ from utils.env import env_flag
 from utils.group_specs import GROUP_ICONS
 from utils.network import get_my_net_ip
 from utils.qtile_patches import apply_all as apply_qtile_patches
-from utils.qtile_patches import lighten_black_icons
+from utils.qtile_patches import colour_symbolic_icons, lighten_black_icons
 from utils.themes import Desktop, detail_colour, is_dark
 from widgets.island import Island
 from widgets.phone_mirror import PhoneMirrorWidget
@@ -254,9 +254,12 @@ def tray_icon_theme(
 # is drawn in white, or the bar hides it (Claude Desktop); closing a tray menu
 # no longer drops the window that reused its id (a dead view in the layouts
 # segfaults the compositor); and the GPG password prompt no longer hides an open
-# scratchpad. A patch that fails is logged, not raised.
+# scratchpad. The symbolic icons that apps install take the bar's text colour,
+# and a config reload loads the open applets' icons again, so a theme switch
+# reaches them. A patch that fails is logged, not raised.
 apply_qtile_patches()
 lighten_black_icons(on=is_dark(palette.bg))
+colour_symbolic_icons(palette.text)
 
 
 def init_widgets_list(*, include_tray: bool) -> list[Any]:

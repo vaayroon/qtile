@@ -427,6 +427,16 @@ def test_a_light_bar_keeps_black_tray_icons(light_widgets):
     assert tray.icon_theme == "Tela-light"
 
 
+def test_symbolic_tray_icons_take_the_text_colour_of_the_bar(light_widgets):
+    from libqtile.widget.helpers.status_notifier.statusnotifier import (
+        StatusNotifierItem,
+    )
+
+    _tray(light_widgets)
+
+    assert StatusNotifierItem.symbolic_colour == light_widgets.palette.text
+
+
 def test_tray_opens_the_applet_menus_on_right_click(widgets_module):
     # Qtile's own StatusNotifier has no menus, and most applets (nm-applet,
     # pasystray, udiskie) only offer one. qtile-extras draws them.

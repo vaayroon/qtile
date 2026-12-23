@@ -90,7 +90,7 @@ def test_mactahoe_themes_offer_light_and_dark_with_their_accent(
     ("key", "mode", "gtk", "icons", "kvantum"),
     [
         ("tahoe", "dark", "MacTahoe-Dark", "MacTahoe-dark", "MacTahoeDark"),
-        ("tahoe", "light", "MacTahoe-Light", "MacTahoe", "MacTahoe"),
+        ("tahoe", "light", "MacTahoe-Light", "MacTahoe-light", "MacTahoe"),
         (
             "tahoe-purple",
             "dark",
@@ -102,7 +102,7 @@ def test_mactahoe_themes_offer_light_and_dark_with_their_accent(
             "tahoe-purple",
             "light",
             "MacTahoe-Light-purple",
-            "MacTahoe-purple",
+            "MacTahoe-purple-light",
             "MacTahoe",
         ),
         (
@@ -112,7 +112,13 @@ def test_mactahoe_themes_offer_light_and_dark_with_their_accent(
             "MacTahoe-nord-dark",
             "MacTahoeDark",
         ),
-        ("nord", "light", "MacTahoe-Light-blue-nord", "MacTahoe-nord", "MacTahoe"),
+        (
+            "nord",
+            "light",
+            "MacTahoe-Light-blue-nord",
+            "MacTahoe-nord-light",
+            "MacTahoe",
+        ),
     ],
 )
 def test_mactahoe_themes_name_their_desktop_themes(
