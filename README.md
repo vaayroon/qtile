@@ -249,13 +249,13 @@ Widgets that depend on hardware, an external tool or a personal preference can b
 
 Values are case-insensitive: `1`, `true`, `yes`, `on` enable a widget and `0`, `false`, `no`, `off` disable it. An empty value uses the default. Any other value also uses the default and logs `env: QTILE_WIDGET_...=... is not a boolean` to `qtile.log`.
 
-### Island
-
-The bar of the primary monitor has a pill in its centre with the title and artist of what plays. It follows every MPRIS player (browsers, Spotify, VLC and others) and shows the one that started last. When nothing plays, or the player is paused, it shrinks to a dot. It moves with `QTILE_PRIMARY_MONITOR` when you reload the config, and uses the theme's colours.
-
 A config reload (`mod + Shift + r`) reads `.env` again, so changing a value applies at once. Deleting a line does not: the old value stays in Qtile's environment until you log out. To turn a widget back on, set it to `true` rather than deleting its line.
 
 Each value has its MacTahoe icon before it, and a disabled widget takes its icon with it. The workspaces, window name, memory, network, clock, current layout and system tray are always shown.
+
+### Island
+
+The bar of the primary monitor has a pill in its centre with the title and artist of what plays. It follows every MPRIS player (browsers, Spotify, VLC and others) and shows the one that started last. When nothing plays, or the player is paused, it shrinks to a dot. It moves with `QTILE_PRIMARY_MONITOR` when you reload the config, and uses the theme's colours.
 
 ### Themes
 

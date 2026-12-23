@@ -32,6 +32,8 @@ class FakeBus:
         self.handler = None
         self.calls = []
         self.disconnected = False
+        # Runs once a player was asked, before its answer is read.
+        self.before_reply = None
 
     def add_message_handler(self, handler):
         self.handler = handler
@@ -54,8 +56,14 @@ class FakeBus:
 
         if message.member == "ListNames":
             return reply("as", [["org.other", *self.players]])
+        if message.member == "GetNameOwner":
+            return reply("s", [self.players[message.body[0]][0]])
         if message.member == "GetAll":
-            owner, properties = self.players[message.destination]
+            owner, properties = next(
+                p for p in self.players.values() if p[0] == message.destination
+            )
+            if self.before_reply is not None:
+                self.before_reply()
             if properties is None:
                 return reply(kind=MessageType.ERROR)
             return reply("a{sv}", [properties], sender=owner)
@@ -237,6 +245,56 @@ async def test_a_player_that_answers_with_an_error_is_left_out():
     watcher, _ = await _started(bus)
 
     assert watcher.current().title == "Nightcall"
+
+
+async def test_a_player_that_was_not_ready_is_found_by_its_next_signal():
+    bus = FakeBus({PREFIX + "slow": (":1.4", None)})
+    watcher, _ = await _started(bus)
+    assert watcher.current() is None
+
+    bus.players[PREFIX + "slow"] = (":1.4", _props())
+    bus.change(":1.4", {"PlaybackStatus": Variant("s", "Playing")})
+    await _settle()
+
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+
+
+async def test_a_change_during_the_first_read_is_not_lost():
+    bus = FakeBus({PREFIX + "vlc": (":1.5", _props())})
+
+    def next_song():
+        bus.before_reply = None
+        bus.players[PREFIX + "vlc"] = (":1.5", _props(title="Odd Look"))
+        bus.change(":1.5", {"Metadata": _props(title="Odd Look")["Metadata"]})
+
+    bus.before_reply = next_song
+    watcher, _ = await _started(bus)
+
+    assert watcher.current().title == "Odd Look"
+
+
+async def test_a_player_that_closes_while_it_is_read_does_not_stay():
+    bus = FakeBus({PREFIX + "vlc": (":1.5", _props())})
+    bus.before_reply = lambda: bus.owner_changed(PREFIX + "vlc", ":1.5", "")
+    watcher, _ = await _started(bus)
+
+    assert watcher.current() is None
+
+
+async def test_a_player_with_two_names_stays_until_it_drops_both():
+    # VLC takes a second name of its own, vlc.instance1234.
+    bus = FakeBus(
+        {
+            PREFIX + "vlc": (":1.5", _props()),
+            PREFIX + "vlc.instance1": (":1.5", _props()),
+        }
+    )
+    watcher, _ = await _started(bus)
+
+    bus.owner_changed(PREFIX + "vlc.instance1", ":1.5", "")
+    assert watcher.current() is not None
+    bus.owner_changed(PREFIX + "vlc", ":1.5", "")
+    assert watcher.current() is None
 
 
 async def test_stop_leaves_the_bus():

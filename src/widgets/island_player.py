@@ -25,6 +25,8 @@ PREFIX = "org.mpris.MediaPlayer2."
 PROXY = PREFIX + "playerctld"
 # A player that hangs must not hold back the others.
 CALL_TIMEOUT = 5
+# Tries to read a player that keeps changing meanwhile.
+_READS = 3
 
 _RULES = (
     f"type='signal',sender='{DBUS}',interface='{DBUS}',"
@@ -46,6 +48,8 @@ class _State:
     properties: dict[str, Any] = field(default_factory=dict)
     # When it last started to play, as a count; the highest one wins.
     started: int = 0
+    # Signals merged so far: a reply asked for before one is out of date.
+    changes: int = 0
 
     @property
     def status(self) -> str:
@@ -89,7 +93,10 @@ class PlayerWatcher:
         self._connect = connect
         self._bus: Any = None
         self._stopped = False
-        # By the player's unique bus name, which is what signals carry.
+        # The unique bus name behind each player's name. Signals carry the
+        # unique one, and a player may own several names (VLC does).
+        self._owners: dict[str, str] = {}
+        # By unique bus name.
         self._states: dict[str, _State] = {}
         self._count = 0
         self._tasks: set[asyncio.Task[None]] = set()
@@ -116,7 +123,7 @@ class PlayerWatcher:
             await self._call(DBUS, "/org/freedesktop/DBus", DBUS, "AddMatch", rule)
         reply = await self._call(DBUS, "/org/freedesktop/DBus", DBUS, "ListNames")
         names = reply.body[0] if reply is not None else []
-        await asyncio.gather(*(self._read(name) for name in names if _is_player(name)))
+        await asyncio.gather(*(self._find(name) for name in names if _is_player(name)))
 
     def stop(self) -> None:
         self._stopped = True
@@ -150,22 +157,46 @@ class PlayerWatcher:
             return None
         return reply  # type: ignore[no-any-return]
 
-    async def _read(self, name: str) -> None:
-        """Ask a player for its whole state."""
-        reply = await self._call(name, PATH, PROPERTIES, "GetAll", PLAYER)
-        if reply is None or self._stopped:
-            return
-        self._states.setdefault(reply.sender, _State(name))
-        self._merge(reply.sender, reply.body[0])
+    async def _find(self, name: str) -> None:
+        """Follow a player that was there before the watcher."""
+        reply = await self._call(
+            DBUS, "/org/freedesktop/DBus", DBUS, "GetNameOwner", name
+        )
+        if reply is not None:
+            self._owners[name] = reply.body[0]
+            await self._read(reply.body[0])
+
+    async def _read(self, owner: str) -> None:
+        """Ask a player for its whole state.
+
+        One that fails to answer is asked again at its next signal.
+        """
+        for _ in range(_READS):
+            changes = self._changes(owner)
+            reply = await self._call(owner, PATH, PROPERTIES, "GetAll", PLAYER)
+            if reply is None or owner not in self._owners.values():
+                return
+            if changes == self._changes(owner):
+                self._merge(owner, reply.body[0])
+                return
+            # A signal arrived meanwhile, so this answer may be older than it.
+
+    def _changes(self, owner: str) -> int:
+        state = self._states.get(owner)
+        return state.changes if state is not None else 0
 
     def _merge(self, owner: str, changed: dict[str, Any]) -> None:
-        state = self._states[owner]
         known = {
             k: v for k, v in changed.items() if k in ("PlaybackStatus", "Metadata")
         }
         if not known:
             return
+        state = self._states.get(owner)
+        if state is None:
+            name = next(name for name, own in self._owners.items() if own == owner)
+            state = self._states[owner] = _State(name)
         before = state.status
+        state.changes += 1
         state.properties.update({k: getattr(v, "value", v) for k, v in known.items()})
         if state.status == "Playing" and before != "Playing":
             self._count += 1
@@ -176,21 +207,28 @@ class PlayerWatcher:
         if message.message_type is not MessageType.SIGNAL:
             return
         if message.member == "NameOwnerChanged":
-            name, old, new = message.body
-            if not _is_player(name):
-                return
-            if old and self._states.pop(old, None) is not None:
-                self._on_change()
-            if new:
-                self._spawn(self._read(name))
+            name, _old, new = message.body
+            if _is_player(name):
+                self._name_moved(name, new)
         elif message.member == "PropertiesChanged":
-            state = self._states.get(message.sender)
             interface, changed, invalidated = message.body
-            if state is None or interface != PLAYER:
+            owner = message.sender
+            if interface != PLAYER or owner not in self._owners.values():
                 return
-            self._merge(message.sender, changed)
-            if "Metadata" in invalidated or "PlaybackStatus" in invalidated:
-                self._spawn(self._read(state.name))
+            unread = owner not in self._states
+            self._merge(owner, changed)
+            if unread or {"Metadata", "PlaybackStatus"} & set(invalidated):
+                self._spawn(self._read(owner))
+
+    def _name_moved(self, name: str, new: str) -> None:
+        old = self._owners.pop(name, None)
+        if new:
+            self._owners[name] = new
+            self._spawn(self._read(new))
+        if old is None or old in self._owners.values():
+            return
+        if self._states.pop(old, None) is not None:
+            self._on_change()
 
     def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
         task = asyncio.create_task(work)
