@@ -4,7 +4,9 @@ from types import SimpleNamespace
 
 import cairocffi
 import pytest
+from libqtile.images import Img
 from src.utils.themes import contrast, detail_colour, load_themes, theme_dirs
+from src.widgets import island as island_module
 from src.widgets.island import Island, share_width
 from src.widgets.island_inbox import Notice
 from src.widgets.island_player import Player
@@ -59,9 +61,22 @@ class FakeBar:
         self.draws += 1
 
 
+RED = b"""<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+<path fill="#ff0000" d="M0 0h8v8H0z"/></svg>"""
+
+
 @pytest.fixture
-def island():
-    widget = Island(surface="#112233", text="#ffffff", detail="#aaaaaa")
+def island(monkeypatch):
+    def app_icon(app, theme, size):
+        icon = Img(RED) if app == "brave" and theme == "Icons" else None
+        if icon is not None:
+            icon.resize(height=size)
+        return icon
+
+    monkeypatch.setattr(island_module, "app_icon", app_icon)
+    widget = Island(
+        surface="#112233", text="#ffffff", detail="#aaaaaa", icon_theme="Icons"
+    )
     widget.drawer = FakeDrawer()
     widget.bar = FakeBar()
     widget.offsetx = widget.offsety = 0
@@ -124,7 +139,7 @@ def test_the_bars_own_padding_leaves_the_text_inside_the_pill(island):
     island.draw()
 
     x, _y = next(t.drawn for t in island.drawer.layouts if t.drawn)
-    assert x == island.margin + 12
+    assert x == island.margin + 12 + 18 + island.gap
 
 
 @pytest.mark.parametrize("player", [None, Player("Song", "Artist", False)])
@@ -191,7 +206,7 @@ def test_a_volume_change_takes_the_pill(island, volume, text, icon):
 def test_the_song_is_back_after_two_seconds(island):
     _play(island, Player("Song", "Artist", True))
     island.show_volume(Volume(50, False))
-    (timer,) = island.timers
+    timer = island.timers[-1]
     assert timer.delay == 2
 
     timer.call()
@@ -221,7 +236,7 @@ def test_a_new_song_waits_for_the_volume_to_go(island):
     _play(island, Player("Song", "Artist", True))
     assert _drawn(island) == ["50%"]
 
-    island.timers[-1].call()
+    island.timers[0].call()
     assert _drawn(island) == ["Song", "Artist"]
 
 
@@ -273,6 +288,98 @@ def test_the_texts_read_well_on_the_pill_in_every_theme():
             # Classic's grey is too dim on its surface; the others keep theirs.
             expected = palette.text if theme.key == "classic" else palette.muted
             assert detail == expected, where
+
+
+# --- the song's name, for a moment --------------------------------------------
+
+
+def _pixel(island, x):
+    island.drawer.surface.flush()
+    data = island.drawer.surface.get_data()
+    start = 16 * island.drawer.surface.get_stride() + 4 * int(x)
+    blue, green, red, _alpha = bytes(data[start : start + 4])
+    return red, green, blue
+
+
+def _name_ends(island):
+    timer = next(t for t in reversed(island.timers) if t.delay == 3)
+    assert not timer.cancelled
+    timer.call()
+
+
+def test_after_three_seconds_only_the_app_icon_and_the_wave_stay(island):
+    _play(island, Player("Song", "Artist", True, "brave"))
+    wide = island.calculate_length()
+
+    _name_ends(island)
+
+    assert _drawn(island) == []
+    assert island.calculate_length() < wide
+    assert _pixel(island, island.margin + 12 + 9) == (255, 0, 0)
+
+
+def test_an_app_without_an_icon_gets_a_note(island, monkeypatch):
+    painted = []
+    monkeypatch.setattr(
+        island_module, "paint_icon", lambda _ctx, svg, *_a: painted.append(svg)
+    )
+    _play(island, Player("Song", "Artist", True, "unknown"))
+    _name_ends(island)
+
+    island.draw()
+
+    assert painted == [island_module.load_svg("emblem-music")]
+
+
+def test_the_next_song_is_named_again(island):
+    _play(island, Player("Song", "Artist", True))
+    _name_ends(island)
+
+    _play(island, Player("Other", "Artist", True))
+    assert _drawn(island) == ["Other", "Artist"]
+    _name_ends(island)
+    # Two songs may share a title.
+    _play(island, Player("Other", "Someone", True))
+    assert _drawn(island) == ["Other", "Someone"]
+
+
+def test_a_song_that_goes_on_after_a_pause_is_not_named_again(island):
+    _play(island, Player("Song", "Artist", True))
+    _name_ends(island)
+    _play(island, Player("Song", "Artist", False))
+    _play(island, Player("Song", "Artist", True))
+
+    assert _drawn(island) == []
+    assert island.calculate_length() > island.idle_width
+
+
+def test_an_artist_that_arrives_late_does_not_start_the_time_again(island):
+    # Browsers send the title first.
+    _play(island, Player("Song", "", True))
+    _play(island, Player("Song", "Artist", True))
+    assert _drawn(island) == ["Song", "Artist"]
+    assert len(island.timers) == 1
+
+    _name_ends(island)
+    _play(island, Player("Song", "", True))
+    _play(island, Player("Song", "Artist", True))
+    assert _drawn(island) == []
+
+
+def test_a_quick_skip_starts_the_time_again(island):
+    _play(island, Player("Song", "Artist", True))
+    _play(island, Player("Other", "Artist", True))
+
+    assert [bool(t.cancelled) for t in island.timers] == [True, False]
+
+
+def test_a_reload_does_not_name_the_song_again(island):
+    # Every theme change reloads; the song's state outlives the widget.
+    island.song.update(title="Song", artist="Artist")
+
+    _play(island, Player("Song", "Artist", True))
+
+    assert _drawn(island) == []
 
 
 # --- the card and the theme --------------------------------------------------
@@ -374,6 +481,15 @@ def test_the_bell_takes_the_place_of_the_dot(island):
     assert _drawn(island) == ["3"]
     _receive(island, 0)
     assert _drawn(island) == []
+
+
+def test_the_bell_goes_after_the_icon_too(island):
+    _play(island, Player("Song", "Artist", True, "brave"))
+    _name_ends(island)
+    alone = island.calculate_length()
+    _receive(island, 3)
+    assert _drawn(island) == ["3"]
+    assert island.calculate_length() > alone
 
 
 def test_the_bell_goes_after_the_song(island):

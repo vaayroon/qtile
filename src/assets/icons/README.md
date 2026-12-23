@@ -15,6 +15,7 @@ A file named after a link in the theme holds the file the link points to:
 | `avatar-default-symbolic.svg` | `src/status/symbolic/avatar-default-symbolic.svg` |
 | `computer-laptop-symbolic.svg` | `src/devices/symbolic/laptop-symbolic.svg` |
 | `dark-mode-symbolic.svg` | `src/actions/symbolic/dark-mode-symbolic.svg` |
+| `emblem-music-symbolic.svg` | `src/emblems/symbolic/emblem-music-symbolic.svg` |
 | `media-playback-pause-symbolic.svg` | `src/actions/symbolic/media-playback-pause-symbolic.svg` |
 | `media-playback-start-symbolic.svg` | `src/actions/symbolic/media-playback-start-symbolic.svg` |
 | `media-skip-backward-symbolic.svg` | `src/actions/symbolic/media-skip-backward-symbolic.svg` |

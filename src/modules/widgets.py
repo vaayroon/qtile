@@ -202,6 +202,7 @@ def _island() -> list[Any]:
             text=palette.text,
             detail=detail_colour(palette),
             accent=palette.accent,
+            icon_theme=tray_icon_theme(desktop, palette.bg),
             theme=theme.theme.name if theme is not None else "",
             mode=theme.mode if theme is not None else "",
             modes=theme.theme.modes if theme is not None else (),
@@ -284,7 +285,8 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
         widget.Chord(
             padding=8, foreground=palette.prompt_text, background=palette.surface
         ),
-        widget.WindowName(foreground=palette.title, padding=20),
+        # Only the title: Qtile's default adds a "V " to a floating window's.
+        widget.WindowName(foreground=palette.title, padding=20, format="{name}"),
         *(_island() if include_tray and enabled["island"] else []),
         *_stats(enabled),
         _clock(),

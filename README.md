@@ -256,7 +256,7 @@ Each value has its MacTahoe icon before it, and a disabled widget takes its icon
 
 ### Island
 
-The bar of the primary monitor has a pill in its centre with the title and artist of what plays. It follows every MPRIS player (browsers, Spotify, VLC and others) and shows the one that started last. When nothing plays, or the player is paused, it shrinks to a dot. A change of volume or mute takes the pill for two seconds, whether it comes from the keys, the tray or `pavucontrol`; it follows the default output.
+The bar of the primary monitor has a pill in its centre for what is going on; the window name on its left says where you are. While something plays, the pill has the icon of the app and a small wave. Each new song shows its title and artist for three seconds. It follows every MPRIS player (browsers, Spotify, VLC and others) and shows the one that started last; an app without an icon in the icon theme gets a note. When nothing plays, or the player is paused, it shrinks to a dot. A change of volume or mute takes the pill for two seconds, whether it comes from the keys, the tray or `pavucontrol`; it follows the default output.
 
 A click on the pill opens a card under it, and another click closes it. The card has the song, previous, play or pause, next, and two buttons for the desktop theme: light or dark (only when the theme has both) and the next theme. Changing the theme closes the card, and the pill names the new one for two seconds. The card never takes the keyboard, so an open scratchpad stays open.
 

@@ -5,6 +5,7 @@ screenshot shows that the command arrived.
 """
 
 import asyncio
+import os
 import sys
 from typing import Annotated
 
@@ -80,7 +81,9 @@ async def main(title: str, artist: str) -> None:
     bus = await MessageBus().connect()
     bus.export(PATH, Root())
     bus.export(PATH, Player(title, artist))
-    await bus.request_name("org.mpris.MediaPlayer2.fake")
+    # The island finds the app's icon by this name.
+    app = os.environ.get("HEADLESS_PLAYER", "fake")
+    await bus.request_name(f"org.mpris.MediaPlayer2.{app}")
     print("ready", flush=True)
     await bus.wait_for_disconnect()
 
