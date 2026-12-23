@@ -146,6 +146,12 @@ def contrast(a: str, b: str) -> float:
     return (high + 0.05) / (low + 0.05)
 
 
+def detail_colour(palette: Palette) -> str:
+    """Secondary text on ``surface``: muted, or text where muted is too dim."""
+    readable = contrast(palette.muted, palette.surface) >= 4.5
+    return palette.muted if readable else palette.text
+
+
 def is_dark(colour: str) -> bool:
     """Whether white reads better than black on ``colour``."""
     return contrast(colour, "#FFFFFF") > contrast(colour, "#000000")
@@ -423,7 +429,13 @@ def active_style() -> tuple[Palette, Desktop | None, Wallpaper | None]:
     Never raises; with no usable theme it is the classic palette and nothing
     else.
     """
-    chosen = _active()
+    return style_of(active_theme())
+
+
+def style_of(
+    chosen: Resolved | None,
+) -> tuple[Palette, Desktop | None, Wallpaper | None]:
+    """What ``active_style`` gives, for an already read theme."""
     if chosen is None:
         return CLASSIC, None, None
     return (
@@ -433,7 +445,7 @@ def active_style() -> tuple[Palette, Desktop | None, Wallpaper | None]:
     )
 
 
-def _active() -> Resolved | None:
+def active_theme() -> Resolved | None:
     """The saved theme and mode, or None for the classic palette. Never raises."""
     try:
         dirs = theme_dirs()

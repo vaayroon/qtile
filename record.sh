@@ -45,7 +45,8 @@ fi
 rm -f "$pid_file"
 
 # Shown during the selection, so that it is gone from the video.
-notify -t 2000 "Recording" "Select a region. Press the same keys again to stop."
+# -e: nothing to act on later, so the island does not keep it as pending.
+notify -e -t 2000 "Recording" "Select a region. Press the same keys again to stop."
 # Escape in slurp cancels the selection: nothing to record.
 geometry=$(slurp) || exit 0
 
@@ -78,7 +79,11 @@ fi
 
 exec 9>&-
 if printf '%s' "$file" | wl-copy; then
-    notify "$title" "$file (path copied)"
+    if [ "$title" = "Recording saved" ]; then
+        notify -e "$title" "$file (path copied)"
+    else
+        notify "$title" "$file (path copied)"
+    fi
 else
     notify "$title" "$file (path not copied)"
 fi

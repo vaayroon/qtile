@@ -1,5 +1,6 @@
 import os
 import socket
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -8,13 +9,14 @@ from libqtile import qtile as _qtile_raw
 from libqtile import widget
 from qtile_extras.widget import StatusNotifier
 
-from settings import desktop, palette, popup_terminal
+from settings import desktop, palette, popup_terminal, theme
 from utils.env import env_flag
 from utils.group_specs import GROUP_ICONS
 from utils.network import get_my_net_ip
 from utils.qtile_patches import apply_all as apply_qtile_patches
 from utils.qtile_patches import lighten_black_icons
-from utils.themes import Desktop, is_dark
+from utils.themes import Desktop, detail_colour, is_dark
+from widgets.island import Island
 from widgets.phone_mirror import PhoneMirrorWidget
 from widgets.symbolic_icon import SymbolicIcon
 from widgets.workspaces import Workspaces
@@ -36,7 +38,11 @@ WIDGET_TOGGLES: dict[str, str] = {
     "thermal": "QTILE_WIDGET_THERMAL",
     "nvidia": "QTILE_WIDGET_NVIDIA",
     "phone_mirror": "QTILE_WIDGET_PHONE_MIRROR",
+    "island": "QTILE_WIDGET_ISLAND",
 }
+
+# Switches the desktop theme everywhere and reloads Qtile.
+THEME_TOOL = Path(__file__).resolve().parents[2] / "tools" / "theme.py"
 
 # Space between one value and the next icon, and the icon size.
 STAT_GAP = 10
@@ -184,6 +190,28 @@ def _stats(enabled: dict[str, bool]) -> list[Any]:
     return widgets
 
 
+def _island() -> list[Any]:
+    """The island, centred: Qtile centres what sits between two stretches.
+
+    The window name is the stretch on its left.
+    """
+    return [
+        Island(
+            surface=palette.surface,
+            line=palette.line,
+            text=palette.text,
+            detail=detail_colour(palette),
+            accent=palette.accent,
+            theme=theme.theme.name if theme is not None else "",
+            mode=theme.mode if theme is not None else "",
+            modes=theme.theme.modes if theme is not None else (),
+            next_theme=[sys.executable, str(THEME_TOOL), "next"],
+            toggle_mode=[sys.executable, str(THEME_TOOL), "mode", "toggle"],
+        ),
+        widget.Spacer(),
+    ]
+
+
 # Applets such as pasystray, nm-applet and udiskie send an icon name, which the
 # tray looks up with pyxdg in its icon theme. The theme's own icons come first;
 # without them, Tela-dark (light icons) or Tela-light (dark icons) by the bar:
@@ -232,6 +260,8 @@ lighten_black_icons(on=is_dark(palette.bg))
 
 
 def init_widgets_list(*, include_tray: bool) -> list[Any]:
+    """A bar's widgets; the primary bar, the one with the tray, has the island."""
+    enabled = enabled_widgets()
     widgets_list = [
         Workspaces(
             icons=GROUP_ICONS,
@@ -252,7 +282,8 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
             padding=8, foreground=palette.prompt_text, background=palette.surface
         ),
         widget.WindowName(foreground=palette.title, padding=20),
-        *_stats(enabled_widgets()),
+        *(_island() if include_tray and enabled["island"] else []),
+        *_stats(enabled),
         _clock(),
         _icon("view-grid", space_before=0),
         widget.CurrentLayout(foreground=palette.muted, padding=2),

@@ -185,8 +185,10 @@ def test_the_second_press_stops_and_saves_the_recording(sandbox: Sandbox) -> Non
     assert sandbox.video.read_text() == "VIDEO h264_nvenc"
     assert sandbox.copied() == str(sandbox.video)
     assert sandbox.lines("notify-send")[-1] == (
-        f"Recording saved {sandbox.video} (path copied)"
+        f"-e Recording saved {sandbox.video} (path copied)"
     )
+    # Transient too: the island keeps no pending notice of a good recording.
+    assert all(line.startswith("-e ") for line in sandbox.lines("notify-send"))
     assert sandbox.lines("xdg-user-dir") == ["VIDEOS"]
     # The second press stops: it never opens another selection.
     assert len(sandbox.lines("slurp")) == 1

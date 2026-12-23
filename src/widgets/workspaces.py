@@ -6,7 +6,6 @@ other group is a small chip, in the accent colour when one of its windows
 asks for attention. A click on a cell shows that group on this screen.
 """
 
-import math
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, NamedTuple
 
@@ -15,6 +14,7 @@ from libqtile.log_utils import logger
 from libqtile.utils import rgb
 from libqtile.widget import base
 
+from .shapes import rounded_rect
 from .symbolic_icon import load_svg, paint_icon
 
 FOCUS = "focus"
@@ -84,16 +84,6 @@ def group_at(cells: Sequence[Cell], x: float) -> int | None:
     return None
 
 
-def _rounded_rect(ctx: Any, x: float, y: float, w: float, h: float, r: float) -> None:
-    r = min(r, w / 2, h / 2)
-    ctx.new_sub_path()
-    ctx.arc(x + w - r, y + r, r, -math.pi / 2, 0)
-    ctx.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
-    ctx.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
-    ctx.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
-    ctx.close_path()
-
-
 def paint_cells(
     ctx: Any,
     cells: Sequence[Cell],
@@ -109,7 +99,7 @@ def paint_cells(
             if cell.kind == FOCUS:
                 top = (height - geometry.cell_height) / 2
                 ctx.set_source_rgba(*rgb(colours.accent))
-                _rounded_rect(
+                rounded_rect(
                     ctx,
                     cell.x,
                     top,
@@ -132,7 +122,7 @@ def paint_cells(
         else:
             colour = colours.accent if cell.kind == ALERT else colours.muted
             ctx.set_source_rgba(*rgb(colour))
-            _rounded_rect(
+            rounded_rect(
                 ctx,
                 cell.x + (cell.width - geometry.chip_width) / 2,
                 (height - geometry.chip_height) / 2,

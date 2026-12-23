@@ -128,6 +128,22 @@ CHECK_ONLY=1 ./test-nested.sh          # validate only, do not launch (no X need
 
 The script needs `.venv/bin/qtile` with the Wayland backend (run `./install.sh` first) and an X display (`DISPLAY`). It unsets `WAYLAND_DISPLAY`, so wlroots never looks for its wayland backend. Super shortcuts may not reach the nested session while the host window manager grabs Super.
 
+### Take a screenshot without a session
+
+`tools/headless-shot.sh` runs the config in a headless Qtile and saves what it draws. It uses a copy of the repo with its own HOME, XDG directories and D-Bus session, so your session, files and `.env` stay out of it. It needs `grim` and `wlr-randr`.
+
+```bash
+tools/headless-shot.sh out.png                        # the working tree, one monitor
+tools/headless-shot.sh -r main -n 3 out.png           # another git ref, three monitors
+tools/headless-shot.sh -t tahoe -m light out.png      # a theme and mode
+tools/headless-shot.sh -s "Nightcall/Kavinsky" out.png  # with a song playing
+tools/headless-shot.sh -a -c "pamixer --decrease 30; sleep 1" out.png  # a volume change
+# Change the primary monitor and reload; also saves out-before.png.
+tools/headless-shot.sh -n 2 -E QTILE_PRIMARY_MONITOR=HEADLESS-2 out.png
+```
+
+The monitors are named `HEADLESS-1`, `HEADLESS-2` and so on. Widgets that need the network, a sensor or a phone are off; `-e QTILE_WIDGET_CRYPTO=1` turns one on. At the end the script prints the warnings and errors Qtile logged. It cannot show NVIDIA rendering problems, because it draws in software.
+
 ### Upgrading from a pip-based install
 
 If your clone's `.venv` was created by an older `install.sh` (pip and
@@ -230,12 +246,23 @@ Widgets that depend on hardware, an external tool or a personal preference can b
 | `QTILE_WIDGET_THERMAL` | `true` | CPU temperature and its icon (`ThermalSensor`, reads the AMD `Tctl` sensor via `lm-sensors`). |
 | `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature and its icon (`NvidiaSensors`, needs `nvidia-smi`). |
 | `QTILE_WIDGET_PHONE_MIRROR` | `true` | The [phone mirror widget](#phone-mirror-widget). |
+| `QTILE_WIDGET_ISLAND` | `true` | The [island](#island) on the primary monitor's bar. |
 
 Values are case-insensitive: `1`, `true`, `yes`, `on` enable a widget and `0`, `false`, `no`, `off` disable it. An empty value uses the default. Any other value also uses the default and logs `env: QTILE_WIDGET_...=... is not a boolean` to `qtile.log`.
 
 A config reload (`mod + Shift + r`) reads `.env` again, so changing a value applies at once. Deleting a line does not: the old value stays in Qtile's environment until you log out. To turn a widget back on, set it to `true` rather than deleting its line.
 
 Each value has its MacTahoe icon before it, and a disabled widget takes its icon with it. The workspaces, window name, memory, network, clock, current layout and system tray are always shown.
+
+### Island
+
+The bar of the primary monitor has a pill in its centre with the title and artist of what plays. It follows every MPRIS player (browsers, Spotify, VLC and others) and shows the one that started last. When nothing plays, or the player is paused, it shrinks to a dot. A change of volume or mute takes the pill for two seconds, whether it comes from the keys, the tray or `pavucontrol`; it follows the default output.
+
+A click on the pill opens a card under it, and another click closes it. The card has the song, previous, play or pause, next, and two buttons for the desktop theme: light or dark (only when the theme has both) and the next theme. Changing the theme closes the card, and the pill names the new one for two seconds. The card never takes the keyboard, so an open scratchpad stays open.
+
+mako shows the notifications; the island keeps the ones you missed. One that expires untouched adds to a bell with a number in the pill, and the card lists them, newest first, with the app and the title. Each has a cross, and "Clear all" empties the list. It leaves out the ones you dismissed, the ones the app withdrew, low urgency ones and those sent as transient (`notify-send -e`). The text of a notification is never kept, and the list is lost when you log out.
+
+The pill moves with `QTILE_PRIMARY_MONITOR` when you reload the config, and uses the theme's colours.
 
 ### Themes
 
@@ -261,6 +288,7 @@ Qtile reads the choice from `~/.local/state/qtile/theme.json` (`$XDG_STATE_HOME/
 ```bash
 .venv/bin/python tools/theme.py list              # * marks the current theme
 .venv/bin/python tools/theme.py set tahoe light   # without a mode it keeps the current one
+.venv/bin/python tools/theme.py next              # the next one in the list, same mode if it has it
 .venv/bin/python tools/theme.py mode toggle       # or: mode light, mode dark
 .venv/bin/python tools/theme.py --dry-run set nord   # print what would change
 ```
@@ -654,7 +682,7 @@ Both rewrite only launchers that changed, remove the ones they wrote for entries
 
 ## The status bar
 
-Left to right, the bar shows: group box → window name → available updates → BTC/EUR ticker → CPU & GPU temps → memory → network → **phone mirror** → clock → current layout → system tray (primary monitor only). The updates, ticker, temperature and phone mirror widgets can be switched off in `.env`; see [Bar widgets](#bar-widgets).
+Left to right, the bar shows: group box → window name → [island](#island) (primary monitor only) → available updates → BTC/EUR ticker → CPU & GPU temps → memory → network → **phone mirror** → clock → current layout → system tray (primary monitor only). The updates, ticker, temperature and phone mirror widgets can be switched off in `.env`; see [Bar widgets](#bar-widgets).
 
 ### Phone mirror widget
 
@@ -958,14 +986,14 @@ src/
 ├── config.py        # Qtile entry point — assembles everything
 ├── settings.py      # Mod key, terminal, palette, fonts, layout theme
 ├── modules/         # groups · hooks · keys · layouts · mouse · screens · widgets
-├── widgets/         # Custom widgets (PhoneMirrorWidget)
+├── widgets/         # Custom widgets (PhoneMirrorWidget, Workspaces, Island)
 ├── assets/          # scratchpad/ — kitty.conf and the rofi/script toggle script
 └── utils/           # cheatsheet · desktop_entries · launchers · network · palette (colours by role) · themes (theme files, saved choice) · scratchpads · scratchpad_size · startup · system · toml_registry helpers
 scratchpads.toml     # Scratchpad registry (personal overrides go in scratchpads.local.toml, gitignored)
 launchers.toml       # App launcher registry (personal launchers go in launchers.local.toml, gitignored)
 themes/              # Theme files: classic (default), tahoe, tahoe-purple, nord (personal themes go in themes.local/, gitignored)
 .github/             # CI workflow (workflows/ci.yml) and Dependabot config
-tools/               # build_wayland_ffi.py (Qtile Wayland backend, run by install.sh) · check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers)
+tools/               # build_wayland_ffi.py (Qtile Wayland backend, run by install.sh) · check_junit.py (CI gate on test count and skips) · generate_keybindings.py (README keybinding tables) · generate_scratchpad_desktops.py (rofi launchers) · headless-shot.sh (screenshot of the config in an isolated Qtile)
 .pre-commit-config.yaml  # Local hooks (ruff, uv lock --check, mypy)
 pyproject.toml       # Project metadata + dependency declarations (source of truth)
 uv.lock              # Generated uv lock file (exact versions of every package)

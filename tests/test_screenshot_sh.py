@@ -268,7 +268,7 @@ def test_without_satty_the_capture_is_saved_and_copied(
     assert sandbox.args("grim") == f"{grim_prefix}{saved}"
     assert sandbox.args("wl-copy") == "--type image/png"
     assert sandbox.stdin("wl-copy") == "IMAGE"
-    assert sandbox.args("notify-send") == f"Screenshot saved {saved} (copied)"
+    assert sandbox.args("notify-send") == f"-e Screenshot saved {saved} (copied)"
 
 
 def test_without_satty_a_failed_copy_is_announced(sandbox: Sandbox) -> None:

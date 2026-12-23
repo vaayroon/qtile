@@ -1,0 +1,3 @@
+#!/bin/sh
+# tools/theme.py finds no .venv in the copy of the repo, and runs `qtile` by name.
+exec "$QTILE" "$@"

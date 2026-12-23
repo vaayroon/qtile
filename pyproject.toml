@@ -17,6 +17,7 @@ dependencies = [
     "python-dotenv",  # src/settings.py loads .env
     "segno>=1.6.6",   # phone mirror: Wi-Fi pairing QR (pure Python, no deps)
     "setuptools",     # tools/build_wayland_ffi.py: Qtile's ffi build imports it
+    "pulsectl-asyncio>=1.3.2",  # island: volume changes (needs libpulse0)
 ]
 
 [dependency-groups]
@@ -79,6 +80,7 @@ module = [
     "cairocffi.*",
     "xcffib.*",
     "dbus_fast.*",
+    "pulsectl_asyncio.*",
 ]
 ignore_missing_imports = true
 

@@ -1,0 +1,3 @@
+#!/bin/sh
+# tools/theme.py signals kitty by name, which would reach the user's terminals.
+exit 0

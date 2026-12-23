@@ -1,0 +1,416 @@
+"""The island: a pill on the primary bar with the song that plays."""
+
+from types import SimpleNamespace
+
+import cairocffi
+import pytest
+from src.utils.themes import contrast, detail_colour, load_themes, theme_dirs
+from src.widgets.island import Island, share_width
+from src.widgets.island_inbox import Notice
+from src.widgets.island_player import Player
+from src.widgets.island_volume import Volume
+
+
+class FakeLayout:
+    """10 px a character; a set width cuts it."""
+
+    def __init__(self, text, colour, font):
+        self.text, self.colour, self.font = text, colour, font
+        self.width = 10 * len(text)
+        self.height = 16
+        self.drawn = None
+        self.finalized = False
+
+    def draw(self, x, y):
+        self.drawn = (x, y)
+
+    def finalize(self):
+        self.finalized = True
+
+
+class FakeDrawer:
+    def __init__(self):
+        surface = cairocffi.ImageSurface(cairocffi.FORMAT_ARGB32, 400, 32)
+        self.ctx = cairocffi.Context(surface)
+        self.surface = surface
+        self.layouts = []
+
+    def textlayout(self, text, colour, font, _size, _shadow, **_kw):
+        layout = FakeLayout(text, colour, font)
+        self.layouts.append(layout)
+        return layout
+
+    def clear(self, _colour):
+        for layout in self.layouts:
+            layout.drawn = None
+
+    def draw(self, **_kw):
+        pass
+
+
+class FakeBar:
+    height = 32
+    background = "#000000"
+
+    def __init__(self):
+        self.draws = 0
+
+    def draw(self):
+        self.draws += 1
+
+
+@pytest.fixture
+def island():
+    widget = Island(surface="#112233", text="#ffffff", detail="#aaaaaa")
+    widget.drawer = FakeDrawer()
+    widget.bar = FakeBar()
+    widget.offsetx = widget.offsety = 0
+    widget.timers = []
+    widget.timeout_add = lambda delay, call: (
+        widget.timers.append(SimpleNamespace(delay=delay, call=call, cancelled=False))
+        or SimpleNamespace(
+            cancel=lambda t=widget.timers[-1]: setattr(t, "cancelled", 1)
+        )
+    )
+    return widget
+
+
+class FakeInbox:
+    def __init__(self, count):
+        self.notices = [Notice(key, "Mail", f"Title {key}") for key in range(count)]
+        self.log = []
+
+    def pending(self):
+        return self.notices
+
+    def dismiss(self, key):
+        self.log.append(key)
+
+    def clear(self):
+        self.log.append("clear")
+
+    def stop(self):
+        self.log.append("stop")
+
+
+def _receive(island, count):
+    island.inbox = FakeInbox(count)
+    island.refresh_notices()
+
+
+def _play(island, player):
+    island.watcher.current = lambda: player
+    island.refresh()
+
+
+def _drawn(island):
+    island.draw()
+    drawn = [layout for layout in island.drawer.layouts if layout.drawn]
+    # Left to right.
+    return [layout.text for layout in sorted(drawn, key=lambda t: t.drawn[0])]
+
+
+def test_the_pill_names_the_song_and_the_artist(island):
+    _play(island, Player("Song", "Artist", True))
+
+    assert _drawn(island) == ["Song", "Artist"]
+    assert island.bar.draws == 1
+
+
+def test_the_bars_own_padding_leaves_the_text_inside_the_pill(island):
+    # settings.widget_defaults sets padding 0 on every widget.
+    island._user_config["padding"] = 0
+    _play(island, Player("Song", "Artist", True))
+    island.draw()
+
+    x, _y = next(t.drawn for t in island.drawer.layouts if t.drawn)
+    assert x == island.margin + 12
+
+
+@pytest.mark.parametrize("player", [None, Player("Song", "Artist", False)])
+def test_without_music_the_pill_is_only_a_dot(island, player):
+    _play(island, Player("Song", "Artist", True))
+    wide = island.calculate_length()
+    _play(island, player)
+
+    assert _drawn(island) == []
+    assert 0 < island.calculate_length() < wide
+
+
+def test_a_long_song_stops_at_the_maximum_width(island):
+    _play(island, Player("S" * 90, "A" * 90, True))
+
+    assert island.calculate_length() == island.max_width + 2 * island.margin
+
+
+def test_the_same_song_does_not_draw_again(island):
+    _play(island, Player("Song", "Artist", True))
+    _play(island, Player("Song", "Artist", True))
+
+    assert island.bar.draws == 1
+
+
+@pytest.mark.parametrize(
+    ("title", "artist", "room", "expected"),
+    [
+        (100, 50, 200, (100, 50)),
+        # Both too long: the title keeps the larger part.
+        (300, 300, 200, (120, 80)),
+        # A short one leaves its room to the other.
+        (300, 30, 200, (170, 30)),
+        (50, 300, 200, (50, 150)),
+        (300, 0, 200, (200, 0)),
+    ],
+)
+def test_share_width(title, artist, room, expected):
+    assert share_width(title, artist, room) == expected
+
+
+@pytest.mark.parametrize(
+    ("volume", "text", "icon"),
+    [
+        (Volume(80, False), "80%", "audio-volume-high"),
+        (Volume(50, False), "50%", "audio-volume-medium"),
+        (Volume(5, False), "5%", "audio-volume-low"),
+        (Volume(0, False), "0%", "audio-volume-muted"),
+        (Volume(80, True), "Muted", "audio-volume-muted"),
+        # Above 100% the text tells; the track is full.
+        (Volume(130, False), "130%", "audio-volume-high"),
+    ],
+)
+def test_a_volume_change_takes_the_pill(island, volume, text, icon):
+    _play(island, Player("Song", "Artist", True))
+
+    island.show_volume(volume)
+
+    assert _drawn(island) == [text]
+    assert island.peek.icon == icon
+    assert 0 <= island.peek.level <= 1
+
+
+def test_the_song_is_back_after_two_seconds(island):
+    _play(island, Player("Song", "Artist", True))
+    island.show_volume(Volume(50, False))
+    (timer,) = island.timers
+    assert timer.delay == 2
+
+    timer.call()
+
+    assert _drawn(island) == ["Song", "Artist"]
+
+
+def test_another_change_starts_the_two_seconds_again(island):
+    island.show_volume(Volume(50, False))
+    island.show_volume(Volume(52, False))
+
+    assert [bool(t.cancelled) for t in island.timers] == [True, False]
+
+
+def test_the_volume_pill_keeps_its_width(island):
+    # Or it would shake while the volume key is held.
+    widths = set()
+    for volume in (Volume(5, False), Volume(100, False), Volume(100, True)):
+        island.show_volume(volume)
+        widths.add(island.calculate_length())
+
+    assert len(widths) == 1
+
+
+def test_a_new_song_waits_for_the_volume_to_go(island):
+    island.show_volume(Volume(50, False))
+    _play(island, Player("Song", "Artist", True))
+    assert _drawn(island) == ["50%"]
+
+    island.timers[-1].call()
+    assert _drawn(island) == ["Song", "Artist"]
+
+
+def test_a_resized_monitor_keeps_the_song(island):
+    # Qtile configures the bar again, and the widget gets a new drawer; a text
+    # made for the old one would be painted there.
+    _play(island, Player("Song", "Artist", True))
+    _drawn(island)
+
+    island.drawer = FakeDrawer()
+
+    assert _drawn(island) == ["Song", "Artist"]
+
+
+def test_old_texts_are_freed(island):
+    _play(island, Player("Song", "Artist", True))
+    _drawn(island)
+    old = list(island.drawer.layouts)
+    _play(island, Player("Other", "Artist", True))
+    _drawn(island)
+
+    assert all(layout.finalized for layout in old)
+
+
+def test_a_closed_bar_lets_go_of_the_players(island, monkeypatch):
+    from libqtile.widget import base
+
+    monkeypatch.setattr(base._Widget, "finalize", lambda _self: None)
+    stopped = []
+    island.watcher.stop = lambda: stopped.append("players")
+    island.volume.stop = lambda: stopped.append("volume")
+    island.card = FakeCard()
+    island.inbox = FakeInbox(0)
+
+    island.finalize()
+
+    assert stopped == ["players", "volume"]
+    assert island.inbox.log == ["stop"]
+    assert "kill" in island.card.log
+
+
+def test_the_texts_read_well_on_the_pill_in_every_theme():
+    for theme in load_themes(theme_dirs()[0]).values():
+        for mode, palette in theme.palettes.items():
+            detail = detail_colour(palette)
+            where = f"{theme.key} {mode}"
+            assert contrast(palette.text, palette.surface) >= 4.5, where
+            assert contrast(detail, palette.surface) >= 4.5, where
+            # Classic's grey is too dim on its surface; the others keep theirs.
+            expected = palette.text if theme.key == "classic" else palette.muted
+            assert detail == expected, where
+
+
+# --- the card and the theme --------------------------------------------------
+
+
+class FakeCard:
+    def __init__(self):
+        self.is_open = False
+        self.log = []
+
+    def open(self, _screen, centre, top, player, notices):
+        self.notices = notices
+        self.is_open = True
+        self.log.append(("open", centre, top, player))
+
+    def update(self, player, notices):
+        self.notices = notices
+        self.log.append(("update", player))
+
+    def close(self):
+        self.is_open = False
+
+    def kill(self):
+        self.log.append("kill")
+
+
+@pytest.fixture
+def carded(island):
+    island.card = FakeCard()
+    island.inbox = FakeInbox(0)
+    island.offsetx = 900
+    island.bar.window = SimpleNamespace(x=1920, y=0, height=32)
+    island.bar.screen = SimpleNamespace()
+    island.next_theme = ["theme.py", "next"]
+    island.toggle_mode = ["theme.py", "mode", "toggle"]
+    spawned = []
+    island.qtile = SimpleNamespace(spawn=spawned.append)
+    island.spawned = spawned
+    return island
+
+
+def test_a_click_on_the_pill_opens_and_closes_the_card(carded):
+    paused = Player("Song", "Artist", False)
+    carded.watcher.current = lambda: paused
+
+    carded.mouse_callbacks["Button1"]()
+    # Under the pill's centre; a paused song is there to go on with.
+    assert carded.card.log == [("open", 1920 + 900 + 40, 32, paused)]
+    carded.mouse_callbacks["Button1"]()
+    assert not carded.card.is_open
+
+
+def test_the_card_follows_the_player_when_the_pill_does_not_change(carded):
+    _play(carded, Player("Song", "Artist", False))
+    assert carded.card.log == [("update", Player("Song", "Artist", False))]
+
+
+@pytest.mark.parametrize(
+    ("name", "command"),
+    [("theme", ["theme.py", "next"]), ("mode", ["theme.py", "mode", "toggle"])],
+)
+def test_a_theme_button_runs_its_command_and_closes_the_card(carded, name, command):
+    carded.card.is_open = True
+    carded.press(name)
+    assert carded.spawned == [command]
+    assert not carded.card.is_open
+
+
+def test_a_music_button_goes_to_the_player_and_keeps_the_card(carded):
+    sent = []
+    carded.watcher.control = sent.append
+    carded.card.is_open = True
+    carded.press("PlayPause")
+    assert sent == ["PlayPause"]
+    assert carded.card.is_open
+
+
+def test_a_new_theme_is_named_once_after_the_reload(island):
+    island.theme, island.mode = "Nord", "dark"
+    island.qtile = SimpleNamespace()
+    # Startup: there was no theme before.
+    island.announce_theme()
+    assert island.peek is None
+    # A reload with the same one.
+    island.announce_theme()
+    assert island.peek is None
+
+    island.theme, island.mode = "Tahoe", "light"
+    island.announce_theme()
+    assert _drawn(island) == ["Tahoe · Light"]
+    assert island.peek.icon == "preferences-color"
+
+
+# --- pending notifications ---------------------------------------------------
+
+
+def test_the_bell_takes_the_place_of_the_dot(island):
+    _receive(island, 3)
+    assert _drawn(island) == ["3"]
+    _receive(island, 0)
+    assert _drawn(island) == []
+
+
+def test_the_bell_goes_after_the_song(island):
+    _play(island, Player("Song", "Artist", True))
+    alone = island.calculate_length()
+    _receive(island, 12)
+    assert _drawn(island) == ["Song", "Artist", "12"]
+    assert island.calculate_length() > alone
+
+
+def test_a_long_song_leaves_room_for_the_bell(island):
+    _play(island, Player("T" * 80, "A" * 80, True))
+    _receive(island, 3)
+    assert island.calculate_length() <= island.max_width + 2 * island.margin
+
+
+def test_a_volume_change_hides_the_bell_for_a_moment(island):
+    _receive(island, 3)
+    island.show_volume(Volume(50, False))
+    assert _drawn(island) == ["50%"]
+
+
+def test_the_card_gets_the_list(carded):
+    carded.watcher.current = lambda: None
+    _receive(carded, 2)
+    assert len(carded.card.notices) == 2
+    carded.inbox.notices.pop()
+    carded.refresh()
+    assert len(carded.card.notices) == 1
+    carded.card.notices = None
+    carded.toggle_card()
+    assert len(carded.card.notices) == 1
+
+
+def test_the_card_acts_on_the_list_and_stays_open(carded):
+    carded.card.is_open = True
+    carded.press("dismiss:7")
+    carded.press("clear")
+    assert carded.inbox.log == [7, "clear"]
+    assert carded.card.is_open
