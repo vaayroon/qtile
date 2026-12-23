@@ -50,6 +50,8 @@ class _State:
     started: int = 0
     # Signals merged so far: a reply asked for before one is out of date.
     changes: int = 0
+    # Whether the player ever gave its whole state.
+    complete: bool = False
 
     @property
     def status(self) -> str:
@@ -193,6 +195,8 @@ class PlayerWatcher:
                 return
             if changes == self._changes(owner):
                 self._merge(owner, reply.body[0])
+                if owner in self._states:
+                    self._states[owner].complete = True
                 return
             # A signal arrived meanwhile, so this answer may be older than it.
 
@@ -230,8 +234,9 @@ class PlayerWatcher:
             owner = message.sender
             if interface != PLAYER or owner not in self._owners.values():
                 return
-            unread = owner not in self._states
             self._merge(owner, changed)
+            state = self._states.get(owner)
+            unread = state is None or not state.complete
             if unread or {"Metadata", "PlaybackStatus"} & set(invalidated):
                 self._spawn(self._read(owner))
 

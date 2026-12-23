@@ -5,6 +5,7 @@ server, so the island listens there (libpulse, which PipeWire also speaks).
 """
 
 import asyncio
+import time
 from collections.abc import Callable
 from contextlib import aclosing
 from typing import Any, NamedTuple
@@ -13,6 +14,8 @@ from libqtile.log_utils import logger
 
 # Seconds between tries to reach the sound server, which may restart.
 RETRY = 10
+# A connection that lasted this many seconds worked: losing it is news again.
+_STEADY = 60
 
 
 class Volume(NamedTuple):
@@ -66,9 +69,9 @@ class VolumeWatcher:
     async def _run(self) -> None:
         warned = False
         while True:
+            tried = time.monotonic()
             try:
                 async with self._connect() as pulse:
-                    warned = False
                     await self._follow(pulse)
             except (ImportError, OSError) as error:
                 if not isinstance(error, ConnectionError):
@@ -79,6 +82,8 @@ class VolumeWatcher:
                 failure = error
             else:
                 failure = ConnectionError("the subscription ended")
+            if time.monotonic() - tried > _STEADY:
+                warned = False
             if not warned:
                 logger.warning("island: lost the sound server, retrying: %r", failure)
                 warned = True

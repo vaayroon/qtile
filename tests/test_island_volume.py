@@ -143,6 +143,24 @@ async def test_it_connects_again_after_losing_the_server(watch, caplog):
     assert len([r for r in caplog.records if r.levelname == "WARNING"]) <= 2
 
 
+async def test_a_server_that_accepts_and_then_fails_is_logged_once(watch, caplog):
+    def broken():
+        pulse = FakePulse(_sink())
+
+        async def fail():
+            raise ConnectionError("no answer")
+
+        pulse.server_info = fail
+        return pulse
+
+    with caplog.at_level("WARNING", logger="libqtile"):
+        _, seen = await watch(broken(), broken(), broken(), FakePulse(_sink()))
+        await _settle()
+
+    assert seen == []
+    assert caplog.text.count("lost the sound server") == 1
+
+
 async def test_without_the_library_the_island_only_loses_the_volume(watch, caplog):
     # The code was updated and `uv sync` was not run, or libpulse is missing.
     with caplog.at_level("WARNING", logger="libqtile"):

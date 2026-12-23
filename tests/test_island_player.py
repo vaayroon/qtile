@@ -259,6 +259,21 @@ async def test_a_player_that_was_not_ready_is_found_by_its_next_signal():
     assert watcher.current() == Player("Nightcall", "Kavinsky", True)
 
 
+async def test_a_player_is_asked_until_it_gives_its_song():
+    bus = FakeBus({PREFIX + "slow": (":1.4", None)})
+    watcher, _ = await _started(bus)
+    bus.change(":1.4", {"PlaybackStatus": Variant("s", "Playing")})
+    await _settle()
+    # Only the status is known: the second read failed too.
+    assert watcher.current().title == "Slow"
+
+    bus.players[PREFIX + "slow"] = (":1.4", _props())
+    bus.change(":1.4", {"PlaybackStatus": Variant("s", "Playing")})
+    await _settle()
+
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+
+
 async def test_a_change_during_the_first_read_is_not_lost():
     bus = FakeBus({PREFIX + "vlc": (":1.5", _props())})
 
