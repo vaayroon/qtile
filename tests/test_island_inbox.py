@@ -165,6 +165,57 @@ async def test_ids_start_again_with_a_new_daemon():
     assert _titles(inbox) == ["New", "Old"]
 
 
+def _call(signature, body):
+    return Message(
+        destination=NOTIFICATIONS,
+        path="/org/freedesktop/Notifications",
+        interface=NOTIFICATIONS,
+        member="Notify",
+        sender=":1.8",
+        serial=99,
+        signature=signature,
+        body=body,
+    )
+
+
+async def test_a_malformed_call_does_not_end_the_listening():
+    # An exception here would make dbus-fast answer, and the bus drop us.
+    bus = FakeBus()
+    inbox, _ = await _inbox(bus)
+    assert bus.handler(_call("s", ["only one"])) is True
+    bus.close(bus.notify("Fine"))
+    assert _titles(inbox) == ["Fine"]
+
+
+async def test_a_failed_redraw_does_not_end_the_listening(caplog):
+    def broken():
+        raise RuntimeError("cannot draw")
+
+    bus = FakeBus()
+    state = {"pending": [[0, 7, "Mail", "Old"]]}
+
+    async def connect():
+        return bus
+
+    inbox = Inbox(state, broken, connect)
+    await inbox.start()
+    # Replacing a pending one redraws the pill.
+    with caplog.at_level("ERROR", logger="libqtile"):
+        bus.notify("New", replaces=7)
+    assert "cannot draw" in caplog.text
+
+
+async def test_calls_nobody_answers_are_forgotten():
+    # No daemon, or a sender that asked for no reply.
+    bus = FakeBus()
+    inbox, _ = await _inbox(bus)
+    for serial in range(LIMIT + 5):
+        message = _call("susssasa{sv}i", ["App", 0, "", "Lost", "", [], {}, -1])
+        message.serial = serial + 1000
+        assert bus.handler(message) is True
+    assert len(inbox._sent) == LIMIT
+
+
 async def test_dismiss_one_and_clear_all():
     bus = FakeBus()
     inbox, changes = await _inbox(bus)

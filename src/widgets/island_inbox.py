@@ -27,7 +27,8 @@ _RULES = [
 # "dismissed by the user" and 3 "closed by the app".
 _EXPIRED = 1
 _LOW = 0
-# The oldest pending ones go when there are more.
+_NOTIFY_SIGNATURE = "susssasa{sv}i"
+# The oldest go when there are more, pending or waiting for an answer.
 LIMIT = 50
 
 
@@ -128,8 +129,11 @@ class Inbox:
         """True for calls: they are for the daemon, and a monitor that answers
         one is thrown off the bus."""
         if message.message_type is MessageType.METHOD_CALL:
-            if message.member == "Notify":
+            try:
                 self._on_notify(message)
+            except Exception:
+                # Let out, dbus-fast would answer the call with it.
+                logger.exception("island: cannot take a notification")
             return True
         if message.message_type is MessageType.METHOD_RETURN:
             sent = self._sent.pop((message.destination, message.reply_serial), None)
@@ -141,11 +145,14 @@ class Inbox:
             # Another daemon: its ids have nothing to do with the old ones.
             if message.body[0] == NOTIFICATIONS:
                 self._showing.clear()
+                self._sent.clear()
                 for entry in self._pending:
                     entry[1] = None
         return False
 
     def _on_notify(self, message: Message) -> None:
+        if message.member != "Notify" or message.signature != _NOTIFY_SIGNATURE:
+            return
         app, replaces, _icon, title, _body, _actions, hints, _timeout = message.body
         if replaces:
             self._showing.pop(replaces, None)
@@ -153,6 +160,9 @@ class Inbox:
         if _counts(hints):
             app = one_line(app) or "Unknown app"
             self._sent[message.sender, message.serial] = (app, one_line(title) or app)
+            if len(self._sent) > LIMIT:
+                # Never answered: no daemon, or no reply asked for.
+                del self._sent[next(iter(self._sent))]
 
     def _on_closed(self, number: int, reason: int) -> None:
         notice = self._showing.pop(number, None)

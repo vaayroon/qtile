@@ -283,11 +283,13 @@ class FakeCard:
         self.is_open = False
         self.log = []
 
-    def open(self, _screen, centre, top, player, _notices):
+    def open(self, _screen, centre, top, player, notices):
+        self.notices = notices
         self.is_open = True
         self.log.append(("open", centre, top, player))
 
-    def update(self, player, _notices):
+    def update(self, player, notices):
+        self.notices = notices
         self.log.append(("update", player))
 
     def close(self):
@@ -392,6 +394,18 @@ def test_a_volume_change_hides_the_bell_for_a_moment(island):
     _receive(island, 3)
     island.show_volume(Volume(50, False))
     assert _drawn(island) == ["50%"]
+
+
+def test_the_card_gets_the_list(carded):
+    carded.watcher.current = lambda: None
+    _receive(carded, 2)
+    assert len(carded.card.notices) == 2
+    carded.inbox.notices.pop()
+    carded.refresh()
+    assert len(carded.card.notices) == 1
+    carded.card.notices = None
+    carded.toggle_card()
+    assert len(carded.card.notices) == 1
 
 
 def test_the_card_acts_on_the_list_and_stays_open(carded):

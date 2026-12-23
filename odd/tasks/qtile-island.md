@@ -24,7 +24,7 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - [x] T4 (S4) Volume peek. Inline. a933979, 912dbeb.
 - [x] T5 (S5) Card. Inline. 64cec41.
 - [x] T6 (S1-S5, S9) `QTILE_WIDGET_ISLAND`, docs, screenshots with 1 and 3 monitors in light and dark, live check by the user.
-- [x] T7 (S8) Phase 2: notifications.
+- [x] T7 (S8) Phase 2: notifications. 0554355.
 
 ## Log
 
@@ -44,3 +44,4 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L14 (2026-12-23) Review of 912dbeb (reliability) approved and acknowledged; its two notes closed: a test for the second warning after a steady connection, and a burst of signals from a player not fully known reads it once. RED 1 -> GREEN (the other test covers code that was right); suite 2290. Risk: none.
 - L15 (2026-12-23) User on phase 2: "cuando salga una notificacion y desaparece y no lo haya atentido, es decir darle a su x cerrarlo, que se yo, entones no deberia de aparecer un icono con las otificaciones pendientes [...]? antes de seguir vamos a refinar y romar una decision para esto." Compared with macOS, Windows 11 and swaync: the banner in one place, what was missed in another. Then: "dentro de la pildora". The user declined a native review of the whole branch, so 6579a2e and 4396c6c are unreviewed.
 - L16 (2026-12-23) T7: `widgets/island_inbox.py` listens on its own D-Bus connection with `BecomeMonitor`. Checked against mako 1.10: NotificationClosed gives 1 for expired, 2 for dismissed, 3 for withdrawn, and an update of an expired one gets a new id. The state is a plain dictionary on the Qtile object, so it survives a reload; bodies are not kept; at most 50. Transient ones do not count (freedesktop spec), and the success notices of `screenshot.sh` and `record.sh` are now transient, or each capture would leave one pending. The card lists 5 and counts the rest. RED -> GREEN; suite count in ci.yml. Headless with a real mako: expired, dismissed, low, update, reload, seven pending, cross and clear all. Risk: none (adds behaviour; the scripts' notices still show).
+- L17 (2026-12-23) Review of 0554355 (risk, reliability, resilience) approved and acknowledged; its notes fixed: a malformed Notify or a failed redraw no longer ends the listening, calls nobody answers are capped at 50, and a test proves the list reaches the card. RED 3 -> GREEN; suite 2319. Pending: the user's live check of T7. Risk: none.
