@@ -333,10 +333,11 @@ def _settings(path: Path) -> list[str]:
     ]
 
 
-def test_the_scratchpad_terminal_takes_the_theme_colours_last():
-    # kitty keeps the last value; its own colours stay when the file is missing
-    # (kitty ignores a missing include).
-    lines = _settings(REPO / "src" / "assets" / "scratchpad" / "kitty.conf")
+def test_the_scratchpad_terminal_keeps_its_own_colours():
+    # The theme is opt-in in every terminal: the line is there to uncomment.
+    path = REPO / "src" / "assets" / "scratchpad" / "kitty.conf"
+    lines = _settings(path)
 
-    assert lines[-1] == "include ~/.config/kitty/qtile-theme.conf"
     assert "background #1a1b26" in lines
+    assert not any(line.startswith("include") for line in lines)
+    assert "# include ~/.config/kitty/qtile-theme.conf" in path.read_text()

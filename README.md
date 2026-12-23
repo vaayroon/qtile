@@ -295,11 +295,12 @@ Qtile reads the choice from `~/.local/state/qtile/theme.json` (`$XDG_STATE_HOME/
 
 A switch saves the choice, writes colour files for kitty (`~/.config/kitty/qtile-theme.conf`), mako (`~/.config/mako/qtile-theme`, there even when `XDG_CONFIG_HOME` is set, because mako includes only `~/` or absolute paths) and rofi (`~/.config/rofi/themes/qtile.rasi`), sets GTK's light or dark preference with `gsettings`, and reloads kitty, mako and Qtile. When the theme's GTK, icon, cursor and Kvantum themes (MacTahoe) are installed it sets those too, and Qtile's pointer uses the cursor theme; the ones that are missing are named and left as they were. Classic changes no GTK or Qt setting.
 
-The scratchpad terminal already reads its colour file. kitty, rofi and mako configs of your own need one line each, added after the first switch has written the files:
+Terminals keep their own colours unless you ask for the theme's. To use the generated files, add one line to each config, after the first switch has written them:
 
 | App | File | Line |
 |---|---|---|
 | kitty | `~/.config/kitty/kitty.conf` | `include qtile-theme.conf` (at the end) |
+| scratchpad terminal | [`src/assets/scratchpad/kitty.conf`](src/assets/scratchpad/kitty.conf) | uncomment `include ~/.config/kitty/qtile-theme.conf` (at the end) |
 | rofi | `~/.config/rofi/config.rasi` | `@theme "qtile"` (at the end) |
 | mako | `~/.config/mako/config` | `include=~/.config/mako/qtile-theme` (first line; the shipped config already has it) |
 
