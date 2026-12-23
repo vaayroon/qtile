@@ -6,8 +6,11 @@ keeps Qtile's own method as ``__wrapped__``. ``apply_all`` applies them at
 config load and never raises.
 """
 
+import asyncio
 import functools
 import logging
+import re
+from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger("libqtile")
@@ -16,12 +19,20 @@ logger = logging.getLogger("libqtile")
 _PATCHES = (
     "premultiply_tray_pixmaps",
     "lighten_black_tray_pixmaps",
+    "recolour_symbolic_tray_icons",
+    "refresh_tray_icons_on_reload",
     "guard_internal_kill",
     "keep_scratchpad_under_prompt",
 )
 
 # app_id of the window pinentry-gnome3 (GPG) and the GNOME keyring ask in.
 PROMPT_APP_ID = "gcr-prompter"
+
+# Seconds an applet has to answer when its icon is loaded again.
+TRAY_ICON_TIMEOUT = 5.0
+
+# The colour KDE's convention lets a panel replace in a symbolic SVG.
+_TEXT_CLASS = re.compile(rb"(\.ColorScheme-Text\s*\{[^}]*?\bcolor:\s*)[^;}\s]+")
 
 
 def premultiply_tray_pixmaps() -> None:
@@ -110,6 +121,104 @@ def lighten_black_tray_pixmaps() -> None:
 
     reorder_and_lighten._lightened = True  # type: ignore[attr-defined]
     StatusNotifierItem._reorder_bytes = reorder_and_lighten  # type: ignore[method-assign]
+
+
+def colour_symbolic_icons(colour: str | None) -> None:
+    """The colour ``recolour_symbolic_tray_icons`` draws in: the bar's text.
+
+    Set on each config load and kept on the class, like ``lighten_black_icons``.
+    """
+    try:
+        from libqtile.widget.helpers.status_notifier.statusnotifier import (
+            StatusNotifierItem,
+        )
+
+        StatusNotifierItem.symbolic_colour = colour  # type: ignore[attr-defined]
+    except Exception:
+        logger.warning("qtile patch: cannot set the symbolic colour", exc_info=True)
+
+
+def recolour_symbolic_tray_icons() -> None:
+    """Draw the symbolic tray icons that apps install in the bar's text colour.
+
+    Such an icon (Rusty Teams' is one) goes in ``hicolor`` with one fixed
+    colour and the ``ColorScheme-Text`` class, which tells the panel to replace
+    it. Qtile does not, so a white icon is lost on a light bar. Icons from the
+    icon theme are left alone: it has a variant for each bar shade.
+    """
+    from libqtile.images import Img
+    from libqtile.widget.helpers.status_notifier.statusnotifier import (
+        StatusNotifierItem,
+    )
+
+    original = StatusNotifierItem._get_xdg_icon
+    if getattr(original, "_recolours", False):
+        return
+
+    @functools.wraps(original)
+    def get_xdg_icon(self: Any, icon_name: str) -> Any:
+        icon = original(self, icon_name)
+        colour = getattr(self, "symbolic_colour", None)
+        if icon is None or not colour or "hicolor" not in Path(icon.path).parts:
+            return icon
+        svg, count = _TEXT_CLASS.subn(
+            rb"\g<1>" + colour.encode(), icon.backend.bytes_img
+        )
+        return Img(svg, name=icon.name, path=icon.path) if count else icon
+
+    get_xdg_icon._recolours = True  # type: ignore[attr-defined]
+    StatusNotifierItem._get_xdg_icon = get_xdg_icon  # type: ignore[method-assign]
+
+
+async def _load_tray_icon(item: Any) -> None:
+    # Qtile skips the lookup while the icon name stays the same.
+    item.last_icon_name = None
+    await item._get_local_icon(fallback=False)
+    if item.icon is None:
+        for icon in item.icon_map:
+            await item._get_icon(icon)
+    if not item.has_icons:
+        item.last_icon_name = None
+        await item._get_local_icon()
+    item._redraw(None)
+
+
+async def _reload_tray_icon(item: Any, icon_theme: str | None) -> None:
+    item.icon_theme = icon_theme
+    try:
+        await asyncio.wait_for(_load_tray_icon(item), TRAY_ICON_TIMEOUT)
+    except Exception:
+        logger.warning("cannot reload the tray icon of %s", item.service, exc_info=True)
+
+
+def refresh_tray_icons_on_reload() -> None:
+    """Load the icons of the open applets again when the config reloads.
+
+    The host and its items outlive a reload, and each item keeps the icon theme
+    it started with and the picture it already converted. After a switch from
+    dark to light the applets kept their white icons until they were restarted.
+    """
+    from libqtile.widget.helpers.status_notifier.statusnotifier import (
+        StatusNotifierHost,
+    )
+
+    original = StatusNotifierHost.start
+    if getattr(original, "_refreshes", False):
+        return
+
+    @functools.wraps(original)
+    async def start(self: Any, *args: Any, **kwargs: Any) -> None:
+        running = self.started
+        await original(self, *args, **kwargs)
+        if not running:
+            return
+        # All at once: a hung applet must not hold the others.
+        await asyncio.gather(
+            *(_reload_tray_icon(item, self.icon_theme) for item in self.items)
+        )
+
+    start._refreshes = True  # type: ignore[attr-defined]
+    StatusNotifierHost.start = start  # type: ignore[method-assign]
 
 
 def guard_internal_kill() -> None:
