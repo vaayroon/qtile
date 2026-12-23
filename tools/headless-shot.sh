@@ -16,6 +16,7 @@
 #   -E KEY=VALUE  a .env setting to add before reloading the config; saves
 #                 OUT-before.png first
 #   -s TITLE/ARTIST  a fake player with this song playing
+#   -a            a sound output at 100% that plays nowhere, for pamixer
 #   -c COMMAND    a command to run in the session before the (last) screenshot,
 #                 with $QTILE set to the qtile command
 #
@@ -33,9 +34,9 @@ usage() {
     exit 2
 }
 
-REF="" OUTPUTS=1 THEME="" MODE="" SONG="" COMMAND=""
+REF="" OUTPUTS=1 THEME="" MODE="" SONG="" COMMAND="" AUDIO=""
 SETTINGS=() RELOAD_SETTINGS=()
-while getopts ":r:n:t:m:e:E:s:c:" option; do
+while getopts ":r:n:t:m:e:E:s:ac:" option; do
     case "$option" in
         r) REF="$OPTARG" ;;
         n) OUTPUTS="$OPTARG" ;;
@@ -44,6 +45,7 @@ while getopts ":r:n:t:m:e:E:s:c:" option; do
         e) SETTINGS+=("$OPTARG") ;;
         E) RELOAD_SETTINGS+=("$OPTARG") ;;
         s) SONG="$OPTARG" ;;
+        a) AUDIO=1 ;;
         c) COMMAND="$OPTARG" ;;
         *) usage ;;
     esac
@@ -142,6 +144,12 @@ if [[ -n "$SONG" ]]; then
     "$ROOT/.venv/bin/python" "$HELPERS/player.py" "${SONG%%/*}" "${SONG#*/}" > "$TMP/player.log" 2>&1 &
     PIDS+=($!)
     wait_for 5 grep -q ready "$TMP/player.log" || { echo "✗ the fake player did not start" >&2; cat "$TMP/player.log" >&2; exit 1; }
+fi
+
+if [[ -n "$AUDIO" ]]; then
+    pipewire -c "$HELPERS/audio.conf" > "$TMP/audio.log" 2>&1 &
+    PIDS+=($!)
+    wait_for 5 test -e "$TMP/run/pulse/native" || { echo "✗ the test sound output did not start" >&2; cat "$TMP/audio.log" >&2; exit 1; }
 fi
 
 PYTHONPATH="$HELPERS/site" "$QTILE" start -b wayland -c "$COPY/src/config.py" > "$TMP/qtile.log" 2>&1 &

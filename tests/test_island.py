@@ -1,10 +1,13 @@
 """The island: a pill on the primary bar with the song that plays."""
 
+from types import SimpleNamespace
+
 import cairocffi
 import pytest
 from src.utils.themes import contrast, detail_colour, load_themes, theme_dirs
 from src.widgets.island import Island, share_width
 from src.widgets.island_player import Player
+from src.widgets.island_volume import Volume
 
 
 class FakeLayout:
@@ -15,12 +18,13 @@ class FakeLayout:
         self.width = 10 * len(text)
         self.height = 16
         self.drawn = None
+        self.finalized = False
 
     def draw(self, x, y):
         self.drawn = (x, y)
 
     def finalize(self):
-        pass
+        self.finalized = True
 
 
 class FakeDrawer:
@@ -36,7 +40,8 @@ class FakeDrawer:
         return layout
 
     def clear(self, _colour):
-        self.layouts.clear()
+        for layout in self.layouts:
+            layout.drawn = None
 
     def draw(self, **_kw):
         pass
@@ -59,6 +64,13 @@ def island():
     widget.drawer = FakeDrawer()
     widget.bar = FakeBar()
     widget.offsetx = widget.offsety = 0
+    widget.timers = []
+    widget.timeout_add = lambda delay, call: (
+        widget.timers.append(SimpleNamespace(delay=delay, call=call, cancelled=False))
+        or SimpleNamespace(
+            cancel=lambda t=widget.timers[-1]: setattr(t, "cancelled", 1)
+        )
+    )
     return widget
 
 
@@ -128,16 +140,97 @@ def test_share_width(title, artist, room, expected):
     assert share_width(title, artist, room) == expected
 
 
+@pytest.mark.parametrize(
+    ("volume", "text", "icon"),
+    [
+        (Volume(80, False), "80%", "audio-volume-high"),
+        (Volume(50, False), "50%", "audio-volume-medium"),
+        (Volume(5, False), "5%", "audio-volume-low"),
+        (Volume(0, False), "0%", "audio-volume-muted"),
+        (Volume(80, True), "Muted", "audio-volume-muted"),
+        # Above 100% the text tells; the track is full.
+        (Volume(130, False), "130%", "audio-volume-high"),
+    ],
+)
+def test_a_volume_change_takes_the_pill(island, volume, text, icon):
+    _play(island, Player("Song", "Artist", True))
+
+    island.show_volume(volume)
+
+    assert _drawn(island) == [text]
+    assert island.peek.icon == icon
+    assert 0 <= island.peek.level <= 1
+
+
+def test_the_song_is_back_after_two_seconds(island):
+    _play(island, Player("Song", "Artist", True))
+    island.show_volume(Volume(50, False))
+    (timer,) = island.timers
+    assert timer.delay == 2
+
+    timer.call()
+
+    assert _drawn(island) == ["Song", "Artist"]
+
+
+def test_another_change_starts_the_two_seconds_again(island):
+    island.show_volume(Volume(50, False))
+    island.show_volume(Volume(52, False))
+
+    assert [bool(t.cancelled) for t in island.timers] == [True, False]
+
+
+def test_the_volume_pill_keeps_its_width(island):
+    # Or it would shake while the volume key is held.
+    widths = set()
+    for volume in (Volume(5, False), Volume(100, False), Volume(100, True)):
+        island.show_volume(volume)
+        widths.add(island.calculate_length())
+
+    assert len(widths) == 1
+
+
+def test_a_new_song_waits_for_the_volume_to_go(island):
+    island.show_volume(Volume(50, False))
+    _play(island, Player("Song", "Artist", True))
+    assert _drawn(island) == ["50%"]
+
+    island.timers[-1].call()
+    assert _drawn(island) == ["Song", "Artist"]
+
+
+def test_a_resized_monitor_keeps_the_song(island):
+    # Qtile configures the bar again, and the widget gets a new drawer; a text
+    # made for the old one would be painted there.
+    _play(island, Player("Song", "Artist", True))
+    _drawn(island)
+
+    island.drawer = FakeDrawer()
+
+    assert _drawn(island) == ["Song", "Artist"]
+
+
+def test_old_texts_are_freed(island):
+    _play(island, Player("Song", "Artist", True))
+    _drawn(island)
+    old = list(island.drawer.layouts)
+    _play(island, Player("Other", "Artist", True))
+    _drawn(island)
+
+    assert all(layout.finalized for layout in old)
+
+
 def test_a_closed_bar_lets_go_of_the_players(island, monkeypatch):
     from libqtile.widget import base
 
     monkeypatch.setattr(base._Widget, "finalize", lambda _self: None)
     stopped = []
-    island.watcher.stop = lambda: stopped.append(True)
+    island.watcher.stop = lambda: stopped.append("players")
+    island.volume.stop = lambda: stopped.append("volume")
 
     island.finalize()
 
-    assert stopped == [True]
+    assert stopped == ["players", "volume"]
 
 
 def test_the_texts_read_well_on_the_pill_in_every_theme():

@@ -137,6 +137,7 @@ tools/headless-shot.sh out.png                        # the working tree, one mo
 tools/headless-shot.sh -r main -n 3 out.png           # another git ref, three monitors
 tools/headless-shot.sh -t tahoe -m light out.png      # a theme and mode
 tools/headless-shot.sh -s "Nightcall/Kavinsky" out.png  # with a song playing
+tools/headless-shot.sh -a -c "pamixer --decrease 30; sleep 1" out.png  # a volume change
 # Change the primary monitor and reload; also saves out-before.png.
 tools/headless-shot.sh -n 2 -E QTILE_PRIMARY_MONITOR=HEADLESS-2 out.png
 ```
@@ -255,7 +256,7 @@ Each value has its MacTahoe icon before it, and a disabled widget takes its icon
 
 ### Island
 
-The bar of the primary monitor has a pill in its centre with the title and artist of what plays. It follows every MPRIS player (browsers, Spotify, VLC and others) and shows the one that started last. When nothing plays, or the player is paused, it shrinks to a dot. It moves with `QTILE_PRIMARY_MONITOR` when you reload the config, and uses the theme's colours.
+The bar of the primary monitor has a pill in its centre with the title and artist of what plays. It follows every MPRIS player (browsers, Spotify, VLC and others) and shows the one that started last. When nothing plays, or the player is paused, it shrinks to a dot. A change of volume or mute takes the pill for two seconds, whether it comes from the keys, the tray or `pavucontrol`; it follows the default output. It moves with `QTILE_PRIMARY_MONITOR` when you reload the config, and uses the theme's colours.
 
 ### Themes
 

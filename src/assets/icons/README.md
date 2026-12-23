@@ -8,6 +8,10 @@ A file named after a link in the theme holds the file the link points to:
 |---|---|
 | `am-memory-symbolic.svg` | `src/actions/symbolic/am-memory-symbolic.svg` |
 | `am-temperature-symbolic.svg` | `src/actions/symbolic/am-temperature-symbolic.svg` |
+| `audio-volume-high-symbolic.svg` | `src/status/symbolic/audio-volume-high-symbolic.svg` |
+| `audio-volume-low-symbolic.svg` | `src/status/symbolic/audio-volume-low-symbolic.svg` |
+| `audio-volume-medium-symbolic.svg` | `src/status/symbolic/audio-volume-medium-symbolic.svg` |
+| `audio-volume-muted-symbolic.svg` | `src/status/symbolic/audio-volume-muted-symbolic.svg` |
 | `avatar-default-symbolic.svg` | `src/status/symbolic/avatar-default-symbolic.svg` |
 | `computer-laptop-symbolic.svg` | `src/devices/symbolic/laptop-symbolic.svg` |
 | `money-symbolic.svg` | `src/actions/symbolic/money-symbolic.svg` |

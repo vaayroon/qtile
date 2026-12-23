@@ -59,6 +59,14 @@ exit 0
 """
 
 
+FAKE_PIPEWIRE = f"""#!{BASH}
+echo "pipewire $*" >> "$FAKE_LOG"
+mkdir -p "$XDG_RUNTIME_DIR/pulse"
+touch "$XDG_RUNTIME_DIR/pulse/native"
+exec sleep 60
+"""
+
+
 class Repo:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -120,6 +128,7 @@ def repo(tmp_path: Path) -> Repo:
     for path, text in (
         (repo.dir / ".venv" / "bin" / "qtile", FAKE_QTILE),
         (repo.fakes / "dbus-daemon", FAKE_DBUS),
+        (repo.fakes / "pipewire", FAKE_PIPEWIRE),
         (repo.fakes / "grim", FAKE_GRIM),
         (repo.fakes / "wlr-randr", FAKE_RANDR),
     ):
@@ -197,6 +206,20 @@ def test_the_theme_is_the_saved_choice(repo: Repo) -> None:
     assert result.returncode == 0, result.stderr
     text = (repo.root / "theme.json").read_text()
     assert text == '{"theme": "tahoe", "mode": "light"}'
+
+
+def test_sound_is_a_test_output_and_only_when_asked_for(repo: Repo) -> None:
+    assert repo.run(str(repo.out)).returncode == 0
+    assert not any(line.startswith("pipewire") for line in repo.log())
+
+    result = repo.run("-a", str(repo.out))
+    assert result.returncode == 0, result.stderr
+    config = repo.dir / "tools" / "headless" / "audio.conf"
+    assert f"pipewire -c {config}" in repo.log()
+    # No session manager and no ALSA: it never opens a real device.
+    text = config.read_text()
+    assert "support.null-audio-sink" in text
+    assert "alsa" not in text
 
 
 def test_new_settings_are_reloaded_between_two_shots(repo: Repo) -> None:
