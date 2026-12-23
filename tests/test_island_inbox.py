@@ -216,6 +216,25 @@ async def test_calls_nobody_answers_are_forgotten():
     assert len(inbox._sent) == LIMIT
 
 
+async def test_the_call_that_starts_the_daemon_is_followed():
+    # The bus starts it on demand: call, new owner, and only then the answer.
+    bus = FakeBus()
+    inbox, _ = await _inbox(bus)
+    message = _call("susssasa{sv}i", ["Mail", 0, "", "First", "", [], {}, -1])
+    bus.handler(message)
+    bus.restart_daemon()
+    answer = Message(
+        message_type=MessageType.METHOD_RETURN,
+        destination=message.sender,
+        reply_serial=message.serial,
+        signature="u",
+        body=[1],
+    )
+    bus.handler(answer)
+    bus.close(1)
+    assert _titles(inbox) == ["First"]
+
+
 async def test_dismiss_one_and_clear_all():
     bus = FakeBus()
     inbox, changes = await _inbox(bus)

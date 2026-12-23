@@ -145,7 +145,6 @@ class Inbox:
             # Another daemon: its ids have nothing to do with the old ones.
             if message.body[0] == NOTIFICATIONS:
                 self._showing.clear()
-                self._sent.clear()
                 for entry in self._pending:
                     entry[1] = None
         return False
