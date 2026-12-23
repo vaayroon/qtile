@@ -6,7 +6,7 @@ from typing import Any
 from dotenv import dotenv_values
 
 from utils.desktop_theme import installed
-from utils.themes import active_theme, style_of
+from utils.themes import Wallpaper, active_theme, style_of
 
 # Same logger object qtile configures, without importing libqtile.
 logger = logging.getLogger("libqtile")
@@ -50,6 +50,11 @@ def popup_terminal(command: str) -> str:
 # classic). One read of the theme files, so a broken one is logged once.
 theme = active_theme()
 palette, desktop, wallpaper = style_of(theme)
+
+# The user's own picture replaces the wallpaper of every theme and mode.
+_own_wallpaper = os.environ.get("QTILE_WALLPAPER", "").strip()
+if _own_wallpaper:
+    wallpaper = Wallpaper(image=_own_wallpaper)
 
 # Qtile's own pointer follows the theme's cursor when it is installed; None
 # keeps Qtile's default. Qtile applies it on every start and config reload.
