@@ -1,11 +1,12 @@
 """The island: a pill in the middle of the primary monitor's bar.
 
-It names the song that plays, from any MPRIS player, and shrinks to a dot when
-nothing does. A bell counts the notifications that expired untouched. A volume
-change or a new theme takes its place for two seconds. A click opens a card with
-the controls, the theme buttons and those notifications. It lives in the
-bar, so it follows ``QTILE_PRIMARY_MONITOR`` and takes the colours of the theme
-like every other widget.
+It has the icon of the app that plays, from any MPRIS player, names each new
+song for three seconds, and shrinks to a dot when nothing plays. A bell counts
+the notifications that expired untouched. A volume change or a new theme takes
+its place for two seconds. A click opens a card with the controls, the theme
+buttons and those notifications. It lives in the bar, so it follows
+``QTILE_PRIMARY_MONITOR`` and takes the colours of the theme like every other
+widget.
 """
 
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from libqtile.log_utils import logger
 from libqtile.utils import rgb
 from libqtile.widget import base
 
+from .app_icon import app_icon
 from .island_card import Card, Look
 from .island_inbox import Inbox, Notice
 from .island_player import Player, PlayerWatcher
@@ -33,6 +35,8 @@ _DOT = 6
 # What the title keeps when neither text fits.
 _TITLE_SHARE = 0.6
 _ICON = 16
+# App icons have a margin of their own.
+_APP_ICON = 18
 _TRACK = (110, 5)
 _LEVEL_TEXTS = ("100%", "Muted")
 
@@ -74,7 +78,7 @@ def share_width(title: int, artist: int, room: int) -> tuple[int, int]:
 
 
 class Island(base._Widget):
-    """The song that plays, or a volume change, in a pill."""
+    """What plays, or a volume change, in a pill."""
 
     defaults = [
         ("surface", "#23272f", "Pill colour."),
@@ -96,6 +100,8 @@ class Island(base._Widget):
         ("modes", (), "The modes it has; with one there is no mode button."),
         ("next_theme", [], "Command that switches to the next theme."),
         ("toggle_mode", [], "Command that switches between light and dark."),
+        ("icon_theme", None, "Icon theme for the icon of the app that plays."),
+        ("song_time", 3, "Seconds the name of a new song stays."),
         ("peek_time", 2, "Seconds a volume change stays."),
     ]
 
@@ -109,6 +115,9 @@ class Island(base._Widget):
         self.player: Player | None = None
         self.peek: Peek | None = None
         self._peek_timer: Any = None
+        # The song named last: its title and artist.
+        self.song: dict[str, str] = {}
+        self._song_timer: Any = None
         # Built when first measured or drawn, and again after each change.
         self._parts: list[Part] | None = None
         self._parts_drawer: Any = None
@@ -131,6 +140,9 @@ class Island(base._Widget):
             # The state is on the Qtile object, the only thing a reload keeps.
             if not hasattr(qtile, "island_inbox"):
                 qtile.island_inbox = {}
+            if not hasattr(qtile, "island_song"):
+                qtile.island_song = {}
+            self.song = qtile.island_song
             self.inbox = Inbox(qtile.island_inbox, self.refresh_notices)
         else:
             # The monitor changed under it.
@@ -162,7 +174,26 @@ class Island(base._Widget):
             player = None
         if player != self.player:
             self.player = player
+            if player is not None and self._is_new(player):
+                self._name_song()
             self._changed()
+
+    def _is_new(self, player: Player) -> bool:
+        """Whether this song was not named yet; from now on it was."""
+        same = player.title == self.song.get("title")
+        before = self.song.get("artist", "") if same else ""
+        # Browsers send the title first, and the artist a moment later.
+        self.song.update(title=player.title, artist=player.artist or before)
+        return not same or bool(before) and self.song["artist"] != before
+
+    def _name_song(self) -> None:
+        if self._song_timer is not None:
+            self._song_timer.cancel()
+        self._song_timer = self.timeout_add(self.song_time, self._end_song)
+
+    def _end_song(self) -> None:
+        self._song_timer = None
+        self._changed()
 
     def _notices(self) -> list[Notice]:
         return self.inbox.pending() if self.inbox is not None else []
@@ -271,18 +302,26 @@ class Island(base._Widget):
         ]
 
     def _song_parts(self, player: Player | None, after: list[Part]) -> list[Part]:
-        """The song, leaving room for the parts that come after it."""
+        """The app that plays, and the song while it is new.
+
+        The names leave room for the parts that come after them.
+        """
         if player is None:
             return []
-        title = self._text(player.title, self.text, self.title_font)
+        icon = Part(_APP_ICON, lambda x: self._paint_app(player.app, x))
         wave = Part(_WAVE_WIDTH, self._paint_wave)
-        room = self.max_width - 2 * self.inset - _WAVE_WIDTH - self.gap
+        if self._song_timer is None:
+            return [icon, wave]
+        title = self._text(player.title, self.text, self.title_font)
+        room = self.max_width - 2 * self.inset
+        room -= sum(part.width + self.gap for part in (icon, wave))
         room -= sum(part.width + self.gap for part in after)
         if not player.artist:
-            return [self._text_part(title, min(title.width, room)), wave]
+            return [icon, self._text_part(title, min(title.width, room)), wave]
         artist = self._text(player.artist, self.detail, self.font)
         widths = share_width(title.width, artist.width, room - self.gap)
         return [
+            icon,
             self._text_part(title, widths[0]),
             self._text_part(artist, widths[1]),
             wave,
@@ -387,3 +426,15 @@ class Island(base._Widget):
             return
         top = (self.bar.height - _ICON) / 2
         paint_icon(self.drawer.ctx, svg, self.text, x, top, _ICON)
+
+    def _paint_app(self, app: str, x: float) -> None:
+        icon = app_icon(app, self.icon_theme, _APP_ICON)
+        if icon is None:
+            self._paint_icon("emblem-music", x + (_APP_ICON - _ICON) / 2)
+            return
+        ctx = self.drawer.ctx
+        ctx.save()
+        ctx.translate(x, (self.bar.height - _APP_ICON) / 2)
+        ctx.set_source(icon.pattern)
+        ctx.paint()
+        ctx.restore()

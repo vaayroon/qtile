@@ -40,6 +40,8 @@ class Player(NamedTuple):
     title: str
     artist: str
     playing: bool
+    # Its name on the bus: "brave" for org.mpris.MediaPlayer2.brave.instance42.
+    app: str = ""
 
 
 @dataclass
@@ -70,12 +72,12 @@ def _player(state: _State) -> Player:
         key: getattr(value, "value", value)
         for key, value in (state.properties.get("Metadata") or {}).items()
     }
-    # org.mpris.MediaPlayer2.brave.instance42 -> Brave
-    app = state.name.removeprefix(PREFIX).split(".")[0].capitalize()
+    app = state.name.removeprefix(PREFIX).split(".")[0]
     return Player(
-        one_line(metadata.get("xesam:title")) or app,
+        one_line(metadata.get("xesam:title")) or app.capitalize(),
         one_line(metadata.get("xesam:artist")),
         state.status == "Playing",
+        app,
     )
 
 

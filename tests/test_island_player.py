@@ -117,7 +117,7 @@ async def test_a_song_already_playing_is_found_at_start():
     # Every theme change reloads Qtile, and a player only signals changes.
     watcher, changes = await _started(FakeBus({PREFIX + "vlc": (":1.5", _props())}))
 
-    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True, "vlc")
     assert changes[-1] == watcher.current()
 
 
@@ -141,7 +141,7 @@ async def test_changes_are_merged_into_the_state():
 
     bus.change(":1.5", {"PlaybackStatus": Variant("s", "Paused")})
 
-    assert watcher.current() == Player("Nightcall", "Kavinsky", False)
+    assert watcher.current() == Player("Nightcall", "Kavinsky", False, "vlc")
     assert changes[-1] == watcher.current()
 
 
@@ -210,11 +210,14 @@ async def test_a_stopped_player_is_no_player():
 @pytest.mark.parametrize(
     ("properties", "expected"),
     [
-        (_props(artist=("A", "B")), Player("Nightcall", "A, B", True)),
-        (_props(title="Two\nlines"), Player("Two lines", "Kavinsky", True)),
+        (_props(artist=("A", "B")), Player("Nightcall", "A, B", True, "brave")),
+        (_props(title="Two\nlines"), Player("Two lines", "Kavinsky", True, "brave")),
         # Without a title, the player's name says what makes the sound.
-        (_props(title="", artist=()), Player("Brave", "", True)),
-        ({"PlaybackStatus": Variant("s", "Playing")}, Player("Brave", "", True)),
+        (_props(title="", artist=()), Player("Brave", "", True, "brave")),
+        (
+            {"PlaybackStatus": Variant("s", "Playing")},
+            Player("Brave", "", True, "brave"),
+        ),
         # Some players send the artist as plain text.
         (
             {
@@ -227,7 +230,7 @@ async def test_a_stopped_player_is_no_player():
                     },
                 ),
             },
-            Player("T", "A", True),
+            Player("T", "A", True, "brave"),
         ),
     ],
 )
@@ -256,7 +259,7 @@ async def test_a_player_that_was_not_ready_is_found_by_its_next_signal():
     bus.change(":1.4", {"PlaybackStatus": Variant("s", "Playing")})
     await _settle()
 
-    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True, "slow")
 
 
 async def test_a_player_is_asked_until_it_gives_its_song():
@@ -271,7 +274,7 @@ async def test_a_player_is_asked_until_it_gives_its_song():
     bus.change(":1.4", {"PlaybackStatus": Variant("s", "Playing")})
     await _settle()
 
-    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True, "slow")
 
 
 async def test_a_burst_of_signals_asks_once_and_a_known_player_is_left_alone():
@@ -311,7 +314,7 @@ async def test_a_signal_during_a_read_that_fails_asks_again():
     _playing(bus)
     await _settle()
 
-    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True, "slow")
 
 
 async def test_a_player_that_keeps_changing_is_read_in_the_end():
@@ -330,7 +333,7 @@ async def test_a_player_that_keeps_changing_is_read_in_the_end():
     await _settle()
     await _settle()
 
-    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True, "slow")
 
 
 async def test_a_slow_player_does_not_hold_up_another():
@@ -341,7 +344,7 @@ async def test_a_slow_player_does_not_hold_up_another():
     _playing(bus, ":1.5")
     await _settle()
 
-    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True, "b")
 
 
 async def test_a_change_during_the_first_read_is_not_lost():

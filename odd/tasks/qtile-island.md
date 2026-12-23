@@ -14,6 +14,7 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - S7 Harness: "prueba en Qtile aislado con capturas antes de pedirme que pruebe"; "shot.sh todavía apunta al scratchpad de la sesión anterior y a una carpeta de fuentes que ya no existe: adáptalo primero, o propón meterlo en el repo como herramienta de pruebas." Approved: `tools/headless-shot.sh`, with its own D-Bus, a fake player and a change of primary monitor on reload.
 - S8 Phase 2: "notificaciones, sin quitarle el sitio a mako." Which ones the island shows is decided then.
   Decided with the user (2026-12-23): mako keeps showing them and the island does not repeat them; one that expires untouched becomes pending, with a bell and its number "dentro de la pildora" and a list in the card (app and title, a cross each, "Clear all"). Not counted: dismissed by the user, withdrawn by the app, low urgency.
+- S10 Pill, instead of S3's title at all times (2026-12-23): "Me gusta que tengamos un WindowName para que me diga donde esto" and "si estamos escuchando algo que solo se muestre un icono". The window name keeps the title, without Qtile's "V "; the pill has the app's icon and the wave, and names a new song for about 3 s.
 - S9 Unchanged: "no toques ~/.config/qtile (dime qué hacer); el arreglo del parpadeo de NVIDIA y la bandeja tienen que seguir funcionando; push y PR solo cuando lo diga".
 
 ## Tasks
@@ -25,6 +26,7 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - [x] T5 (S5) Card. Inline. 64cec41.
 - [x] T6 (S1-S5, S9) `QTILE_WIDGET_ISLAND`, docs, screenshots with 1 and 3 monitors in light and dark, live check by the user.
 - [x] T7 (S8) Phase 2: notifications. 0554355, 9fcdae0, e76d986.
+- [x] T8 (S10) Compact pill, on branch `feat/island-compact` (from `fix/light-theme`). Inline.
 
 ## Log
 
@@ -47,3 +49,6 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L17 (2026-12-23) Review of 0554355 (risk, reliability, resilience) approved and acknowledged; its notes fixed: a malformed Notify or a failed redraw no longer ends the listening, calls nobody answers are capped at 50, and a test proves the list reaches the card. RED 3 -> GREEN; suite 2319. Pending: the user's live check of T7. Risk: none.
 - L18 (2026-12-23) Review of 9fcdae0 (reliability): one blocking finding, a notification that starts the daemon on demand was forgotten, because the calls waiting for an answer were cleared on each new owner; that clear is gone, since the cap of 50 is enough. RED 1 -> GREEN; suite 2320. Risk: none.
 - L19 (2026-12-23) User: "mientras pruebo revisa en background 6579a2e". An independent agent (not the native review) found one regression, reproduced with a fake bus: a signal skipped during a read that then failed was forgotten, so the song stayed missing until the next signal. It now reads again when one arrived meanwhile. RED 2 -> GREEN, plus a test that one slow player does not hold up another; suite 2323. Risk: none.
+- L20 (2026-12-23) User: with music the title was in the window name and in the pill, "deberiamos conservar lo que hay entre los workspaces y el notch o como lo abordariamos?". Compared with Apple's Live Activities, boring.notch and DankMaterialShell; proposal S10 accepted: "dale con todo manito". Not done: the window title in the pill or items in turns, since the centre would change with every focus and never be at rest.
+- L21 (2026-12-23) T8: `widgets/app_icon.py` finds the icon by the player's name on the bus (`brave`, `ytm_rs` -> `ytm-rs`), else `emblem-music`. The song named last lives on the Qtile object, so a reload or a pause does not name it again; an artist that arrives after the title does not restart the time. `HEADLESS_PLAYER` names the fake player. Headless with an app icon, light and dark, and without one. Risk: none.
+- L22 (2026-12-23) Review of dc6bcdc (reliability) approved and acknowledged; its two notes fixed: a broken icon theme leaves the note icon instead of an undrawn pill, and the reload test now configures two widgets on the same Qtile object. RED 1 -> GREEN; suite 2356. Risk: none.

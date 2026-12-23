@@ -21,6 +21,7 @@
 #                 with $QTILE set to the qtile command
 #
 # SETTLE is the seconds to wait for the bar to draw (default 2).
+# HEADLESS_PLAYER is the fake player's name on the bus, such as brave (default fake).
 #
 set -euo pipefail
 
@@ -30,7 +31,7 @@ QTILE="$ROOT/.venv/bin/qtile"
 SETTLE="${SETTLE:-2}"
 
 usage() {
-    sed -n 's/^# \{0,1\}//; /^Usage:/,/^SETTLE/p' "${BASH_SOURCE[0]}" >&2
+    sed -n 's/^# \{0,1\}//; /^Usage:/,/^HEADLESS_PLAYER/p' "${BASH_SOURCE[0]}" >&2
     exit 2
 }
 

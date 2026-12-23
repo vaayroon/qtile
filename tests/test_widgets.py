@@ -427,6 +427,19 @@ def test_a_light_bar_keeps_black_tray_icons(light_widgets):
     assert tray.icon_theme == "Tela-light"
 
 
+def test_the_window_name_is_only_the_title(widgets_module):
+    # Qtile puts a "V " before the title of a floating window.
+    (name,) = [w for w in _bar(widgets_module) if type(w).__name__ == "WindowName"]
+
+    assert name.format == "{name}"
+
+
+def test_the_island_uses_the_icon_theme_of_the_tray(light_widgets):
+    (island,) = [w for w in _bar(light_widgets) if type(w).__name__ == "Island"]
+
+    assert island.icon_theme == _tray(light_widgets).icon_theme
+
+
 def test_symbolic_tray_icons_take_the_text_colour_of_the_bar(light_widgets):
     from libqtile.widget.helpers.status_notifier.statusnotifier import (
         StatusNotifierItem,

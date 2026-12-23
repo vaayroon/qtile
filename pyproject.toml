@@ -81,6 +81,7 @@ module = [
     "xcffib.*",
     "dbus_fast.*",
     "pulsectl_asyncio.*",
+    "xdg.*",
 ]
 ignore_missing_imports = true
 
