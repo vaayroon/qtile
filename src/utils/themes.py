@@ -429,7 +429,13 @@ def active_style() -> tuple[Palette, Desktop | None, Wallpaper | None]:
     Never raises; with no usable theme it is the classic palette and nothing
     else.
     """
-    chosen = _active()
+    return style_of(active_theme())
+
+
+def style_of(
+    chosen: Resolved | None,
+) -> tuple[Palette, Desktop | None, Wallpaper | None]:
+    """What ``active_style`` gives, for an already read theme."""
     if chosen is None:
         return CLASSIC, None, None
     return (
@@ -439,7 +445,7 @@ def active_style() -> tuple[Palette, Desktop | None, Wallpaper | None]:
     )
 
 
-def _active() -> Resolved | None:
+def active_theme() -> Resolved | None:
     """The saved theme and mode, or None for the classic palette. Never raises."""
     try:
         dirs = theme_dirs()

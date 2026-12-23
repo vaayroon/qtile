@@ -103,10 +103,25 @@ class PlayerWatcher:
 
     def current(self) -> Player | None:
         """The player that started last, a playing one first."""
+        state = self._current_state()
+        return _player(state) if state is not None else None
+
+    def _current_state(self) -> _State | None:
         states = [s for s in self._states.values() if s.status != "Stopped"]
-        if not states:
-            return None
-        return _player(max(states, key=lambda s: (s.status == "Playing", s.started)))
+        return max(
+            states, key=lambda s: (s.status == "Playing", s.started), default=None
+        )
+
+    def control(self, member: str) -> None:
+        """Send PlayPause, Next or Previous to the player ``current`` names."""
+        state = self._current_state()
+        for owner, known in self._states.items():
+            if known is state:
+                self._spawn(self._command(owner, member))
+                return
+
+    async def _command(self, owner: str, member: str) -> None:
+        await self._call(owner, PATH, PLAYER, member)
 
     async def start(self) -> None:
         try:

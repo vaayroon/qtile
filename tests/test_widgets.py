@@ -17,7 +17,8 @@ import pytest
 
 pytest.importorskip("libqtile.widget")
 
-SRC = Path(__file__).resolve().parent.parent / "src"
+REPO = Path(__file__).resolve().parent.parent
+SRC = REPO / "src"
 TOGGLES = {
     "updates": "QTILE_WIDGET_UPDATES",
     "crypto": "QTILE_WIDGET_CRYPTO",
@@ -520,6 +521,17 @@ def test_the_island_sits_between_two_stretches(widgets_module):
         "Island",
         "Spacer",
     ]
+
+
+def test_the_island_knows_the_theme_and_how_to_change_it(widgets_module):
+    (island,) = [w for w in _bar(widgets_module) if type(w).__name__ == "Island"]
+    assert island.theme == "Nord"
+    assert island.mode in island.modes == ("light", "dark")
+    # The interpreter Qtile runs on has what the tool needs.
+    tool = str(REPO / "tools" / "theme.py")
+    assert island.next_theme == [sys.executable, tool, "next"]
+    assert island.toggle_mode == [sys.executable, tool, "mode", "toggle"]
+    assert Path(tool).is_file()
 
 
 def test_the_island_can_be_turned_off(widgets_module, monkeypatch):

@@ -6,7 +6,7 @@ from typing import Any
 from dotenv import dotenv_values
 
 from utils.desktop_theme import installed
-from utils.themes import active_style
+from utils.themes import active_theme, style_of
 
 # Same logger object qtile configures, without importing libqtile.
 logger = logging.getLogger("libqtile")
@@ -48,7 +48,8 @@ def popup_terminal(command: str) -> str:
 # The desktop's colours, by role, from the saved theme (see utils/themes), the
 # GTK, icon and cursor themes that match them and its wallpaper (both None for
 # classic). One read of the theme files, so a broken one is logged once.
-palette, desktop, wallpaper = active_style()
+theme = active_theme()
+palette, desktop, wallpaper = style_of(theme)
 
 # Qtile's own pointer follows the theme's cursor when it is installed; None
 # keeps Qtile's default. Qtile applies it on every start and config reload.

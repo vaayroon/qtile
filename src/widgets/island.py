@@ -1,7 +1,8 @@
 """The island: a pill in the middle of the primary monitor's bar.
 
 It names the song that plays, from any MPRIS player, and shrinks to a dot when
-nothing does. A volume change takes its place for two seconds. It lives in the
+nothing does. A volume change or a new theme takes its place for two seconds. A
+click opens a card with the controls and the theme buttons. It lives in the
 bar, so it follows ``QTILE_PRIMARY_MONITOR`` and takes the colours of the theme
 like every other widget.
 """
@@ -10,10 +11,12 @@ from collections.abc import Callable
 from typing import Any, NamedTuple
 
 from libqtile import bar
+from libqtile.command.base import expose_command
 from libqtile.log_utils import logger
 from libqtile.utils import rgb
 from libqtile.widget import base
 
+from .island_card import Card, Look
 from .island_player import Player, PlayerWatcher
 from .island_volume import Volume, VolumeWatcher
 from .shapes import rounded_rect
@@ -86,6 +89,11 @@ class Island(base._Widget):
         ("inset", 12, "Space inside each end of the pill."),
         ("gap", 8, "Space between the parts of the pill."),
         ("margin", 12, "Space on each side of the pill."),
+        ("theme", "", "The theme's name, shown when it changes."),
+        ("mode", "", "Its mode, dark or light."),
+        ("modes", (), "The modes it has; with one there is no mode button."),
+        ("next_theme", [], "Command that switches to the next theme."),
+        ("toggle_mode", [], "Command that switches between light and dark."),
         ("peek_time", 2, "Seconds a volume change stays."),
     ]
 
@@ -94,6 +102,7 @@ class Island(base._Widget):
         self.add_defaults(Island.defaults)
         self.watcher = PlayerWatcher(self.refresh)
         self.volume = VolumeWatcher(self.show_volume)
+        self.card: Card | None = None
         self.player: Player | None = None
         self.peek: Peek | None = None
         self._peek_timer: Any = None
@@ -102,24 +111,84 @@ class Island(base._Widget):
         self._parts_drawer: Any = None
         self._texts: list[Any] = []
 
+        self.add_callbacks({"Button1": self.toggle_card})
+
+    def _configure(self, qtile: Any, bar: Any) -> None:
+        base._Widget._configure(self, qtile, bar)
+        if self.card is None:
+            look = Look(
+                self.surface,
+                self.line,
+                self.text,
+                self.detail,
+                self.font,
+                self.title_font,
+            )
+            self.card = Card(qtile, look, self.press, self.mode, self.modes)
+        else:
+            # The monitor changed under it.
+            self.card.close()
+
     async def _config_async(self) -> None:
+        self.announce_theme()
         self.volume.start()
         await self.watcher.start()
 
     def finalize(self) -> None:
         self.watcher.stop()
         self.volume.stop()
+        if self.card is not None:
+            self.card.kill()
         self._drop_parts()
         base._Widget.finalize(self)
 
     def refresh(self) -> None:
         """Take the current song; redraw the bar when the pill changes."""
         player = self.watcher.current()
+        if self.card is not None:
+            self.card.update(player)
         if player is not None and not player.playing:
             player = None
         if player != self.player:
             self.player = player
             self._changed()
+
+    @expose_command()
+    def toggle_card(self) -> None:
+        """Open the card under the pill, or close it."""
+        if self.card is None:
+            return
+        if self.card.is_open:
+            self.card.close()
+            return
+        window = self.bar.window
+        self.card.open(
+            self.bar.screen,
+            window.x + self.offsetx + self.length / 2,
+            window.y + window.height,
+            self.watcher.current(),
+        )
+
+    def press(self, name: str) -> None:
+        """A button of the card."""
+        command = {"theme": self.next_theme, "mode": self.toggle_mode}.get(name)
+        if command is None:
+            self.watcher.control(name)
+            return
+        # The switch reloads Qtile, so the card would go anyway; closed now, a
+        # second click cannot start another one.
+        if self.card is not None:
+            self.card.close()
+        self.qtile.spawn(command)
+
+    def announce_theme(self) -> None:
+        """Name the theme when it is not the one from before the reload."""
+        now = f"{self.theme} · {self.mode.capitalize()}"
+        # On the Qtile object, the only thing a reload keeps.
+        before = getattr(self.qtile, "island_theme", now)
+        self.qtile.island_theme = now
+        if self.theme and before != now:
+            self.show(Peek("preferences-color", now))
 
     def show_volume(self, volume: Volume) -> None:
         text = "Muted" if volume.muted else f"{volume.percent}%"

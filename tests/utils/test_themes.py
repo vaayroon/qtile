@@ -501,6 +501,13 @@ def test_qtile_reads_the_theme_files_once_for_colours_and_wallpaper(monkeypatch)
     assert len(loads) == 1
 
 
+def test_the_active_theme_tells_its_name_and_mode():
+    themes.save_choice(themes.Choice("nord", "light"), themes.state_path())
+    chosen = themes.active_theme()
+    assert (chosen.theme.name, chosen.mode) == ("Nord", "light")
+    assert themes.style_of(chosen) == themes.active_style()
+
+
 def test_a_theme_without_a_wallpaper_gives_none():
     themes.save_choice(themes.Choice("classic", None), themes.state_path())
 

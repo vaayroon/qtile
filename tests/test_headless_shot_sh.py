@@ -208,6 +208,13 @@ def test_the_theme_is_the_saved_choice(repo: Repo) -> None:
     assert text == '{"theme": "tahoe", "mode": "light"}'
 
 
+def test_qtile_on_the_path_is_the_one_under_test(repo: Repo) -> None:
+    # tools/theme.py runs it by name in the copy, which has no .venv.
+    result = repo.run("-c", "qtile from-the-path", str(repo.out))
+    assert result.returncode == 0, result.stderr
+    assert "qtile from-the-path" in repo.log()
+
+
 def test_sound_is_a_test_output_and_only_when_asked_for(repo: Repo) -> None:
     assert repo.run(str(repo.out)).returncode == 0
     assert not any(line.startswith("pipewire") for line in repo.log())

@@ -14,9 +14,15 @@ A file named after a link in the theme holds the file the link points to:
 | `audio-volume-muted-symbolic.svg` | `src/status/symbolic/audio-volume-muted-symbolic.svg` |
 | `avatar-default-symbolic.svg` | `src/status/symbolic/avatar-default-symbolic.svg` |
 | `computer-laptop-symbolic.svg` | `src/devices/symbolic/laptop-symbolic.svg` |
+| `dark-mode-symbolic.svg` | `src/actions/symbolic/dark-mode-symbolic.svg` |
+| `media-playback-pause-symbolic.svg` | `src/actions/symbolic/media-playback-pause-symbolic.svg` |
+| `media-playback-start-symbolic.svg` | `src/actions/symbolic/media-playback-start-symbolic.svg` |
+| `media-skip-backward-symbolic.svg` | `src/actions/symbolic/media-skip-backward-symbolic.svg` |
+| `media-skip-forward-symbolic.svg` | `src/actions/symbolic/media-skip-forward-symbolic.svg` |
 | `money-symbolic.svg` | `src/actions/symbolic/money-symbolic.svg` |
 | `network-transmit-receive-symbolic.svg` | `src/status/symbolic/network-wired-acquiring-symbolic.svg` |
 | `package-x-generic-symbolic.svg` | `src/actions/symbolic/package-x-generic-symbolic.svg` |
+| `preferences-color-symbolic.svg` | `src/apps/symbolic/preferences-color-symbolic.svg` |
 | `security-high-symbolic.svg` | `src/status/symbolic/security-high-symbolic.svg` |
 | `smartphone-symbolic.svg` | `src/actions/symbolic/smartphone-symbolic.svg` |
 | `system-update-symbolic.svg` | `src/actions/symbolic/system-update-symbolic.svg` |

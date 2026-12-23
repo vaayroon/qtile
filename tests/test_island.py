@@ -227,10 +227,12 @@ def test_a_closed_bar_lets_go_of_the_players(island, monkeypatch):
     stopped = []
     island.watcher.stop = lambda: stopped.append("players")
     island.volume.stop = lambda: stopped.append("volume")
+    island.card = FakeCard()
 
     island.finalize()
 
     assert stopped == ["players", "volume"]
+    assert "kill" in island.card.log
 
 
 def test_the_texts_read_well_on_the_pill_in_every_theme():
@@ -243,3 +245,91 @@ def test_the_texts_read_well_on_the_pill_in_every_theme():
             # Classic's grey is too dim on its surface; the others keep theirs.
             expected = palette.text if theme.key == "classic" else palette.muted
             assert detail == expected, where
+
+
+# --- the card and the theme --------------------------------------------------
+
+
+class FakeCard:
+    def __init__(self):
+        self.is_open = False
+        self.log = []
+
+    def open(self, _screen, centre, top, player):
+        self.is_open = True
+        self.log.append(("open", centre, top, player))
+
+    def update(self, player):
+        self.log.append(("update", player))
+
+    def close(self):
+        self.is_open = False
+
+    def kill(self):
+        self.log.append("kill")
+
+
+@pytest.fixture
+def carded(island):
+    island.card = FakeCard()
+    island.offsetx = 900
+    island.bar.window = SimpleNamespace(x=1920, y=0, height=32)
+    island.bar.screen = SimpleNamespace()
+    island.next_theme = ["theme.py", "next"]
+    island.toggle_mode = ["theme.py", "mode", "toggle"]
+    spawned = []
+    island.qtile = SimpleNamespace(spawn=spawned.append)
+    island.spawned = spawned
+    return island
+
+
+def test_a_click_on_the_pill_opens_and_closes_the_card(carded):
+    paused = Player("Song", "Artist", False)
+    carded.watcher.current = lambda: paused
+
+    carded.mouse_callbacks["Button1"]()
+    # Under the pill's centre; a paused song is there to go on with.
+    assert carded.card.log == [("open", 1920 + 900 + 40, 32, paused)]
+    carded.mouse_callbacks["Button1"]()
+    assert not carded.card.is_open
+
+
+def test_the_card_follows_the_player_when_the_pill_does_not_change(carded):
+    _play(carded, Player("Song", "Artist", False))
+    assert carded.card.log == [("update", Player("Song", "Artist", False))]
+
+
+@pytest.mark.parametrize(
+    ("name", "command"),
+    [("theme", ["theme.py", "next"]), ("mode", ["theme.py", "mode", "toggle"])],
+)
+def test_a_theme_button_runs_its_command_and_closes_the_card(carded, name, command):
+    carded.card.is_open = True
+    carded.press(name)
+    assert carded.spawned == [command]
+    assert not carded.card.is_open
+
+
+def test_a_music_button_goes_to_the_player_and_keeps_the_card(carded):
+    sent = []
+    carded.watcher.control = sent.append
+    carded.card.is_open = True
+    carded.press("PlayPause")
+    assert sent == ["PlayPause"]
+    assert carded.card.is_open
+
+
+def test_a_new_theme_is_named_once_after_the_reload(island):
+    island.theme, island.mode = "Nord", "dark"
+    island.qtile = SimpleNamespace()
+    # Startup: there was no theme before.
+    island.announce_theme()
+    assert island.peek is None
+    # A reload with the same one.
+    island.announce_theme()
+    assert island.peek is None
+
+    island.theme, island.mode = "Tahoe", "light"
+    island.announce_theme()
+    assert _drawn(island) == ["Tahoe · Light"]
+    assert island.peek.icon == "preferences-color"

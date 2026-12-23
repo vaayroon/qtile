@@ -297,6 +297,32 @@ async def test_a_player_with_two_names_stays_until_it_drops_both():
     assert watcher.current() is None
 
 
+async def test_a_command_goes_to_the_player_in_the_pill():
+    bus = FakeBus(
+        {
+            PREFIX + "vlc": (":1.5", _props()),
+            PREFIX + "other": (":1.6", _props(status="Paused")),
+        }
+    )
+    watcher, _ = await _started(bus)
+
+    watcher.control("Next")
+    await _settle()
+
+    sent = [m for m in bus.calls if m.member == "Next"]
+    assert [(m.destination, m.interface) for m in sent] == [
+        (":1.5", "org.mpris.MediaPlayer2.Player")
+    ]
+
+
+async def test_a_command_without_a_player_is_dropped():
+    bus = FakeBus({})
+    watcher, _ = await _started(bus)
+    watcher.control("Next")
+    await _settle()
+    assert "Next" not in [m.member for m in bus.calls]
+
+
 async def test_stop_leaves_the_bus():
     bus = FakeBus()
     watcher, _ = await _started(bus)

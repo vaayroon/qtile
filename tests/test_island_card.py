@@ -1,0 +1,256 @@
+"""The card that opens under the island."""
+
+from types import SimpleNamespace
+
+import cairocffi
+import pytest
+from src.utils.themes import contrast, load_themes, theme_dirs
+from src.widgets.island_card import GAP, IDLE, LIT, WIDTH, Card, Look
+from src.widgets.island_player import Player
+
+SONG = Player("Song", "Artist", True)
+
+
+class FakeLayout:
+    def __init__(self, text):
+        self.text = text
+        self.width = 10 * len(text)
+        self.height = 16
+
+    def draw(self, _x, _y):
+        pass
+
+    def finalize(self):
+        pass
+
+
+class FakeDrawer:
+    def __init__(self, width, height):
+        surface = cairocffi.ImageSurface(cairocffi.FORMAT_ARGB32, width, height)
+        self.ctx = cairocffi.Context(surface)
+        self.texts = []
+        self.draws = 0
+        self.finalized = False
+
+    def textlayout(self, text, *_args, **_kw):
+        self.texts.append(text)
+        return FakeLayout(text)
+
+    def clear(self, _colour):
+        self.texts.clear()
+
+    def draw(self):
+        self.draws += 1
+
+    def finalize(self):
+        self.finalized = True
+
+
+class FakeWindow:
+    def __init__(self, width, height):
+        self.visible = True
+        self.killed = False
+        self.place_args = None
+        self.drawer = FakeDrawer(width, height)
+
+    def create_drawer(self, _width, _height):
+        return self.drawer
+
+    def place(self, *args, **kwargs):
+        self.place_args = (args, kwargs)
+
+    def hide(self):
+        self.visible = False
+
+    def unhide(self):
+        self.visible = True
+
+    def kill(self):
+        self.killed = True
+
+
+class FakeQtile:
+    def __init__(self):
+        self.windows = []
+        self.core = SimpleNamespace(create_internal=self._create)
+
+    def _create(self, _x, _y, width, height):
+        self.windows.append(FakeWindow(width, height))
+        return self.windows[-1]
+
+
+LOOK = Look(
+    surface="#112233",
+    line="#223344",
+    text="#ffffff",
+    detail="#aaaaaa",
+    font="Inter",
+    title_font="Inter Semi Bold",
+)
+SCREEN = SimpleNamespace(x=1920, y=0, width=1920, height=1080)
+
+
+def _card(mode="dark", modes=("dark", "light")):
+    pressed = []
+    qtile = FakeQtile()
+    card = Card(qtile, LOOK, pressed.append, mode, modes)
+    return SimpleNamespace(card=card, qtile=qtile, pressed=pressed)
+
+
+def _open(rig, player=SONG, centre=2880, top=36):
+    rig.card.open(SCREEN, centre, top, player)
+    return rig.qtile.windows[0]
+
+
+def _click(rig, name, button=1):
+    box = next(b.box for b in rig.card.buttons() if b.name == name)
+    window = rig.qtile.windows[0]
+    window.process_button_click(
+        int(box.x + box.width / 2), int(box.y + box.height / 2), button
+    )
+
+
+def test_it_opens_centred_under_the_pill_above_the_windows():
+    window = _open(_card())
+
+    args, kwargs = window.place_args
+    assert args[:3] == (2880 - WIDTH // 2, 36 + GAP, WIDTH)
+    assert kwargs["above"] is True
+    assert window.visible
+
+
+@pytest.mark.parametrize("centre", [1930, 3830])
+def test_it_stays_on_the_monitor(centre):
+    window = _open(_card(), centre=centre)
+
+    x = window.place_args[0][0]
+    assert SCREEN.x <= x and x + WIDTH <= SCREEN.x + SCREEN.width
+
+
+def test_it_names_the_song():
+    window = _open(_card())
+    assert {"Song", "Artist"} <= set(window.drawer.texts)
+
+
+def test_a_new_song_redraws_an_open_card_only():
+    rig = _card()
+    window = _open(rig)
+    rig.card.update(Player("Other", "Artist", True))
+    assert "Other" in window.drawer.texts
+
+    rig.card.close()
+    draws = window.drawer.draws
+    rig.card.update(SONG)
+    assert window.drawer.draws == draws
+
+
+def test_it_opens_again_in_the_same_window():
+    # Qtile reuses window ids, which has crashed it: one window is enough.
+    rig = _card()
+    window = _open(rig)
+    rig.card.close()
+    assert not window.visible and not rig.card.is_open
+    _open(rig)
+
+    assert len(rig.qtile.windows) == 1
+    assert window.visible and rig.card.is_open
+
+
+@pytest.mark.parametrize("name", ["Previous", "PlayPause", "Next", "mode", "theme"])
+def test_each_button_reports_itself(name):
+    rig = _card()
+    _open(rig)
+    _click(rig, name)
+    assert rig.pressed == [name]
+
+
+def test_other_clicks_do_nothing():
+    rig = _card()
+    window = _open(rig)
+    window.process_button_click(2, 2, 1)
+    _click(rig, "Next", button=3)
+    assert rig.pressed == []
+
+
+def test_a_hidden_card_takes_no_click():
+    # Qtile may still call it when the pointer has not moved since it closed.
+    rig = _card()
+    _open(rig)
+    rig.card.close()
+    _click(rig, "theme")
+    assert rig.pressed == []
+
+
+def test_the_play_button_shows_what_it_does():
+    rig = _card()
+    _open(rig)
+    icons = {b.name: b.icon for b in rig.card.buttons()}
+    assert icons["PlayPause"] == "media-playback-pause"
+    rig.card.update(SONG._replace(playing=False))
+    icons = {b.name: b.icon for b in rig.card.buttons()}
+    assert icons["PlayPause"] == "media-playback-start"
+
+
+def test_without_a_player_only_the_theme_buttons_work():
+    rig = _card()
+    window = _open(rig, player=None)
+    assert "Nothing playing" in window.drawer.texts
+
+    for name in ("Previous", "PlayPause", "Next"):
+        _click(rig, name)
+    assert rig.pressed == []
+    _click(rig, "theme")
+    assert rig.pressed == ["theme"]
+
+
+@pytest.mark.parametrize(("mode", "label"), [("dark", "Light"), ("light", "Dark")])
+def test_the_mode_button_names_the_other_mode(mode, label):
+    window = _open(_card(mode=mode))
+    assert label in window.drawer.texts
+
+
+def test_a_theme_with_one_mode_has_no_mode_button():
+    rig = _card(modes=("dark",))
+    _open(rig)
+    assert "mode" not in [b.name for b in rig.card.buttons()]
+    _click(rig, "theme")
+    assert rig.pressed == ["theme"]
+
+
+def test_the_pointer_lights_one_button_and_leaves_it():
+    rig = _card()
+    window = _open(rig)
+    box = next(b.box for b in rig.card.buttons() if b.name == "Next")
+    draws = window.drawer.draws
+
+    window.process_pointer_motion(int(box.x + 5), int(box.y + 5))
+    window.process_pointer_motion(int(box.x + 6), int(box.y + 5))
+    assert rig.card.hovered == "Next"
+    assert window.drawer.draws == draws + 1
+    window.process_pointer_leave(0, 0)
+    assert rig.card.hovered is None
+
+
+def test_kill_frees_the_window_once_and_is_fine_without_one():
+    rig = _card()
+    rig.card.kill()
+    window = _open(rig)
+    rig.card.kill()
+    rig.card.kill()
+    assert window.killed and window.drawer.finalized
+    assert not rig.card.is_open
+
+
+def _blend(colour, base, alpha):
+    pairs = zip(bytes.fromhex(colour[1:7]), bytes.fromhex(base[1:7]), strict=True)
+    return "#" + "".join(f"{round(c * alpha + b * (1 - alpha)):02x}" for c, b in pairs)
+
+
+def test_the_buttons_show_and_read_in_every_theme():
+    # Tinted with the text colour: `line` is the card's own colour in Classic.
+    for theme in load_themes(*theme_dirs()).values():
+        for mode, palette in theme.palettes.items():
+            for tint in (IDLE, LIT):
+                button = _blend(palette.text, palette.surface, tint)
+                assert button != palette.surface
+                assert contrast(palette.text, button) >= 4.5, (theme.key, mode)

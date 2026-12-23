@@ -1,5 +1,6 @@
 import os
 import socket
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,7 @@ from libqtile import qtile as _qtile_raw
 from libqtile import widget
 from qtile_extras.widget import StatusNotifier
 
-from settings import desktop, palette, popup_terminal
+from settings import desktop, palette, popup_terminal, theme
 from utils.env import env_flag
 from utils.group_specs import GROUP_ICONS
 from utils.network import get_my_net_ip
@@ -39,6 +40,9 @@ WIDGET_TOGGLES: dict[str, str] = {
     "phone_mirror": "QTILE_WIDGET_PHONE_MIRROR",
     "island": "QTILE_WIDGET_ISLAND",
 }
+
+# Switches the desktop theme everywhere and reloads Qtile.
+THEME_TOOL = Path(__file__).resolve().parents[2] / "tools" / "theme.py"
 
 # Space between one value and the next icon, and the icon size.
 STAT_GAP = 10
@@ -198,6 +202,11 @@ def _island() -> list[Any]:
             text=palette.text,
             detail=detail_colour(palette),
             accent=palette.accent,
+            theme=theme.theme.name if theme is not None else "",
+            mode=theme.mode if theme is not None else "",
+            modes=theme.theme.modes if theme is not None else (),
+            next_theme=[sys.executable, str(THEME_TOOL), "next"],
+            toggle_mode=[sys.executable, str(THEME_TOOL), "mode", "toggle"],
         ),
         widget.Spacer(),
     ]
