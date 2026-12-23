@@ -100,8 +100,9 @@ class PlayerWatcher:
         self._owners: dict[str, str] = {}
         # By unique bus name.
         self._states: dict[str, _State] = {}
-        # Players ``_read_missing`` is reading now.
-        self._asking: set[str] = set()
+        # Players ``_read_missing`` is reading now, and whether one sent another
+        # signal meanwhile.
+        self._asking: dict[str, bool] = {}
         self._count = 0
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -205,16 +206,24 @@ class PlayerWatcher:
     def _read_missing(self, owner: str) -> None:
         """Read a player not fully known yet, once for a burst of signals."""
         if owner in self._asking:
+            self._asking[owner] = True
             return
-        self._asking.add(owner)
+        self._asking[owner] = True
 
         async def ask() -> None:
             try:
-                await self._read(owner)
+                # Again only for a signal that came during a read that failed.
+                while self._asking[owner] and not self._is_complete(owner):
+                    self._asking[owner] = False
+                    await self._read(owner)
             finally:
-                self._asking.discard(owner)
+                del self._asking[owner]
 
         self._spawn(ask())
+
+    def _is_complete(self, owner: str) -> bool:
+        state = self._states.get(owner)
+        return state is not None and state.complete
 
     def _changes(self, owner: str) -> int:
         state = self._states.get(owner)
@@ -251,10 +260,9 @@ class PlayerWatcher:
             if interface != PLAYER or owner not in self._owners.values():
                 return
             self._merge(owner, changed)
-            state = self._states.get(owner)
             if {"Metadata", "PlaybackStatus"} & set(invalidated):
                 self._spawn(self._read(owner))
-            elif state is None or not state.complete:
+            elif not self._is_complete(owner):
                 self._read_missing(owner)
 
     def _name_moved(self, name: str, new: str) -> None:

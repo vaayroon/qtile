@@ -294,6 +294,56 @@ async def test_a_burst_of_signals_asks_once_and_a_known_player_is_left_alone():
     assert reads() == 1
 
 
+def _playing(bus, owner=":1.4"):
+    bus.change(owner, {"PlaybackStatus": Variant("s", "Playing")})
+
+
+async def test_a_signal_during_a_read_that_fails_asks_again():
+    bus = FakeBus({PREFIX + "slow": (":1.4", None)})
+    watcher, _ = await _started(bus)
+
+    def ready():
+        bus.before_reply = None
+        bus.players[PREFIX + "slow"] = (":1.4", _props())
+        _playing(bus)
+
+    bus.before_reply = ready
+    _playing(bus)
+    await _settle()
+
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+
+
+async def test_a_player_that_keeps_changing_is_read_in_the_end():
+    bus = FakeBus({PREFIX + "slow": (":1.4", None)})
+    watcher, _ = await _started(bus)
+    bus.players[PREFIX + "slow"] = (":1.4", _props())
+    left = [1, 2, 3]
+
+    def change():
+        if left:
+            left.pop()
+            _playing(bus)
+
+    bus.before_reply = change
+    _playing(bus)
+    await _settle()
+    await _settle()
+
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+
+
+async def test_a_slow_player_does_not_hold_up_another():
+    bus = FakeBus({PREFIX + "a": (":1.4", None), PREFIX + "b": (":1.5", None)})
+    watcher, _ = await _started(bus)
+    bus.players[PREFIX + "b"] = (":1.5", _props())
+    _playing(bus, ":1.4")
+    _playing(bus, ":1.5")
+    await _settle()
+
+    assert watcher.current() == Player("Nightcall", "Kavinsky", True)
+
+
 async def test_a_change_during_the_first_read_is_not_lost():
     bus = FakeBus({PREFIX + "vlc": (":1.5", _props())})
 

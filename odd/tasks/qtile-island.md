@@ -24,7 +24,7 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - [x] T4 (S4) Volume peek. Inline. a933979, 912dbeb.
 - [x] T5 (S5) Card. Inline. 64cec41.
 - [x] T6 (S1-S5, S9) `QTILE_WIDGET_ISLAND`, docs, screenshots with 1 and 3 monitors in light and dark, live check by the user.
-- [x] T7 (S8) Phase 2: notifications. 0554355.
+- [x] T7 (S8) Phase 2: notifications. 0554355, 9fcdae0, e76d986.
 
 ## Log
 
@@ -46,3 +46,4 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L16 (2026-12-23) T7: `widgets/island_inbox.py` listens on its own D-Bus connection with `BecomeMonitor`. Checked against mako 1.10: NotificationClosed gives 1 for expired, 2 for dismissed, 3 for withdrawn, and an update of an expired one gets a new id. The state is a plain dictionary on the Qtile object, so it survives a reload; bodies are not kept; at most 50. Transient ones do not count (freedesktop spec), and the success notices of `screenshot.sh` and `record.sh` are now transient, or each capture would leave one pending. The card lists 5 and counts the rest. RED -> GREEN; suite count in ci.yml. Headless with a real mako: expired, dismissed, low, update, reload, seven pending, cross and clear all. Risk: none (adds behaviour; the scripts' notices still show).
 - L17 (2026-12-23) Review of 0554355 (risk, reliability, resilience) approved and acknowledged; its notes fixed: a malformed Notify or a failed redraw no longer ends the listening, calls nobody answers are capped at 50, and a test proves the list reaches the card. RED 3 -> GREEN; suite 2319. Pending: the user's live check of T7. Risk: none.
 - L18 (2026-12-23) Review of 9fcdae0 (reliability): one blocking finding, a notification that starts the daemon on demand was forgotten, because the calls waiting for an answer were cleared on each new owner; that clear is gone, since the cap of 50 is enough. RED 1 -> GREEN; suite 2320. Risk: none.
+- L19 (2026-12-23) User: "mientras pruebo revisa en background 6579a2e". An independent agent (not the native review) found one regression, reproduced with a fake bus: a signal skipped during a read that then failed was forgotten, so the song stayed missing until the next signal. It now reads again when one arrived meanwhile. RED 2 -> GREEN, plus a test that one slow player does not hold up another; suite 2323. Risk: none.
