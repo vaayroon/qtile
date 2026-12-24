@@ -12,14 +12,17 @@ from typing import Any, NamedTuple
 from libqtile.log_utils import logger
 from libqtile.utils import rgb
 
+from .app_icon import app_icon
 from .island_inbox import Notice
 from .island_player import Player
 from .shapes import rounded_rect
 from .symbolic_icon import load_svg, paint_icon
 
 WIDTH = 320
-# Without notifications.
+# Without notifications nor the progress of a song.
 HEIGHT = 178
+# The row with the bar and the times.
+PROGRESS = 24
 # How many notifications it lists; the rest are only counted.
 ROWS = 5
 # Between the bar and the card.
@@ -36,6 +39,15 @@ _WIDE = 34
 _TITLE_SIZE = 15
 _TEXT_SIZE = 13
 _SMALL_SIZE = 11
+# The picture beside the song, its round corners and the app's icon in it.
+_COVER = 56
+_COVER_ROUND = 10
+_APP_ICON = 40
+_NOTE = 24
+_COVER_GAP = 12
+# The bar, and what each time takes beside it.
+_BAR = 4
+_TIME = 44
 # The heading of the list, one notification, its cross and the "N more" line.
 _HEAD = 32
 _ROW = 42
@@ -52,6 +64,9 @@ class Look(NamedTuple):
     detail: str
     font: str
     title_font: str
+    accent: str = "#4c7bd9"
+    # Where the icon of the app that plays comes from.
+    icon_theme: str | None = None
 
 
 class Box(NamedTuple):
@@ -77,6 +92,20 @@ class Button(NamedTuple):
     enabled: bool = True
 
 
+def clock(seconds: int) -> str:
+    minutes, rest = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}:{minutes:02}:{rest:02}"
+    return f"{minutes}:{rest:02}"
+
+
+def _same_song(one: Player | None, other: Player | None) -> bool:
+    if one is None or other is None:
+        return one is other
+    return one._replace(playing=other.playing) == other
+
+
 class Card:
     def __init__(
         self,
@@ -92,6 +121,8 @@ class Card:
         self._mode = mode
         self._modes = modes
         self._player: Player | None = None
+        # Seconds played, once the player told.
+        self._position: int | None = None
         self._notices: list[Notice] = []
         self._place = (0, 0)
         self._window: Any = None
@@ -116,6 +147,7 @@ class Card:
         if self._window is None:
             self._create(x, y)
         self._player = player
+        self._position = None
         self._notices = notices
         self._place = (x, y)
         self.hovered = None
@@ -139,19 +171,34 @@ class Card:
     def update(self, player: Player | None, notices: list[Notice]) -> None:
         if not self.is_open or (player, notices) == (self._player, self._notices):
             return
-        resized = len(notices) != len(self._notices)
+        height = self._height()
+        if not _same_song(player, self._player):
+            self._position = None
         self._player = player
         self._notices = notices
-        if resized:
+        if self._height() != height:
             self._fit()
         self._draw()
+
+    def set_position(self, seconds: int) -> None:
+        """Move the bar to the seconds played of the song."""
+        if self.is_open and seconds != self._position:
+            self._position = seconds
+            self._draw()
+
+    def _length(self) -> int:
+        return self._player.length if self._player is not None else 0
+
+    def _base(self) -> int:
+        """Where the notifications start."""
+        return HEIGHT + (PROGRESS if self._length() else 0)
 
     def _height(self) -> int:
         count = len(self._notices)
         if not count:
-            return HEIGHT
+            return self._base()
         more = _MORE if count > ROWS else 0
-        return HEIGHT + _HEAD + min(count, ROWS) * _ROW + more
+        return self._base() + _HEAD + min(count, ROWS) * _ROW + more
 
     def _fit(self) -> None:
         height = self._height()
@@ -201,12 +248,14 @@ class Card:
             ("Next", "media-skip-forward"),
         ]
         step = _ROUND + 12
+        # Against the buttons below when there is a song above.
+        top = self._base() - 96 if player is not None else 66
         left = (WIDTH - _ROUND) / 2 - step
         buttons = [
             Button(
                 name,
                 icon,
-                Box(left + i * step, 66, _ROUND, _ROUND),
+                Box(left + i * step, top, _ROUND, _ROUND),
                 enabled=player is not None,
             )
             for i, (name, icon) in enumerate(controls)
@@ -217,7 +266,7 @@ class Card:
             choices.insert(0, ("mode", "dark-mode", other))
         gap = 8
         width = (WIDTH - 2 * _PAD - gap * (len(choices) - 1)) / len(choices)
-        top = HEIGHT - _PAD - _WIDE
+        top = self._base() - _PAD - _WIDE
         for i, (name, icon, label) in enumerate(choices):
             box = Box(_PAD + i * (width + gap), top, width, _WIDE)
             buttons.append(Button(name, icon, box, label))
@@ -227,10 +276,11 @@ class Card:
         if not self._notices:
             return []
         width = 76
-        box = Box(WIDTH - _PAD - width, HEIGHT - 2, width, 24)
+        base = self._base()
+        box = Box(WIDTH - _PAD - width, base - 2, width, 24)
         buttons = [Button("clear", "", box, "Clear all")]
         for i, notice in enumerate(self._notices[:ROWS]):
-            top = HEIGHT + _HEAD + i * _ROW + (_ROW - _CROSS) / 2 - 4
+            top = base + _HEAD + i * _ROW + (_ROW - _CROSS) / 2 - 4
             box = Box(WIDTH - _PAD - _CROSS, top, _CROSS, _CROSS)
             buttons.append(Button(f"dismiss:{notice.key}", "window-close", box))
         return buttons
@@ -249,35 +299,110 @@ class Card:
         ctx.set_source_rgba(*rgb(look.line))
         ctx.set_line_width(1)
         ctx.stroke()
-        player = self._player
-        title = player.title if player is not None else "Nothing playing"
-        self._line(title, look.text, look.title_font, _TITLE_SIZE, 14)
-        if player is not None and player.artist:
-            self._line(player.artist, look.detail, look.font, _TEXT_SIZE, 37)
+        if self._player is None:
+            self._line("Nothing playing", look.text, look.title_font, _TITLE_SIZE, 14)
+        else:
+            self._draw_song(self._player)
         self._draw_list()
         for button in self.buttons():
             self._draw_button(button)
         self._drawer.draw()
 
+    def _draw_song(self, player: Player) -> None:
+        look = self._look
+        self._draw_cover(player)
+        left = _PAD + _COVER + _COVER_GAP
+        room = WIDTH - _PAD - left
+        # Alone, the title goes halfway up the picture.
+        top = _PAD + (7 if player.artist else 18)
+        self._left(
+            player.title, look.text, look.title_font, _TITLE_SIZE, top, room, left
+        )
+        if player.artist:
+            top += 23
+            self._left(
+                player.artist, look.detail, look.font, _TEXT_SIZE, top, room, left
+            )
+        if player.length:
+            self._draw_progress(player.length)
+
+    def _draw_cover(self, player: Player) -> None:
+        """The icon of the app on a tile, or a note when it has none."""
+        ctx = self._drawer.ctx
+        self._tint(IDLE)
+        rounded_rect(ctx, _PAD, _PAD, _COVER, _COVER, _COVER_ROUND)
+        ctx.fill()
+        icon = app_icon(player.app, self._look.icon_theme, _APP_ICON)
+        if icon is None:
+            place = _PAD + (_COVER - _NOTE) / 2
+            self._symbol("emblem-music", place, place, _NOTE)
+            return
+        ctx.save()
+        ctx.translate(*[_PAD + (_COVER - _APP_ICON) / 2] * 2)
+        ctx.set_source(icon.pattern)
+        ctx.paint()
+        ctx.restore()
+
+    def _draw_progress(self, length: int) -> None:
+        """The bar between the time played and the length."""
+        look, ctx = self._look, self._drawer.ctx
+        top = _PAD + _COVER + 11
+        played = None if self._position is None else min(self._position, length)
+        for text, right in (
+            (clock(played) if played is not None else "-:--", False),
+            (clock(length), True),
+        ):
+            layout = self._text(text, look.detail, look.font, _SMALL_SIZE)
+            x = WIDTH - _PAD - layout.width if right else _PAD
+            layout.draw(x, top + (_BAR - layout.height) / 2)
+            layout.finalize()
+        left, width = _PAD + _TIME, WIDTH - 2 * (_PAD + _TIME)
+        self._tint(LIT)
+        rounded_rect(ctx, left, top, width, _BAR, _BAR / 2)
+        ctx.fill()
+        if played:
+            ctx.set_source_rgba(*rgb(look.accent))
+            rounded_rect(
+                ctx, left, top, max(width * played / length, _BAR), _BAR, _BAR / 2
+            )
+            ctx.fill()
+
+    def _tint(self, alpha: float) -> None:
+        red, green, blue = rgb(self._look.text)[:3]
+        self._drawer.ctx.set_source_rgba(red, green, blue, alpha)
+
     def _draw_list(self) -> None:
         if not self._notices:
             return
-        look = self._look
-        self._left("Notifications", look.text, look.title_font, _TEXT_SIZE, HEIGHT + 1)
+        look, base = self._look, self._base()
+        # Clear of the cross on the right.
+        room = WIDTH - 2 * _PAD - _CROSS - 8
+        self._left(
+            "Notifications", look.text, look.title_font, _TEXT_SIZE, base + 1, room
+        )
         for i, notice in enumerate(self._notices[:ROWS]):
-            top = HEIGHT + _HEAD + i * _ROW
-            self._left(notice.title, look.text, look.font, _TEXT_SIZE, top)
-            self._left(notice.app, look.detail, look.font, _SMALL_SIZE, top + 17)
+            top = base + _HEAD + i * _ROW
+            self._left(notice.title, look.text, look.font, _TEXT_SIZE, top, room)
+            self._left(notice.app, look.detail, look.font, _SMALL_SIZE, top + 17, room)
         more = len(self._notices) - ROWS
         if more > 0:
-            top = HEIGHT + _HEAD + ROWS * _ROW - 2
-            self._left(f"{more} more", look.detail, look.font, _SMALL_SIZE, top)
+            top = base + _HEAD + ROWS * _ROW - 2
+            self._left(f"{more} more", look.detail, look.font, _SMALL_SIZE, top, room)
 
-    def _left(self, text: str, colour: str, font: str, size: int, y: float) -> None:
-        """A line from the left edge, clear of the cross on its right."""
+    def _left(
+        self,
+        text: str,
+        colour: str,
+        font: str,
+        size: int,
+        y: float,
+        room: float,
+        x: float = _PAD,
+    ) -> None:
+        """A line from ``x``, cut with an ellipsis when it is over ``room``."""
         layout = self._text(text, colour, font, size)
-        layout.width = min(layout.width, WIDTH - 2 * _PAD - _CROSS - 8)
-        layout.draw(_PAD, y)
+        layout.width = min(layout.width, room)
+        layout.draw(x, y)
         layout.finalize()
 
     def _text(self, text: str, colour: str, font: str, size: int) -> Any:
@@ -294,8 +419,7 @@ class Card:
         look, ctx, box = self._look, self._drawer.ctx, button.box
         lit = button.name == self.hovered
         if lit or button.label:
-            red, green, blue = rgb(look.text)[:3]
-            ctx.set_source_rgba(red, green, blue, LIT if lit else IDLE)
+            self._tint(LIT if lit else IDLE)
             rounded_rect(ctx, *box, box.height / 2)
             ctx.fill()
         width: float = _ICON if button.icon else 0
@@ -313,16 +437,19 @@ class Card:
             layout.finalize()
 
     def _icon(self, button: Button, x: float, y: float) -> None:
+        if button.enabled:
+            self._symbol(button.icon, x, y, _ICON)
+            return
+        ctx = self._drawer.ctx
+        ctx.push_group()
+        self._symbol(button.icon, x, y, _ICON)
+        ctx.pop_group_to_source()
+        ctx.paint_with_alpha(_OFF)
+
+    def _symbol(self, name: str, x: float, y: float, size: int) -> None:
         try:
-            svg = load_svg(button.icon)
+            svg = load_svg(name)
         except OSError as error:
             logger.warning("island: %s", error)
             return
-        ctx = self._drawer.ctx
-        if button.enabled:
-            paint_icon(ctx, svg, self._look.text, x, y, _ICON)
-            return
-        ctx.push_group()
-        paint_icon(ctx, svg, self._look.text, x, y, _ICON)
-        ctx.pop_group_to_source()
-        ctx.paint_with_alpha(_OFF)
+        paint_icon(self._drawer.ctx, svg, self._look.text, x, y, size)

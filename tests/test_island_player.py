@@ -34,6 +34,8 @@ class FakeBus:
         self.disconnected = False
         # Runs once a player was asked, before its answer is read.
         self.before_reply = None
+        # The answer to a question for the position; None refuses it.
+        self.position = Variant("x", 102_000_000)
 
     def add_message_handler(self, handler):
         self.handler = handler
@@ -58,6 +60,10 @@ class FakeBus:
             return reply("as", [["org.other", *self.players]])
         if message.member == "GetNameOwner":
             return reply("s", [self.players[message.body[0]][0]])
+        if message.member == "Get":
+            if self.position is None:
+                return reply(kind=MessageType.ERROR)
+            return reply("v", [self.position], sender=message.destination)
         if message.member == "GetAll":
             owner, properties = next(
                 p for p in self.players.values() if p[0] == message.destination
@@ -450,3 +456,71 @@ async def test_without_a_session_bus_there_is_no_music(caplog):
 
     assert watcher.current() is None
     assert "no bus" in caplog.text
+
+
+# --- length and position -----------------------------------------------------
+
+
+async def _with(metadata, status="Playing"):
+    properties = _props(status)
+    properties["Metadata"].value.update(metadata)
+    bus = FakeBus({PREFIX + "fake": (":1.5", properties)})
+    watcher, _ = await _started(bus)
+    return bus, watcher
+
+
+async def _ask(watcher):
+    answers = []
+    watcher.ask_position(answers.append)
+    for _ in range(5):
+        await asyncio.sleep(0)
+    return answers
+
+
+@pytest.mark.parametrize(
+    ("length", "seconds"),
+    [
+        (Variant("x", 258_000_000), 258),
+        (Variant("t", 258_900_000), 258),
+        # Some players send it as text or as a float.
+        (Variant("s", "258000000"), 258),
+        (Variant("d", 258e6), 258),
+        (Variant("x", 0), 0),
+        (Variant("x", -1), 0),
+        # A live stream: the largest number there is.
+        (Variant("x", 2**63 - 1), 0),
+        (Variant("s", "soon"), 0),
+        (Variant("d", float("nan")), 0),
+    ],
+)
+async def test_the_length_is_in_seconds_and_0_when_unknown(length, seconds):
+    _, watcher = await _with({"mpris:length": length})
+    assert watcher.current().length == seconds
+
+
+async def test_a_song_without_a_length_has_0():
+    _, watcher = await _with({})
+    assert watcher.current().length == 0
+
+
+async def test_the_position_is_only_asked_for_on_request():
+    bus, watcher = await _with({})
+    assert "Get" not in [call.member for call in bus.calls]
+
+    assert await _ask(watcher) == [102]
+    asked = [call for call in bus.calls if call.member == "Get"]
+    assert [(call.destination, call.body) for call in asked] == [
+        (":1.5", [PLAYER, "Position"])
+    ]
+
+
+@pytest.mark.parametrize("answer", [None, Variant("s", "later")])
+async def test_a_player_that_does_not_tell_the_position(answer):
+    bus, watcher = await _with({})
+    bus.position = answer
+    assert await _ask(watcher) == [None]
+
+
+async def test_without_a_player_there_is_no_position():
+    watcher, _ = await _started(FakeBus())
+    assert await _ask(watcher) == [None]

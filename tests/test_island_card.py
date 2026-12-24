@@ -5,7 +5,18 @@ from types import SimpleNamespace
 import cairocffi
 import pytest
 from src.utils.themes import contrast, load_themes, theme_dirs
-from src.widgets.island_card import GAP, HEIGHT, IDLE, LIT, ROWS, WIDTH, Card, Look
+from src.widgets.island_card import (
+    GAP,
+    HEIGHT,
+    IDLE,
+    LIT,
+    PROGRESS,
+    ROWS,
+    WIDTH,
+    Card,
+    Look,
+    clock,
+)
 from src.widgets.island_inbox import Notice
 from src.widgets.island_player import Player
 
@@ -255,6 +266,92 @@ def test_the_buttons_show_and_read_in_every_theme():
                 button = _blend(palette.text, palette.surface, tint)
                 assert button != palette.surface
                 assert contrast(palette.text, button) >= 4.5, (theme.key, mode)
+
+
+# --- the progress of the song ------------------------------------------------
+
+LONG = SONG._replace(length=258)
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"),
+    [(0, "0:00"), (9, "0:09"), (102, "1:42"), (3600, "1:00:00"), (3725, "1:02:05")],
+)
+def test_clock(seconds, text):
+    assert clock(seconds) == text
+
+
+def test_the_progress_shows_the_times():
+    rig = _card()
+    window = _open(rig, LONG)
+    # Until the player answers, only the length is known.
+    assert "4:18" in window.drawer.texts
+    assert _height(window) == HEIGHT + PROGRESS
+
+    rig.card.set_position(102)
+    assert {"1:42", "4:18"} <= set(window.drawer.texts)
+    assert _height(window) == HEIGHT + PROGRESS
+
+
+def test_a_song_without_a_length_has_no_progress():
+    rig = _card()
+    window = _open(rig, SONG)
+    rig.card.set_position(102)
+    assert "1:42" not in window.drawer.texts
+    assert _height(window) == HEIGHT
+
+
+def test_the_position_never_passes_the_end():
+    rig = _card()
+    window = _open(rig, LONG)
+    rig.card.set_position(9999)
+    assert window.drawer.texts.count("4:18") == 2
+
+
+def test_the_same_second_does_not_draw_again():
+    rig = _card()
+    window = _open(rig, LONG)
+    rig.card.set_position(102)
+    draws = window.drawer.draws
+    rig.card.set_position(102)
+    assert window.drawer.draws == draws
+    rig.card.close()
+    rig.card.set_position(103)
+    assert window.drawer.draws == draws
+
+
+def test_another_song_forgets_the_position_and_fits_the_card():
+    rig = _card()
+    window = _open(rig, LONG)
+    rig.card.set_position(102)
+    rig.card.update(LONG._replace(title="Other"), [])
+    assert "1:42" not in window.drawer.texts
+    rig.card.update(SONG, [])
+    assert _height(window) == window.drawer.height == HEIGHT
+
+
+def test_a_pause_keeps_the_position():
+    rig = _card()
+    window = _open(rig, LONG)
+    rig.card.set_position(102)
+    rig.card.update(LONG._replace(playing=False), [])
+    assert "1:42" in window.drawer.texts
+
+
+@pytest.mark.parametrize("player", [None, SONG, LONG])
+def test_no_button_overlaps_another_or_leaves_the_card(player):
+    rig = _card()
+    window = _open(rig, player, notices=_notices(2))
+    boxes = [b.box for b in rig.card.buttons()]
+    for i, box in enumerate(boxes):
+        assert box.y + box.height <= _height(window)
+        for other in boxes[i + 1 :]:
+            assert (
+                box.x + box.width <= other.x
+                or other.x + other.width <= box.x
+                or box.y + box.height <= other.y
+                or other.y + other.height <= box.y
+            )
 
 
 # --- notifications -----------------------------------------------------------

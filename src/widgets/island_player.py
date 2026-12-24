@@ -25,6 +25,8 @@ PREFIX = "org.mpris.MediaPlayer2."
 PROXY = PREFIX + "playerctld"
 # A player that hangs must not hold back the others.
 CALL_TIMEOUT = 5
+# Longer than this is not a song: live streams send the largest number.
+_LONGEST = 100 * 3600
 # Tries to read a player that keeps changing meanwhile.
 _READS = 3
 
@@ -42,6 +44,8 @@ class Player(NamedTuple):
     playing: bool
     # Its name on the bus: "brave" for org.mpris.MediaPlayer2.brave.instance42.
     app: str = ""
+    # In seconds; 0 when the player does not tell.
+    length: int = 0
 
 
 @dataclass
@@ -67,6 +71,19 @@ def one_line(value: Any) -> str:
     return re.sub(r"\s+", " ", str(value or "")).strip()
 
 
+def _seconds(value: Any) -> int | None:
+    """Seconds from MPRIS microseconds, or None when it is not a number."""
+    try:
+        return int(float(value) / 1_000_000)
+    except TypeError, ValueError, OverflowError:
+        return None
+
+
+def _length(value: Any) -> int:
+    seconds = _seconds(value) or 0
+    return seconds if 0 < seconds <= _LONGEST else 0
+
+
 def _player(state: _State) -> Player:
     metadata = {
         key: getattr(value, "value", value)
@@ -78,6 +95,7 @@ def _player(state: _State) -> Player:
         one_line(metadata.get("xesam:artist")),
         state.status == "Playing",
         app,
+        _length(metadata.get("mpris:length")),
     )
 
 
@@ -119,13 +137,31 @@ class PlayerWatcher:
             states, key=lambda s: (s.status == "Playing", s.started), default=None
         )
 
+    def _current_owner(self) -> str | None:
+        state = self._current_state()
+        return next((o for o, known in self._states.items() if known is state), None)
+
     def control(self, member: str) -> None:
         """Send PlayPause, Next or Previous to the player ``current`` names."""
-        state = self._current_state()
-        for owner, known in self._states.items():
-            if known is state:
-                self._spawn(self._command(owner, member))
-                return
+        owner = self._current_owner()
+        if owner is not None:
+            self._spawn(self._command(owner, member))
+
+    def ask_position(self, answer: Callable[[int | None], None]) -> None:
+        """Give ``answer`` the seconds played of ``current``, or None.
+
+        Players never announce it, so somebody has to ask.
+        """
+        self._spawn(self._position(self._current_owner(), answer))
+
+    async def _position(
+        self, owner: str | None, answer: Callable[[int | None], None]
+    ) -> None:
+        reply = None
+        if owner is not None:
+            reply = await self._call(owner, PATH, PROPERTIES, "Get", PLAYER, "Position")
+        value = reply.body[0] if reply is not None else None
+        answer(_seconds(getattr(value, "value", value)))
 
     async def _command(self, owner: str, member: str) -> None:
         await self._call(owner, PATH, PLAYER, member)

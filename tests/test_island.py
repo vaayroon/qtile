@@ -408,6 +408,9 @@ class FakeCard:
         self.notices = notices
         self.log.append(("update", player))
 
+    def set_position(self, seconds):
+        self.log.append(("position", seconds))
+
     def close(self):
         self.is_open = False
 
@@ -480,6 +483,91 @@ def test_a_new_theme_is_named_once_after_the_reload(island):
     island.announce_theme()
     assert _drawn(island) == ["Tahoe · Light"]
     assert island.peek.icon == "preferences-color"
+
+
+# --- the position of the song, for the card ----------------------------------
+
+LONG = Player("Song", "Artist", True, "brave", 258)
+
+
+@pytest.fixture
+def asked(carded):
+    """The questions for the position, each one a function to answer with."""
+    questions = []
+    carded.watcher.ask_position = questions.append
+    return questions
+
+
+def test_a_closed_card_never_asks_for_the_position(carded, asked):
+    _play(carded, LONG)
+    _play(carded, LONG._replace(title="Other"))
+    assert asked == []
+
+
+def test_an_open_card_asks_each_second_while_it_plays(carded, asked):
+    carded.watcher.current = lambda: LONG
+    carded.toggle_card()
+    assert len(asked) == 1
+    asked[0](102)
+    assert carded.card.log[-1] == ("position", 102)
+
+    (tick,) = [t for t in carded.timers if t.delay == 1 and not t.cancelled]
+    tick.call()
+    assert len(asked) == 2
+    carded.toggle_card()
+    # The answer came after the card closed.
+    asked[1](103)
+    assert carded.card.log[-1] == ("position", 102)
+
+
+def test_closing_the_card_stops_the_questions(carded, asked):
+    carded.watcher.current = lambda: LONG
+    carded.toggle_card()
+    asked[0](102)
+    carded.toggle_card()
+    for tick in [t for t in carded.timers if t.delay == 1 and not t.cancelled]:
+        tick.call()
+    assert len(asked) == 1
+
+
+def test_a_paused_song_is_asked_once(carded, asked):
+    carded.watcher.current = lambda: LONG._replace(playing=False)
+    carded.toggle_card()
+    asked[0](102)
+    assert len(asked) == 1
+    assert 1 not in [t.delay for t in carded.timers]
+
+
+@pytest.mark.parametrize("player", [None, LONG._replace(length=0)])
+def test_nothing_to_measure_asks_nothing(carded, asked, player):
+    carded.watcher.current = lambda: player
+    carded.toggle_card()
+    assert asked == []
+
+
+def test_a_player_that_does_not_answer_is_left_alone(carded, asked):
+    carded.watcher.current = lambda: LONG
+    carded.toggle_card()
+    asked[0](None)
+    assert 1 not in [t.delay for t in carded.timers]
+
+
+def test_a_new_song_is_asked_at_once_and_the_old_answer_dropped(carded, asked):
+    _play(carded, LONG)
+    carded.toggle_card()
+    _play(carded, LONG._replace(title="Other"))
+    assert len(asked) == 2
+    asked[0](102)
+    assert ("position", 102) not in carded.card.log
+    asked[1](3)
+    assert carded.card.log[-1] == ("position", 3)
+
+
+def test_a_signal_that_changes_nothing_does_not_ask_again(carded, asked):
+    _play(carded, LONG)
+    carded.toggle_card()
+    carded.refresh()
+    assert len(asked) == 1
 
 
 # --- pending notifications ---------------------------------------------------

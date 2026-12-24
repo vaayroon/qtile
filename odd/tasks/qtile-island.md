@@ -17,6 +17,10 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - S10 Pill, instead of S3's title at all times (2026-12-23): "Me gusta que tengamos un WindowName para que me diga donde esto" and "si estamos escuchando algo que solo se muestre un icono". The window name keeps the title, without Qtile's "V "; the pill has the app's icon and the wave, and names a new song for about 3 s.
 - S9 Unchanged: "no toques ~/.config/qtile (dime qué hacer); el arreglo del parpadeo de NVIDIA y la bandeja tienen que seguir funcionando; push y PR solo cuando lo diga".
 
+- S11 Card song (2026-12-24): "Carátula y barra de progreso de la canción en la tarjeta. La posición se consulta solo con la tarjeta abierta. Si no hay carátula o duración, la tarjeta se ve bien igualmente." Covers from local files only: "Respecto a descargar las caratulas prefiero que no asi que solo en local"; without one, the icon the pill uses, else the note.
+- S12 Theme picker: "el botón "Next theme" pasa a ser "Theme" y despliega en la tarjeta la lista de temas (también los de themes.local), con una muestra de su accent y el actual marcado. Al elegir uno se aplica con tools/theme.py set."
+- S13 Key: "Atajo mod+i para abrir y cerrar la tarjeta (comprueba que está libre). La tarjeta nunca coge el foco del teclado." And "NO se abre en hover."
+
 ## Tasks
 
 - [x] T1 (S7) Headless harness in the repo. Inline. ee64678, warnings fixed in 43bbec8.
@@ -27,6 +31,11 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - [x] T6 (S1-S5, S9) `QTILE_WIDGET_ISLAND`, docs, screenshots with 1 and 3 monitors in light and dark, live check by the user.
 - [x] T7 (S8) Phase 2: notifications. 0554355, 9fcdae0, e76d986.
 - [x] T8 (S10) Compact pill, on branch `feat/island-compact` (from `fix/light-theme`). Inline.
+
+- [ ] T9 (S11) Progress bar, on branch `feat/island-card` (on top of `fix/rustyfiles-preview`). Inline.
+- [ ] T10 (S11) Cover from a local file. Inline.
+- [ ] T11 (S12) Theme picker. Inline.
+- [ ] T12 (S13) `mod+i`, docs, screenshots in light and dark. Inline.
 
 ## Log
 
@@ -52,3 +61,4 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L20 (2026-12-23) User: with music the title was in the window name and in the pill, "deberiamos conservar lo que hay entre los workspaces y el notch o como lo abordariamos?". Compared with Apple's Live Activities, boring.notch and DankMaterialShell; proposal S10 accepted: "dale con todo manito". Not done: the window title in the pill or items in turns, since the centre would change with every focus and never be at rest.
 - L21 (2026-12-23) T8: `widgets/app_icon.py` finds the icon by the player's name on the bus (`brave`, `ytm_rs` -> `ytm-rs`), else `emblem-music`. The song named last lives on the Qtile object, so a reload or a pause does not name it again; an artist that arrives after the title does not restart the time. `HEADLESS_PLAYER` names the fake player. Headless with an app icon, light and dark, and without one. Risk: none.
 - L22 (2026-12-23) Review of dc6bcdc (reliability) approved and acknowledged; its two notes fixed: a broken icon theme leaves the note icon instead of an undrawn pill, and the reload test now configures two widgets on the same Qtile object. RED 1 -> GREEN; suite 2356. Risk: none.
+- L23 (2026-12-24) User: "PARTE B (rama feat/island-card, después de A)", quoted in S11-S13. Plan approved, with covers from local files only. `ytm_rs` gives an https cover, so it always shows its icon. `mod+i` is free in keys.py, the scratchpad chord and launchers.toml.

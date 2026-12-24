@@ -118,6 +118,11 @@ class Island(base._Widget):
         # The song named last: its title and artist.
         self.song: dict[str, str] = {}
         self._song_timer: Any = None
+        # The song the open card shows, and a count that dates each question
+        # for its position: an answer to an older one is dropped.
+        self._followed: Player | None = None
+        self._question = 0
+        self._position_timer: Any = None
         # Built when first measured or drawn, and again after each change.
         self._parts: list[Part] | None = None
         self._parts_drawer: Any = None
@@ -135,6 +140,8 @@ class Island(base._Widget):
                 self.detail,
                 self.font,
                 self.title_font,
+                self.accent,
+                self.icon_theme,
             )
             self.card = Card(qtile, look, self.press, self.mode, self.modes)
             # The state is on the Qtile object, the only thing a reload keeps.
@@ -170,6 +177,8 @@ class Island(base._Widget):
         player = self.watcher.current()
         if self.card is not None:
             self.card.update(player, self._notices())
+            if self.card.is_open and player != self._followed:
+                self._follow(player)
         if player is not None and not player.playing:
             player = None
         if player != self.player:
@@ -212,14 +221,49 @@ class Island(base._Widget):
         if self.card.is_open:
             self.card.close()
             return
+        player = self.watcher.current()
         window = self.bar.window
         self.card.open(
             self.bar.screen,
             window.x + self.offsetx + self.length / 2,
             window.y + window.height,
-            self.watcher.current(),
+            player,
             self._notices(),
         )
+        self._follow(player)
+
+    def _follow(self, player: Player | None) -> None:
+        """Keep the position of the song on the card, while it is open.
+
+        Players never announce the position. It is asked for once, and again
+        each second while the song plays.
+        """
+        self._followed = player
+        self._question += 1
+        if self._position_timer is not None:
+            self._position_timer.cancel()
+            self._position_timer = None
+        if player is None or not player.length:
+            return
+        question = self._question
+
+        def answer(seconds: int | None) -> None:
+            card = self.card
+            if question != self._question or card is None or not card.is_open:
+                return
+            # One that does not tell would not a second later either.
+            if seconds is None:
+                return
+            card.set_position(seconds)
+            if player.playing:
+                self._position_timer = self.timeout_add(1, again)
+
+        def again() -> None:
+            self._position_timer = None
+            if self.card is not None and self.card.is_open:
+                self._follow(player)
+
+        self.watcher.ask_position(answer)
 
     def press(self, name: str) -> None:
         """A button of the card."""
