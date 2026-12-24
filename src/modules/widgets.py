@@ -15,6 +15,7 @@ from utils.network import get_my_net_ip
 from utils.qtile_patches import apply_all as apply_qtile_patches
 from utils.qtile_patches import colour_symbolic_icons, lighten_black_icons
 from utils.themes import Desktop, detail_colour, is_dark
+from widgets.gpu_temperature import GpuTemperature
 from widgets.island import Island
 from widgets.phone_mirror import PhoneMirrorWidget
 from widgets.symbolic_icon import SymbolicIcon
@@ -101,7 +102,7 @@ def _thermal() -> Any:
 
 def _nvidia() -> Any:
     """NVIDIA GPU temperature; click for psensor."""
-    return widget.NvidiaSensors(
+    return GpuTemperature(
         foreground=palette.text,
         foreground_alert=palette.alert,
         threshold=90,

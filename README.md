@@ -245,7 +245,7 @@ Widgets that depend on hardware, an external tool or a personal preference can b
 | `QTILE_WIDGET_UPDATES` | `true` | Pending apt upgrades (`CheckUpdates`, Debian-based distros). |
 | `QTILE_WIDGET_CRYPTO` | `true` | BTC/EUR ticker (`CryptoTicker`, needs network access). |
 | `QTILE_WIDGET_THERMAL` | `true` | CPU temperature and its icon (`ThermalSensor`, reads the AMD `Tctl` sensor via `lm-sensors`). |
-| `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature and its icon (`NvidiaSensors`, needs `nvidia-smi`). |
+| `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature and its icon (needs `nvidia-smi`; a dash means it gives none). |
 | `QTILE_WIDGET_PHONE_MIRROR` | `true` | The [phone mirror widget](#phone-mirror-widget). |
 | `QTILE_WIDGET_ISLAND` | `true` | The [island](#island) on the primary monitor's bar. |
 
