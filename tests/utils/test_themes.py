@@ -238,7 +238,34 @@ def test_the_bar_colours_are_checked():
         ("muted", "bg"),
         ("accent", "bg"),
         ("on_accent", "accent"),
+        ("alert", "bg"),
+        # TreeTab writes its section titles on the panel.
+        ("tree_inactive_fg", "tree_bg"),
     } <= pairs
+
+
+@pytest.mark.parametrize(
+    ("bg", "alert"),
+    [("#1D2025", "#FF6B6B"), ("#F3F4F6", "#C4271F")],
+)
+def test_a_theme_without_an_alert_colour_gets_one_it_can_show(tmp_path, bg, alert):
+    # Personal themes written before the role existed must keep loading.
+    body = "\n".join(
+        line for line in _dark_only(bg=bg).splitlines() if not line.startswith("alert")
+    )
+    _write_theme(tmp_path, "mine", body)
+
+    palette = themes.load_themes(tmp_path)["mine"].palettes["dark"]
+
+    assert palette.alert == alert
+    assert themes.contrast(alert, bg) >= 4.5
+
+
+def test_a_wrong_alert_colour_is_refused(tmp_path, caplog_qtile):
+    _write_theme(tmp_path, "mine", _dark_only(alert="red"))
+
+    assert themes.load_themes(tmp_path) == {}
+    assert "'alert' is not a #RRGGBB colour" in caplog_qtile.text
 
 
 # --- loading theme files -----------------------------------------------------

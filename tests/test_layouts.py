@@ -99,3 +99,48 @@ def test_layouts_take_the_colour_of_their_roles(themed_layouts, distinct_palette
         distinct_palette["accent"],
         distinct_palette["border_normal"],
     )
+
+
+BORDERED = (
+    "MonadWide",
+    "RatioTile",
+    "VerticalTile",
+    "Matrix",
+    "Zoomy",
+    "MonadTall",
+    "Max",
+    "Tile",
+    "Stack",
+    "Floating",
+)
+
+
+@pytest.mark.parametrize("name", BORDERED)
+def test_every_layout_draws_the_same_border(themed_layouts, distinct_palette, name):
+    # Qtile's own is a pure blue line of one pixel.
+    layout = _layout(themed_layouts, name)
+
+    assert (
+        layout.border_focus,
+        layout.border_normal,
+        layout.border_width,
+        layout.margin,
+    ) == (distinct_palette["accent"], distinct_palette["border_normal"], 2, 6)
+
+
+def test_no_layout_is_left_out(themed_layouts):
+    names = {type(lay).__name__ for lay in themed_layouts.layouts}
+
+    assert names == {*BORDERED, "TreeTab"}
+
+
+def test_tree_tab_titles_and_urgent_tabs_take_their_roles(
+    themed_layouts, distinct_palette
+):
+    tree = _layout(themed_layouts, "TreeTab")
+
+    assert tree.section_fg == distinct_palette["tree_inactive_fg"]
+    assert (tree.urgent_bg, tree.urgent_fg) == (
+        distinct_palette["alert"],
+        distinct_palette["bg"],
+    )

@@ -193,6 +193,34 @@ for wm_class in sys.argv[1:]:
 """
 
 
+FLOAT_BORDER_SCRIPT = """
+import sys
+sys.path.insert(0, "src")
+import config
+import settings
+
+floating = config.floating_layout
+print({k: getattr(floating, k) for k in ("border_width", "border_focus")})
+for key in ("border_width", "border_focus", "border_normal"):
+    assert getattr(floating, key) == settings.layout_theme[key], key
+"""
+
+
+def test_a_window_that_floats_has_the_border_of_the_tiled_ones(tmp_path):
+    # Qtile draws dialogs, scratchpads and Rusty Teams with floating_layout, not
+    # with the Floating layout of the list.
+    result = subprocess.run(
+        [sys.executable, "-c", FLOAT_BORDER_SCRIPT],
+        cwd=REPO_ROOT,
+        env=_headless_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
 def test_bar_popups_float_by_their_kitty_class(tmp_path):
     # qterminal cannot set a title or class on Wayland; kitty --class sets the
     # app_id, which Qtile matches as wm_class.

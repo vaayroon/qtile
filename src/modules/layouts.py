@@ -13,7 +13,7 @@ layouts: list[Any] = [
     layout.MonadTall(**layout_theme),
     layout.Max(**layout_theme),
     layout.Tile(shift_windows=True, **layout_theme),
-    layout.Stack(num_stacks=2),
+    layout.Stack(num_stacks=2, **layout_theme),
     layout.TreeTab(
         font="CaskaydiaCove Nerd Font",
         fontsize=10,
@@ -24,16 +24,14 @@ layouts: list[Any] = [
         active_fg=palette.tree_active_fg,
         inactive_bg=palette.tree_inactive_bg,
         inactive_fg=palette.tree_inactive_fg,
+        section_fg=palette.tree_inactive_fg,
+        urgent_bg=palette.alert,
+        urgent_fg=palette.bg,
         padding_y=5,
         section_top=10,
         panel_width=320,
     ),
-    layout.Floating(
-        border_width=layout_theme["border_width"],
-        margin=layout_theme["margin"],
-        border_focus=layout_theme["border_focus"],
-        border_normal=layout_theme["border_normal"],
-    ),
+    layout.Floating(**layout_theme),
 ]
 
 

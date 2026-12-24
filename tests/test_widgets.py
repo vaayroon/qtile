@@ -171,6 +171,14 @@ COLOUR_ATTRS = (
     "surface",
     "line",
     "detail",
+    "cursor_color",
+    "foreground_alert",
+    "menu_background",
+    "menu_foreground",
+    "menu_foreground_disabled",
+    "menu_foreground_highlighted",
+    "highlight_colour",
+    "separator_colour",
 )
 
 
@@ -202,6 +210,7 @@ def themed_widgets(request):
 
 
 _VALUE = {"foreground": "text"}
+_TEMPERATURE = {**_VALUE, "foreground_alert": "alert"}
 ROLE_OF = {
     "Workspaces": {
         "accent": "accent",
@@ -210,7 +219,11 @@ ROLE_OF = {
         "text": "text",
         "muted": "muted",
     },
-    "Prompt": {"foreground": "prompt_text", "background": "surface"},
+    "Prompt": {
+        "foreground": "prompt_text",
+        "background": "surface",
+        "cursor_color": "prompt_text",
+    },
     # Text, so it needs 4.5:1: the prompt's pair, not the pill's 3:1.
     "Chord": {"foreground": "prompt_text", "background": "surface"},
     "WindowName": {"foreground": "title"},
@@ -230,15 +243,23 @@ ROLE_OF = {
         "colour_no_updates": "muted",
     },
     "CryptoTicker": _VALUE,
-    "ThermalSensor": _VALUE,
-    "NvidiaSensors": _VALUE,
+    "ThermalSensor": _TEMPERATURE,
+    "NvidiaSensors": _TEMPERATURE,
     "Memory": _VALUE,
     "Net": _VALUE,
     "PhoneMirrorWidget": _VALUE,
     "Clock": _VALUE,
     "CurrentLayout": {"foreground": "muted"},
     "Sep": {"foreground": "line"},
-    "StatusNotifier": {},
+    # The menu an applet opens on right click.
+    "StatusNotifier": {
+        "menu_background": "surface",
+        "menu_foreground": "text",
+        "menu_foreground_disabled": "muted",
+        "menu_foreground_highlighted": "on_accent",
+        "highlight_colour": "accent",
+        "separator_colour": "line",
+    },
 }
 
 

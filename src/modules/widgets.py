@@ -96,6 +96,7 @@ def _thermal() -> Any:
     """CPU temperature (`Tctl`, AMD); click for psensor."""
     return widget.ThermalSensor(
         foreground=palette.text,
+        foreground_alert=palette.alert,
         threshold=90,
         tag_sensor="Tctl",  # Tccd2, Tdie, Tctl, etc. Check with `sensors` command
         format="{temp:.0f}°",
@@ -107,6 +108,7 @@ def _nvidia() -> Any:
     """NVIDIA GPU temperature; click for psensor."""
     return widget.NvidiaSensors(
         foreground=palette.text,
+        foreground_alert=palette.alert,
         threshold=90,
         format="{temp}°",
         mouse_callbacks={"Button1": lambda: qtile.spawn("psensor")},
@@ -280,6 +282,7 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
             padding=10,
             foreground=palette.prompt_text,
             background=palette.surface,
+            cursor_color=palette.prompt_text,
         ),
         # Names the active key mode, such as the passthrough one (Super+F12).
         widget.Chord(
@@ -302,7 +305,16 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
             widget.Sep(
                 linewidth=1, padding=20, size_percent=50, foreground=palette.line
             ),
-            StatusNotifier(padding=6, icon_theme=tray_icon_theme(desktop, palette.bg)),
+            StatusNotifier(
+                padding=6,
+                icon_theme=tray_icon_theme(desktop, palette.bg),
+                menu_background=palette.surface,
+                menu_foreground=palette.text,
+                menu_foreground_disabled=palette.muted,
+                menu_foreground_highlighted=palette.on_accent,
+                highlight_colour=palette.accent,
+                separator_colour=palette.line,
+            ),
         ]
 
     return widgets_list
