@@ -1,5 +1,6 @@
 """The island: a pill on the primary bar with the song that plays."""
 
+from concurrent.futures import Future
 from types import SimpleNamespace
 
 import cairocffi
@@ -7,7 +8,7 @@ import pytest
 from libqtile.images import Img
 from src.utils.themes import contrast, detail_colour, load_themes, theme_dirs
 from src.widgets import island as island_module
-from src.widgets.island import Island, share_width
+from src.widgets.island import Island, share_width, toggle_island
 from src.widgets.island_inbox import Notice
 from src.widgets.island_player import Player
 from src.widgets.island_volume import Volume
@@ -408,6 +409,12 @@ class FakeCard:
         self.notices = notices
         self.log.append(("update", player))
 
+    def set_position(self, seconds):
+        self.log.append(("position", seconds))
+
+    def set_cover(self, player, picture):
+        self.log.append(("cover", player, picture))
+
     def close(self):
         self.is_open = False
 
@@ -422,7 +429,7 @@ def carded(island):
     island.offsetx = 900
     island.bar.window = SimpleNamespace(x=1920, y=0, height=32)
     island.bar.screen = SimpleNamespace()
-    island.next_theme = ["theme.py", "next"]
+    island.set_theme = ["theme.py", "set"]
     island.toggle_mode = ["theme.py", "mode", "toggle"]
     spawned = []
     island.qtile = SimpleNamespace(spawn=spawned.append)
@@ -441,6 +448,19 @@ def test_a_click_on_the_pill_opens_and_closes_the_card(carded):
     assert not carded.card.is_open
 
 
+def test_the_key_opens_and_closes_the_card_too(carded):
+    carded.watcher.current = lambda: None
+    qtile = SimpleNamespace(widgets_map={"clock": object(), "island": carded})
+    toggle_island(qtile)
+    assert carded.card.is_open
+    toggle_island(qtile)
+    assert not carded.card.is_open
+
+
+def test_the_key_does_nothing_without_the_island():
+    toggle_island(SimpleNamespace(widgets_map={"clock": object()}))
+
+
 def test_the_card_follows_the_player_when_the_pill_does_not_change(carded):
     _play(carded, Player("Song", "Artist", False))
     assert carded.card.log == [("update", Player("Song", "Artist", False))]
@@ -448,7 +468,10 @@ def test_the_card_follows_the_player_when_the_pill_does_not_change(carded):
 
 @pytest.mark.parametrize(
     ("name", "command"),
-    [("theme", ["theme.py", "next"]), ("mode", ["theme.py", "mode", "toggle"])],
+    [
+        ("theme:nord", ["theme.py", "set", "nord"]),
+        ("mode", ["theme.py", "mode", "toggle"]),
+    ],
 )
 def test_a_theme_button_runs_its_command_and_closes_the_card(carded, name, command):
     carded.card.is_open = True
@@ -480,6 +503,174 @@ def test_a_new_theme_is_named_once_after_the_reload(island):
     island.announce_theme()
     assert _drawn(island) == ["Tahoe · Light"]
     assert island.peek.icon == "preferences-color"
+
+
+# --- the position of the song, for the card ----------------------------------
+
+LONG = Player("Song", "Artist", True, "brave", 258)
+
+
+@pytest.fixture
+def asked(carded):
+    """The questions for the position, each one a function to answer with."""
+    questions = []
+    carded.watcher.ask_position = questions.append
+    return questions
+
+
+def test_a_closed_card_never_asks_for_the_position(carded, asked):
+    _play(carded, LONG)
+    _play(carded, LONG._replace(title="Other"))
+    assert asked == []
+
+
+def test_an_open_card_asks_each_second_while_it_plays(carded, asked):
+    carded.watcher.current = lambda: LONG
+    carded.toggle_card()
+    assert len(asked) == 1
+    asked[0](102)
+    assert carded.card.log[-1] == ("position", 102)
+
+    (tick,) = [t for t in carded.timers if t.delay == 1 and not t.cancelled]
+    tick.call()
+    assert len(asked) == 2
+    carded.toggle_card()
+    # The answer came after the card closed.
+    asked[1](103)
+    assert carded.card.log[-1] == ("position", 102)
+
+
+def test_closing_the_card_stops_the_questions(carded, asked):
+    carded.watcher.current = lambda: LONG
+    carded.toggle_card()
+    asked[0](102)
+    carded.toggle_card()
+    for tick in [t for t in carded.timers if t.delay == 1 and not t.cancelled]:
+        tick.call()
+    assert len(asked) == 1
+
+
+def test_a_paused_song_is_asked_once(carded, asked):
+    carded.watcher.current = lambda: LONG._replace(playing=False)
+    carded.toggle_card()
+    asked[0](102)
+    assert len(asked) == 1
+    assert 1 not in [t.delay for t in carded.timers]
+
+
+@pytest.mark.parametrize("player", [None, LONG._replace(length=0)])
+def test_nothing_to_measure_asks_nothing(carded, asked, player):
+    carded.watcher.current = lambda: player
+    carded.toggle_card()
+    assert asked == []
+
+
+def test_a_player_that_does_not_answer_is_left_alone(carded, asked):
+    carded.watcher.current = lambda: LONG
+    carded.toggle_card()
+    asked[0](None)
+    assert 1 not in [t.delay for t in carded.timers]
+
+
+def test_a_player_that_answered_once_is_asked_again_after_a_failure(carded, asked):
+    carded.watcher.current = lambda: LONG
+    carded.toggle_card()
+    for seconds in (102, None, None):
+        carded.timers.clear()
+        asked[-1](seconds)
+        (tick,) = [t for t in carded.timers if t.delay == 1]
+        tick.call()
+    assert len(asked) == 4
+    asked[-1](105)
+    assert carded.card.log[-1] == ("position", 105)
+
+
+def test_a_new_song_is_asked_at_once_and_the_old_answer_dropped(carded, asked):
+    _play(carded, LONG)
+    carded.toggle_card()
+    _play(carded, LONG._replace(title="Other"))
+    assert len(asked) == 2
+    asked[0](102)
+    assert ("position", 102) not in carded.card.log
+    asked[1](3)
+    assert carded.card.log[-1] == ("position", 3)
+
+
+def test_a_signal_that_changes_nothing_does_not_ask_again(carded, asked):
+    _play(carded, LONG)
+    carded.toggle_card()
+    carded.refresh()
+    assert len(asked) == 1
+
+
+# --- the cover of the song, for the card -------------------------------------
+
+COVERED = LONG._replace(length=0, cover="/tmp/a.png")
+
+
+@pytest.fixture
+def loads(carded):
+    """The covers being read, as (path, future)."""
+    pending = []
+
+    def run_in_executor(_load, path, _size):
+        future = Future()
+        pending.append((path, future))
+        return future
+
+    carded.qtile.run_in_executor = run_in_executor
+    return pending
+
+
+def test_a_closed_card_reads_no_cover(carded, loads):
+    _play(carded, COVERED)
+    assert loads == []
+
+
+def test_an_open_card_gets_the_cover_once_read(carded, loads):
+    _play(carded, COVERED)
+    carded.toggle_card()
+    ((path, future),) = loads
+    assert path == "/tmp/a.png"
+    future.set_result("picture")
+    assert carded.card.log[-1] == ("cover", COVERED, "picture")
+
+
+def test_a_song_without_a_cover_reads_nothing(carded, loads):
+    _play(carded, COVERED._replace(cover=""))
+    carded.toggle_card()
+    assert loads == []
+
+
+def test_each_new_song_is_read_and_a_pause_is_not(carded, loads):
+    _play(carded, COVERED)
+    carded.toggle_card()
+    _play(carded, COVERED._replace(playing=False))
+    assert len(loads) == 1
+    # Some players write every cover to the same file.
+    _play(carded, COVERED._replace(title="Other"))
+    assert len(loads) == 2
+
+
+def test_the_last_cover_of_a_song_wins_though_an_older_one_ends_later(carded, loads):
+    # A new title can come with the cover of the last song, corrected later.
+    _play(carded, COVERED)
+    carded.toggle_card()
+    right = COVERED._replace(cover="/tmp/b.png")
+    _play(carded, right)
+    loads[1][1].set_result("right")
+    loads[0][1].set_result("stale")
+    assert [e for e in carded.card.log if e[0] == "cover"] == [
+        ("cover", right, "right")
+    ]
+
+
+def test_a_cover_read_when_the_event_loop_stops_is_ignored(carded, loads):
+    _play(carded, COVERED)
+    carded.toggle_card()
+    loads[0][1].cancel()
+    loads[0][1].set_running_or_notify_cancel()
+    assert carded.card.log[-1][0] != "cover"
 
 
 # --- pending notifications ---------------------------------------------------

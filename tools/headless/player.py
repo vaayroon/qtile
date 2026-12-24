@@ -1,12 +1,16 @@
 """A fake MPRIS player for tools/headless-shot.sh: ``player.py TITLE ARTIST``.
 
 Prints "ready" once it is on the bus. Next and Previous change the title, so a
-screenshot shows that the command arrived.
+screenshot shows that the command arrived. While it plays, the position moves
+on from 1:42. HEADLESS_LENGTH is the song's length in seconds (0: none)
+and HEADLESS_COVER its cover, a file or a URL.
 """
 
 import asyncio
 import os
 import sys
+import time
+from pathlib import Path
 from typing import Annotated
 
 from dbus_fast import Variant
@@ -36,6 +40,9 @@ class Player(ServiceInterface):
         self.artist = artist
         self.track = 1
         self.status = "Playing"
+        # Seconds played when it last started or stopped, and when that was.
+        self.played = 102.0
+        self.since = time.monotonic()
 
     @dbus_property(access=READ)
     def PlaybackStatus(self) -> DBusStr:
@@ -44,16 +51,28 @@ class Player(ServiceInterface):
     @dbus_property(access=READ)
     def Metadata(self) -> Metadata:
         title = self.title if self.track == 1 else f"{self.title} {self.track}"
-        return {
+        metadata = {
             "mpris:trackid": Variant("o", f"/track/{abs(self.track)}"),
-            "mpris:length": Variant("x", 258_000_000),
             "xesam:title": Variant("s", title),
             "xesam:artist": Variant("as", [self.artist]),
         }
+        length = int(os.environ.get("HEADLESS_LENGTH", "258"))
+        if length:
+            metadata["mpris:length"] = Variant("x", length * 1_000_000)
+        cover = os.environ.get("HEADLESS_COVER", "")
+        if cover:
+            url = Path(cover).as_uri() if cover.startswith("/") else cover
+            metadata["mpris:artUrl"] = Variant("s", url)
+        return metadata
 
     @dbus_property(access=READ)
     def Position(self) -> DBusInt64:
-        return 102_000_000
+        return int(self._seconds() * 1_000_000)
+
+    def _seconds(self) -> float:
+        if self.status != "Playing":
+            return self.played
+        return self.played + time.monotonic() - self.since
 
     @dbus_property(access=READ)
     def CanControl(self) -> DBusBool:
@@ -61,6 +80,8 @@ class Player(ServiceInterface):
 
     @dbus_method()
     def PlayPause(self) -> None:
+        self.played = self._seconds()
+        self.since = time.monotonic()
         self.status = "Paused" if self.status == "Playing" else "Playing"
         self.emit_properties_changed({"PlaybackStatus": self.status})
 

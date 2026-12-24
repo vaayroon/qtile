@@ -14,9 +14,10 @@ from utils.group_specs import GROUP_ICONS
 from utils.network import get_my_net_ip
 from utils.qtile_patches import apply_all as apply_qtile_patches
 from utils.qtile_patches import colour_symbolic_icons, lighten_black_icons
-from utils.themes import Desktop, detail_colour, is_dark
+from utils.themes import Desktop, detail_colour, is_dark, load_themes, theme_dirs
 from widgets.gpu_temperature import GpuTemperature
 from widgets.island import Island
+from widgets.island_card import ThemeChoice
 from widgets.phone_mirror import PhoneMirrorWidget
 from widgets.symbolic_icon import SymbolicIcon
 from widgets.workspaces import Workspaces
@@ -188,6 +189,21 @@ def _stats(enabled: dict[str, bool]) -> list[Any]:
     return widgets
 
 
+def _theme_choices() -> list[ThemeChoice]:
+    """The themes, yours included, in the order ``theme.py list`` prints."""
+    mode = theme.mode if theme is not None else ""
+    current = theme.theme.key if theme is not None else ""
+    return [
+        ThemeChoice(
+            key,
+            choice.name,
+            choice.palettes.get(mode, choice.palettes[choice.default_mode]).accent,
+            key == current,
+        )
+        for key, choice in sorted(load_themes(*theme_dirs()).items())
+    ]
+
+
 def _island() -> list[Any]:
     """The island, centred: Qtile centres what sits between two stretches.
 
@@ -204,7 +220,8 @@ def _island() -> list[Any]:
             theme=theme.theme.name if theme is not None else "",
             mode=theme.mode if theme is not None else "",
             modes=theme.theme.modes if theme is not None else (),
-            next_theme=[sys.executable, str(THEME_TOOL), "next"],
+            themes=_theme_choices,
+            set_theme=[sys.executable, str(THEME_TOOL), "set"],
             toggle_mode=[sys.executable, str(THEME_TOOL), "mode", "toggle"],
         ),
         widget.Spacer(),

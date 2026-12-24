@@ -19,7 +19,8 @@ from libqtile.utils import rgb
 from libqtile.widget import base
 
 from .app_icon import app_icon
-from .island_card import Card, Look
+from .cover import load_cover
+from .island_card import COVER, Card, Look, same_song
 from .island_inbox import Inbox, Notice
 from .island_player import Player, PlayerWatcher
 from .island_volume import Volume, VolumeWatcher
@@ -98,7 +99,8 @@ class Island(base._Widget):
         ("theme", "", "The theme's name, shown when it changes."),
         ("mode", "", "Its mode, dark or light."),
         ("modes", (), "The modes it has; with one there is no mode button."),
-        ("next_theme", [], "Command that switches to the next theme."),
+        ("themes", list, "Gives the themes to choose from, as ThemeChoice."),
+        ("set_theme", [], "Command that switches to the theme named after it."),
         ("toggle_mode", [], "Command that switches between light and dark."),
         ("icon_theme", None, "Icon theme for the icon of the app that plays."),
         ("song_time", 3, "Seconds the name of a new song stays."),
@@ -118,6 +120,12 @@ class Island(base._Widget):
         # The song named last: its title and artist.
         self.song: dict[str, str] = {}
         self._song_timer: Any = None
+        # The song the open card shows, and a count that dates each question
+        # for its position: an answer to an older one is dropped.
+        self._followed: Player | None = None
+        self._question = 0
+        self._cover_read = 0
+        self._position_timer: Any = None
         # Built when first measured or drawn, and again after each change.
         self._parts: list[Part] | None = None
         self._parts_drawer: Any = None
@@ -135,8 +143,12 @@ class Island(base._Widget):
                 self.detail,
                 self.font,
                 self.title_font,
+                self.accent,
+                self.icon_theme,
             )
-            self.card = Card(qtile, look, self.press, self.mode, self.modes)
+            self.card = Card(
+                qtile, look, self.press, self.mode, self.modes, self.themes
+            )
             # The state is on the Qtile object, the only thing a reload keeps.
             if not hasattr(qtile, "island_inbox"):
                 qtile.island_inbox = {}
@@ -170,6 +182,9 @@ class Island(base._Widget):
         player = self.watcher.current()
         if self.card is not None:
             self.card.update(player, self._notices())
+            if self.card.is_open and player != self._followed:
+                self._show_cover(player, self._followed)
+                self._follow(player)
         if player is not None and not player.playing:
             player = None
         if player != self.player:
@@ -212,14 +227,78 @@ class Island(base._Widget):
         if self.card.is_open:
             self.card.close()
             return
+        player = self.watcher.current()
         window = self.bar.window
         self.card.open(
             self.bar.screen,
             window.x + self.offsetx + self.length / 2,
             window.y + window.height,
-            self.watcher.current(),
+            player,
             self._notices(),
         )
+        self._show_cover(player, None)
+        self._follow(player)
+
+    def _show_cover(self, player: Player | None, before: Player | None) -> None:
+        """Read the cover of a song the card did not have before."""
+        # Some players write each cover to the same file, so the path is not enough.
+        if (
+            player is not None
+            and before is not None
+            and same_song(before, player)
+            and before.cover == player.cover
+        ):
+            return
+        # A song can correct its cover while the first one is still being read.
+        self._cover_read += 1
+        read = self._cover_read
+        if player is None or not player.cover:
+            return
+
+        def done(future: Any) -> None:
+            if future.cancelled() or read != self._cover_read:
+                return
+            if self.card is not None:
+                self.card.set_cover(player, future.result())
+
+        # Decoded in a thread, so a large one does not stop the desktop.
+        future = self.qtile.run_in_executor(load_cover, player.cover, COVER)
+        future.add_done_callback(done)
+
+    def _follow(self, player: Player | None, *, told: bool = False) -> None:
+        """Keep the position of the song on the card, while it is open.
+
+        Players never announce the position. It is asked for once, and again
+        each second while the song plays. ``told`` is whether the player has
+        answered before, so one failure does not stop the bar.
+        """
+        self._followed = player
+        self._question += 1
+        if self._position_timer is not None:
+            self._position_timer.cancel()
+            self._position_timer = None
+        if player is None or not player.length:
+            return
+        question = self._question
+
+        def answer(seconds: int | None) -> None:
+            card = self.card
+            if question != self._question or card is None or not card.is_open:
+                return
+            # One that never told would not a second later either.
+            if seconds is None and not told:
+                return
+            if seconds is not None:
+                card.set_position(seconds)
+            if player.playing:
+                self._position_timer = self.timeout_add(1, again)
+
+        def again() -> None:
+            self._position_timer = None
+            if self.card is not None and self.card.is_open:
+                self._follow(player, told=True)
+
+        self.watcher.ask_position(answer)
 
     def press(self, name: str) -> None:
         """A button of the card."""
@@ -229,8 +308,11 @@ class Island(base._Widget):
         if self.inbox is not None and name.startswith("dismiss:"):
             self.inbox.dismiss(int(name.removeprefix("dismiss:")))
             return
-        command = {"theme": self.next_theme, "mode": self.toggle_mode}.get(name)
-        if command is None:
+        if name.startswith("theme:"):
+            command = [*self.set_theme, name.removeprefix("theme:")]
+        elif name == "mode":
+            command = self.toggle_mode
+        else:
             self.watcher.control(name)
             return
         # The switch reloads Qtile, so the card would go anyway; closed now, a
@@ -438,3 +520,11 @@ class Island(base._Widget):
         ctx.set_source(icon.pattern)
         ctx.paint()
         ctx.restore()
+
+
+def toggle_island(qtile: Any) -> None:
+    """Open or close the card from a key; nothing when the island is off."""
+    for widget in qtile.widgets_map.values():
+        if isinstance(widget, Island):
+            widget.toggle_card()
+            return

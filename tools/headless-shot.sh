@@ -21,7 +21,9 @@
 #                 with $QTILE set to the qtile command
 #
 # SETTLE is the seconds to wait for the bar to draw (default 2).
-# HEADLESS_PLAYER is the fake player's name on the bus, such as brave (default fake).
+# HEADLESS_PLAYER is the fake player's name on the bus, such as brave (default fake);
+# HEADLESS_LENGTH is the length of its song in seconds (default 258, 0: none);
+# HEADLESS_COVER is its cover, the full path of a file or a URL.
 #
 set -euo pipefail
 
@@ -31,7 +33,7 @@ QTILE="$ROOT/.venv/bin/qtile"
 SETTLE="${SETTLE:-2}"
 
 usage() {
-    sed -n 's/^# \{0,1\}//; /^Usage:/,/^HEADLESS_PLAYER/p' "${BASH_SOURCE[0]}" >&2
+    sed -n 's/^# \{0,1\}//; /^Usage:/,/^HEADLESS_COVER/p' "${BASH_SOURCE[0]}" >&2
     exit 2
 }
 
