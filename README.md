@@ -663,7 +663,7 @@ enabled = false
 
 | Preset | Size |
 |---|---|
-| `full` | Whole screen |
+| `full` | Whole screen, less 24 px on each side |
 | `medium` | Halfway between the default and full (derived), or `medium_*` |
 | `default` | The entry's own `x`, `y`, `width`, `height` |
 | `small` | About 60% of the default, at least 5% (derived), or `small_*` |

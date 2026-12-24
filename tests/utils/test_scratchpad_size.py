@@ -353,6 +353,34 @@ def test_cycle_wraps_and_is_stateless_over_overridden_list() -> None:
     assert (dd.width, dd.height) == pytest.approx((0.3, 0.2))
 
 
+@pytest.mark.parametrize("dx, dy", [(0, 0), (1920, 34)])
+def test_the_full_size_leaves_a_gap_around_the_window(dx, dy) -> None:
+    # Edge to edge it looked like a tiled window.
+    win = FakeWindow()
+    dd = _toggler(win)
+    screen = SimpleNamespace(dx=dx, dy=dy, dwidth=1920, dheight=1046)
+    q = _qtile(win, dd, screen=screen)
+    for _ in range(2):
+        cycle_focused_dropdown(q, "grow", TERM_DEFAULTS)
+
+    x, y, width, height = win.placed[-1][0][:4]
+    assert (x - dx, y - dy) == (24, 24)
+    assert (width + 2 * 2, height + 2 * 2) == (1920 - 2 * 24, 1046 - 2 * 24)
+    assert (win.float_x, win.float_y) == (x, y)
+
+
+def test_an_entry_that_fills_the_screen_keeps_filling_it() -> None:
+    # The user's own size, not the "full" preset.
+    whole = Geometry(0.0, 0.0, 1.0, 1.0)
+    win = FakeWindow()
+    dd = _toggler(win, geometry=whole)
+    q = _qtile(win, dd)
+    defaults = _defaults(("term", whole))
+    cycle_focused_dropdown(q, "shrink", defaults)
+    cycle_focused_dropdown(q, "grow", defaults)
+    assert win.placed[-1][0][:4] == (0, 0, 996, 796)
+
+
 def test_entry_without_override_attributes_behaves_as_no_overrides() -> None:
     win = FakeWindow()
     dd = _toggler(win)
@@ -712,6 +740,42 @@ def test_size_survives_a_real_hide_and_show(
     assert win.group.name == "1"
     assert len(win.placed) == 2
     assert win.placed[-1] == pytest.approx(expected, abs=1)  # int() truncation
+
+
+def test_the_full_size_keeps_its_gap_across_hides_and_the_cycle(
+    libqtile_scratchpad,
+) -> None:
+    screen = SimpleNamespace(dx=0, dy=34, dwidth=1920, dheight=1046)
+    win, dd = _shown_dropdown(libqtile_scratchpad, screen)
+    q = _qtile(win, dd, screen=screen)
+    for _ in range(2):
+        cycle_focused_dropdown(q, "grow", TERM_DEFAULTS)
+    full = win.placed[-1]
+    for _ in range(5):
+        dd.hide()
+        dd.show()
+    assert win.placed[-1] == pytest.approx(full, abs=1)
+
+    cycle_focused_dropdown(q, "shrink", TERM_DEFAULTS)
+    medium = _by_label(derive_presets(TERM))["medium"]
+    assert win.placed[-1] == compute_placement(medium, screen, 2)
+
+
+def test_the_full_size_keeps_its_gap_after_a_group_switch(libqtile_scratchpad) -> None:
+    # The dropdown's group is on no screen by then, so hide() reads nothing from
+    # the window and show() uses the stored size.
+    screen = SimpleNamespace(dx=0, dy=34, dwidth=1920, dheight=1046)
+    win, dd = _shown_dropdown(libqtile_scratchpad, screen)
+    for _ in range(2):
+        cycle_focused_dropdown(_qtile(win, dd, screen=screen), "grow", TERM_DEFAULTS)
+    full = win.placed[-1]
+
+    win._visible.screen = None
+    dd.hide()
+    dd.show()
+
+    assert len(win.placed) == 3
+    assert win.placed[-1] == pytest.approx(full, abs=1)
 
 
 def test_failed_place_keeps_old_size_across_a_real_hide_and_show(

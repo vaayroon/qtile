@@ -20,6 +20,9 @@ logger = logging.getLogger("libqtile")
 MIN_FRACTION = 0.05
 _ABS_TOL = 1e-6
 _SMALL_FACTOR = 0.6
+# Pixels left on each side by the "full" preset, so what is under it shows.
+# More than the layouts' margin, or it would look like a tiled window.
+FULL_GAP = 24
 
 Direction = Literal["grow", "shrink"]
 
@@ -142,14 +145,17 @@ def step(index: int, n: int, direction: Direction) -> int:
 
 
 def compute_placement(
-    g: Geometry, screen: Any, border_width: int
+    g: Geometry, screen: Any, border_width: int, gap: int = 0
 ) -> tuple[int, int, int, int]:
-    """Pixel x, y, width, height; mirrors Qtile's DropDownToggler.show()."""
+    """Pixel x, y, width, height; mirrors Qtile's DropDownToggler.show().
+
+    `gap` pixels are left free on every side.
+    """
     return (
-        int(screen.dx + g.x * screen.dwidth),
-        int(screen.dy + g.y * screen.dheight),
-        int(screen.dwidth * g.width) - 2 * border_width,
-        int(screen.dheight * g.height) - 2 * border_width,
+        int(screen.dx + g.x * screen.dwidth) + gap,
+        int(screen.dy + g.y * screen.dheight) + gap,
+        int(screen.dwidth * g.width) - 2 * (border_width + gap),
+        int(screen.dheight * g.height) - 2 * (border_width + gap),
     )
 
 
@@ -225,13 +231,22 @@ def cycle_focused_dropdown(
         current = Geometry(dd.x, dd.y, dd.width, dd.height)
         target = presets[step(current_index(presets, current), len(presets), direction)]
         g = target.geometry
-        x, y, w, h = compute_placement(g, qtile.current_screen, dd.border_width)
+        gap = FULL_GAP if target.label == "full" else 0
+        x, y, w, h = compute_placement(g, qtile.current_screen, dd.border_width, gap)
         win = dd.window
         win.float_x, win.float_y = x, y
         win.place(x, y, w, h, dd.border_width, win.bordercolor, respect_hints=True)
         # Only now: a failed place() must not leave a preset the window never
         # reached, or the next cycle would step from it and skip one.
         dd.x, dd.y, dd.width, dd.height = g.x, g.y, g.width, g.height
-        dd.geometry = (g.x, g.y, g.width, g.height)
+        # What show() uses, so the gap goes in here and not in the preset above.
+        gap_x = gap / qtile.current_screen.dwidth
+        gap_y = gap / qtile.current_screen.dheight
+        dd.geometry = (
+            g.x + gap_x,
+            g.y + gap_y,
+            g.width - 2 * gap_x,
+            g.height - 2 * gap_y,
+        )
     except Exception:
         logger.exception("scratchpad size: failed to cycle focused dropdown")
