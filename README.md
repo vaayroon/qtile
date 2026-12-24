@@ -198,6 +198,7 @@ Runtime behavior is controlled through `.env` (loaded by `python-dotenv` at star
 | `QTILE_PRIMARY_MONITOR` | _(empty: the leftmost)_ | Monitor that gets the main bar (tray) and the focus at login, by serial or port name. Position does not change: the order variables still place it. A change takes effect on a config reload (`mod + Shift + r`): the main bar moves, the keyboard focus stays where it is. To go back to the leftmost, leave the value empty; deleting the line keeps the old value until Qtile restarts. |
 | `QTILE_SCREEN_GROUPS` | _(empty: 1, 2, 3...)_ | Workspace numbers shown at login on the monitors from left to right, such as `2,1`. Unlisted workspaces follow in order; plugging a monitor in later never moves them. |
 | `QTILE_INTERNAL_OUTPUTS` | `eDP-1` | Outputs treated as the internal laptop panel. |
+| `QTILE_WALLPAPER` | _(empty: the theme's)_ | A picture of your own for every monitor, theme and mode, such as `~/Pictures/beach.png`. See [Wallpapers](#wallpapers). |
 
 ### Phone mirroring
 
@@ -339,14 +340,22 @@ bottom = "#23272F"
 glow = ["#4C7BD9", "#8FB3E8", "#82AC5D"]
 ```
 
-To use a picture of your own, give `image` instead of the colours:
+To use one picture with every theme and mode, set it in `.env` and reload the config (`mod + Shift + r`):
+
+```bash
+QTILE_WALLPAPER=~/Pictures/beach.png
+```
+
+To go back to the theme's wallpaper, leave the value empty; deleting the line keeps the old value until Qtile restarts.
+
+For a picture in one theme or mode only, give `image` instead of the colours in its table:
 
 ```toml
 [dark.wallpaper]
 image = "~/Pictures/beach.png"
 ```
 
-For a shipped theme, copy its file to `themes.local/` with the same name and change the table there; your copy replaces the shipped one. The picture fills each monitor, cropped to its shape. A theme switch (`tools/theme.py`) reloads Qtile, which shows the new wallpaper. When the image is missing, or a wallpaper cannot be drawn, Qtile logs a warning to `qtile.log` and paints the screen colour. Remove the table to keep the screen colour.
+For a shipped theme, copy its file to `themes.local/` with the same name and change the table there; your copy replaces the shipped one. The picture fills each monitor, cropped to its shape. A theme switch (`tools/theme.py`) reloads Qtile, which shows the new wallpaper. It can be a PNG, JPEG, WebP or any other format that gdk-pixbuf reads; on Ubuntu, WebP needs the `webp-pixbuf-loader` package. When the image is missing or cannot be read, or a wallpaper cannot be drawn, Qtile logs a warning to `qtile.log` and paints the screen colour. Remove the table to keep the screen colour.
 
 Borders are 2px with 6px gaps. The mod key is `Super` (Windows key).
 

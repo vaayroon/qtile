@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
+from src.utils.themes import Choice, save_choice
 
 pytest.importorskip("dotenv")
 
@@ -116,3 +117,30 @@ def test_qtile_uses_the_theme_cursor_when_it_is_installed(load_settings, icon_di
 @pytest.mark.usefixtures("icon_dirs")
 def test_qtile_keeps_its_cursor_when_the_theme_cursor_is_missing(load_settings):
     assert load_settings().cursor_theme is None
+
+
+@pytest.mark.parametrize("theme", ["nord", "classic"])
+def test_the_users_own_wallpaper_wins_over_the_theme(load_settings, monkeypatch, theme):
+    # Classic has no wallpaper of its own.
+    save_choice(Choice(theme, None))
+    monkeypatch.setenv("QTILE_WALLPAPER", "")
+
+    settings = load_settings({"QTILE_WALLPAPER": " ~/Pictures/beach.png "})
+
+    assert settings.wallpaper.image == "~/Pictures/beach.png"
+
+
+@pytest.mark.parametrize("value", [None, "", "  "])
+def test_without_a_wallpaper_of_the_user_the_theme_keeps_its_own(
+    load_settings, monkeypatch, value
+):
+    save_choice(Choice("nord", None))
+    monkeypatch.delenv("QTILE_WALLPAPER", raising=False)
+    if value is not None:
+        monkeypatch.setenv("QTILE_WALLPAPER", value)
+
+    settings = load_settings()
+
+    assert settings.wallpaper is not None
+    assert settings.wallpaper == settings.style_of(settings.theme)[2]
+    assert settings.wallpaper.image is None

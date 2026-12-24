@@ -9,13 +9,15 @@ import pytest
 def _theme_state_isolation(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No test sees the developer's saved theme or personal themes, nor writes
-    wallpapers to their cache: settings.py loads both, screens draw the third."""
+    """No test sees the developer's saved theme, personal themes or own
+    wallpaper, nor writes to their wallpaper cache."""
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path_factory.mktemp("xdg-state")))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path_factory.mktemp("xdg-cache")))
     monkeypatch.setenv(
         "QTILE_THEMES_LOCAL_DIR", str(tmp_path_factory.mktemp("themes-local"))
     )
+    # A terminal opened from Qtile inherits its .env.
+    monkeypatch.delenv("QTILE_WALLPAPER", raising=False)
 
 
 @pytest.fixture(autouse=True)
