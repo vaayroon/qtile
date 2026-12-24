@@ -99,7 +99,8 @@ class Island(base._Widget):
         ("theme", "", "The theme's name, shown when it changes."),
         ("mode", "", "Its mode, dark or light."),
         ("modes", (), "The modes it has; with one there is no mode button."),
-        ("next_theme", [], "Command that switches to the next theme."),
+        ("themes", list, "Gives the themes to choose from, as ThemeChoice."),
+        ("set_theme", [], "Command that switches to the theme named after it."),
         ("toggle_mode", [], "Command that switches between light and dark."),
         ("icon_theme", None, "Icon theme for the icon of the app that plays."),
         ("song_time", 3, "Seconds the name of a new song stays."),
@@ -144,7 +145,9 @@ class Island(base._Widget):
                 self.accent,
                 self.icon_theme,
             )
-            self.card = Card(qtile, look, self.press, self.mode, self.modes)
+            self.card = Card(
+                qtile, look, self.press, self.mode, self.modes, self.themes
+            )
             # The state is on the Qtile object, the only thing a reload keeps.
             if not hasattr(qtile, "island_inbox"):
                 qtile.island_inbox = {}
@@ -292,8 +295,11 @@ class Island(base._Widget):
         if self.inbox is not None and name.startswith("dismiss:"):
             self.inbox.dismiss(int(name.removeprefix("dismiss:")))
             return
-        command = {"theme": self.next_theme, "mode": self.toggle_mode}.get(name)
-        if command is None:
+        if name.startswith("theme:"):
+            command = [*self.set_theme, name.removeprefix("theme:")]
+        elif name == "mode":
+            command = self.toggle_mode
+        else:
             self.watcher.control(name)
             return
         # The switch reloads Qtile, so the card would go anyway; closed now, a

@@ -12,9 +12,11 @@ from src.widgets.island_card import (
     LIT,
     PROGRESS,
     ROWS,
+    THEMES,
     WIDTH,
     Card,
     Look,
+    ThemeChoice,
     clock,
 )
 from src.widgets.island_inbox import Notice
@@ -38,7 +40,8 @@ class FakeLayout:
 
 class FakeDrawer:
     def __init__(self, width, height):
-        surface = cairocffi.ImageSurface(cairocffi.FORMAT_ARGB32, width, height)
+        # Tall enough for every list: the real one is made again at each height.
+        surface = cairocffi.ImageSurface(cairocffi.FORMAT_ARGB32, width, 4 * height)
         self.ctx = cairocffi.Context(surface)
         self.texts = []
         self.draws = 0
@@ -102,10 +105,14 @@ LOOK = Look(
 SCREEN = SimpleNamespace(x=1920, y=0, width=1920, height=1080)
 
 
-def _card(mode="dark", modes=("dark", "light")):
+NORD = ThemeChoice("nord", "Nord", "#4c7bd9", True)
+TAHOE = ThemeChoice("tahoe", "Tahoe", "#0088ff", False)
+
+
+def _card(mode="dark", modes=("dark", "light"), themes=(NORD, TAHOE)):
     pressed = []
     qtile = FakeQtile()
-    card = Card(qtile, LOOK, pressed.append, mode, modes)
+    card = Card(qtile, LOOK, pressed.append, mode, modes, lambda: list(themes))
     return SimpleNamespace(card=card, qtile=qtile, pressed=pressed)
 
 
@@ -168,7 +175,7 @@ def test_it_opens_again_in_the_same_window():
     assert window.visible and rig.card.is_open
 
 
-@pytest.mark.parametrize("name", ["Previous", "PlayPause", "Next", "mode", "theme"])
+@pytest.mark.parametrize("name", ["Previous", "PlayPause", "Next", "mode"])
 def test_each_button_reports_itself(name):
     rig = _card()
     _open(rig)
@@ -189,7 +196,7 @@ def test_a_hidden_card_takes_no_click():
     rig = _card()
     _open(rig)
     rig.card.close()
-    _click(rig, "theme")
+    _click(rig, "mode")
     assert rig.pressed == []
 
 
@@ -211,8 +218,8 @@ def test_without_a_player_only_the_theme_buttons_work():
     for name in ("Previous", "PlayPause", "Next"):
         _click(rig, name)
     assert rig.pressed == []
-    _click(rig, "theme")
-    assert rig.pressed == ["theme"]
+    _click(rig, "mode")
+    assert rig.pressed == ["mode"]
 
 
 @pytest.mark.parametrize(("mode", "label"), [("dark", "Light"), ("light", "Dark")])
@@ -226,7 +233,7 @@ def test_a_theme_with_one_mode_has_no_mode_button():
     _open(rig)
     assert "mode" not in [b.name for b in rig.card.buttons()]
     _click(rig, "theme")
-    assert rig.pressed == ["theme"]
+    assert "Tahoe" in rig.qtile.windows[0].drawer.texts
 
 
 def test_the_pointer_lights_one_button_and_leaves_it():
@@ -338,10 +345,13 @@ def test_a_pause_keeps_the_position():
     assert "1:42" in window.drawer.texts
 
 
+@pytest.mark.parametrize("unfolded", [False, True])
 @pytest.mark.parametrize("player", [None, SONG, LONG])
-def test_no_button_overlaps_another_or_leaves_the_card(player):
+def test_no_button_overlaps_another_or_leaves_the_card(player, unfolded):
     rig = _card()
     window = _open(rig, player, notices=_notices(2))
+    if unfolded:
+        _click(rig, "theme")
     boxes = [b.box for b in rig.card.buttons()]
     for i, box in enumerate(boxes):
         assert box.y + box.height <= _height(window)
@@ -352,6 +362,104 @@ def test_no_button_overlaps_another_or_leaves_the_card(player):
                 or box.y + box.height <= other.y
                 or other.y + other.height <= box.y
             )
+
+
+# --- the list of themes ------------------------------------------------------
+
+
+def _names(rig):
+    return [b.name for b in rig.card.buttons() if b.name.startswith("theme:")]
+
+
+def test_the_theme_button_unfolds_and_folds_the_list():
+    rig = _card()
+    window = _open(rig)
+    assert "Theme" in window.drawer.texts and "Nord" not in window.drawer.texts
+
+    _click(rig, "theme")
+    assert {"Nord", "Tahoe"} <= set(window.drawer.texts)
+    assert _height(window) == window.drawer.height > HEIGHT
+    _click(rig, "theme")
+    assert "Nord" not in window.drawer.texts
+    assert _height(window) == HEIGHT
+    assert rig.pressed == []
+
+
+def test_a_theme_reports_its_key():
+    rig = _card()
+    _open(rig)
+    _click(rig, "theme")
+    _click(rig, "theme:tahoe")
+    assert rig.pressed == ["theme:tahoe"]
+
+
+def test_the_current_theme_only_folds_the_list():
+    rig = _card()
+    _open(rig)
+    _click(rig, "theme")
+    _click(rig, "theme:nord")
+    assert rig.pressed == []
+    assert _names(rig) == []
+
+
+def test_the_card_opens_with_the_list_folded_and_reads_it_each_time():
+    themes = [NORD]
+    rig = _card()
+    rig.card._themes_of = lambda: list(themes)
+    _open(rig)
+    _click(rig, "theme")
+    assert _names(rig) == ["theme:nord"]
+    rig.card.close()
+    themes.append(TAHOE)
+    _open(rig)
+    assert _names(rig) == []
+    _click(rig, "theme")
+    assert _names(rig) == ["theme:nord", "theme:tahoe"]
+
+
+def test_each_theme_shows_its_accent():
+    rig = _card(themes=(NORD, TAHOE._replace(accent="#00ff00")))
+    window = _open(rig)
+    _click(rig, "theme")
+    box = next(b.box for b in rig.card.buttons() if b.name == "theme:tahoe")
+    middle = int(box.y + box.height / 2)
+    row = [_is_green(window, x, middle) for x in range(int(box.x), int(box.x) + 30)]
+    assert any(row)
+
+
+def test_the_wheel_moves_a_long_list():
+    themes = [ThemeChoice(f"t{i}", f"Theme {i}", "#ffffff", False) for i in range(11)]
+    rig = _card(themes=themes)
+    window = _open(rig)
+    _click(rig, "theme")
+    assert _names(rig) == [f"theme:t{i}" for i in range(THEMES)]
+    tall = _height(window)
+
+    for _ in range(9):
+        _click(rig, "theme:t5", button=5)
+    # It stops at the last one.
+    assert _names(rig) == [f"theme:t{i}" for i in range(3, 11)]
+    assert _height(window) == tall
+    for _ in range(9):
+        _click(rig, "theme:t5", button=4)
+    assert _names(rig)[0] == "theme:t0"
+    assert rig.pressed == []
+
+
+def test_a_long_list_opens_at_the_current_theme():
+    themes = [ThemeChoice(f"t{i}", f"Theme {i}", "#ffffff", i == 10) for i in range(11)]
+    rig = _card(themes=themes)
+    _open(rig)
+    _click(rig, "theme")
+    assert "theme:t10" in _names(rig)
+
+
+def test_the_notifications_go_under_the_themes():
+    rig = _card()
+    _open(rig, notices=_notices(1))
+    _click(rig, "theme")
+    tops = {b.name: b.box.y for b in rig.card.buttons()}
+    assert tops["theme:tahoe"] < tops["clear"] < tops["dismiss:0"]
 
 
 # --- the cover ---------------------------------------------------------------

@@ -6,6 +6,7 @@ window never does unless it asks. The window is made once and then hidden and
 shown, since Qtile reuses window ids and has crashed on that.
 """
 
+import math
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
@@ -25,6 +26,8 @@ HEIGHT = 178
 PROGRESS = 24
 # How many notifications it lists; the rest are only counted.
 ROWS = 5
+# How many themes it lists at a time; the wheel moves a longer list.
+THEMES = 8
 # Between the bar and the card.
 GAP = 6
 # How much of the text colour tints a button, at rest and under the pointer,
@@ -53,6 +56,10 @@ _HEAD = 32
 _ROW = 42
 _CROSS = 24
 _MORE = 22
+# One theme, and the dot with its accent.
+_THEME = 30
+_DOT = 12
+_WHEEL = {4: -1, 5: 1}
 
 
 class Look(NamedTuple):
@@ -69,6 +76,13 @@ class Look(NamedTuple):
     icon_theme: str | None = None
 
 
+class ThemeChoice(NamedTuple):
+    key: str
+    name: str
+    accent: str
+    current: bool
+
+
 class Box(NamedTuple):
     x: float
     y: float
@@ -82,7 +96,8 @@ class Box(NamedTuple):
 class Button(NamedTuple):
     """``name`` is what a press reports.
 
-    An MPRIS method, "mode", "theme", "clear" or "dismiss:KEY".
+    An MPRIS method, "mode", "theme:KEY", "clear" or "dismiss:KEY". The card
+    keeps "theme" to itself: it folds and unfolds the list.
     """
 
     name: str
@@ -115,12 +130,17 @@ class Card:
         on_press: Callable[[str], None],
         mode: str,
         modes: tuple[str, ...],
+        themes: Callable[[], list[ThemeChoice]] = list,
     ) -> None:
         self._qtile = qtile
         self._look = look
         self._on_press = on_press
         self._mode = mode
         self._modes = modes
+        self._themes_of = themes
+        # The unfolded list, and the first one in view.
+        self._themes: list[ThemeChoice] = []
+        self._first = 0
         self._player: Player | None = None
         # Seconds played, once the player told.
         self._position: int | None = None
@@ -149,6 +169,7 @@ class Card:
         y = top + GAP
         if self._window is None:
             self._create(x, y)
+        self._themes = []
         self._take(player)
         # It moved on while the card was closed.
         self._position = None
@@ -203,9 +224,14 @@ class Card:
     def _length(self) -> int:
         return self._player.length if self._player is not None else 0
 
+    def _song_height(self) -> int:
+        """The card without the lists."""
+        return HEIGHT + (PROGRESS if self._length() else 0)
+
     def _base(self) -> int:
         """Where the notifications start."""
-        return HEIGHT + (PROGRESS if self._length() else 0)
+        rows = min(len(self._themes), THEMES)
+        return self._song_height() + (rows * _THEME + 8 if rows else 0)
 
     def _height(self) -> int:
         count = len(self._notices)
@@ -238,9 +264,38 @@ class Card:
 
     def _click(self, x: int, y: int, button: int) -> None:
         # Qtile keeps calling a hidden window until the pointer moves.
-        target = self._at(x, y) if self.is_open and button == 1 else None
-        if target is not None:
+        if not self.is_open:
+            return
+        if button in _WHEEL:
+            self._scroll(_WHEEL[button])
+            return
+        target = self._at(x, y) if button == 1 else None
+        if target is None:
+            return
+        current = [f"theme:{theme.key}" for theme in self._themes if theme.current]
+        if target.name == "theme" or target.name in current:
+            self._fold()
+        else:
             self._on_press(target.name)
+
+    def _fold(self) -> None:
+        """Unfold the list of themes, read again each time, or fold it."""
+        self._themes = [] if self._themes else self._themes_of()
+        self._first = 0
+        for i, theme in enumerate(self._themes):
+            if theme.current:
+                self._scroll_to(i - THEMES + 1)
+        self._fit()
+        self._draw()
+
+    def _scroll_to(self, first: int) -> None:
+        self._first = max(0, min(first, len(self._themes) - THEMES))
+
+    def _scroll(self, step: int) -> None:
+        before = self._first
+        self._scroll_to(before + step)
+        if self._first != before:
+            self._draw()
 
     def _motion(self, x: int, y: int) -> None:
         target = self._at(x, y)
@@ -263,7 +318,7 @@ class Card:
         ]
         step = _ROUND + 12
         # Against the buttons below when there is a song above.
-        top = self._base() - 96 if player is not None else 66
+        top = self._song_height() - 96 if player is not None else 66
         left = (WIDTH - _ROUND) / 2 - step
         buttons = [
             Button(
@@ -274,17 +329,28 @@ class Card:
             )
             for i, (name, icon) in enumerate(controls)
         ]
-        choices = [("theme", "preferences-color", "Next theme")]
+        choices = [("theme", "preferences-color", "Theme")]
         if len(self._modes) > 1:
             other = "Light" if self._mode == "dark" else "Dark"
             choices.insert(0, ("mode", "dark-mode", other))
         gap = 8
         width = (WIDTH - 2 * _PAD - gap * (len(choices) - 1)) / len(choices)
-        top = self._base() - _PAD - _WIDE
+        top = self._song_height() - _PAD - _WIDE
         for i, (name, icon, label) in enumerate(choices):
             box = Box(_PAD + i * (width + gap), top, width, _WIDE)
             buttons.append(Button(name, icon, box, label))
-        return buttons + self._list_buttons()
+        return buttons + self._theme_buttons() + self._list_buttons()
+
+    def _shown_themes(self) -> list[ThemeChoice]:
+        return self._themes[self._first : self._first + THEMES]
+
+    def _theme_buttons(self) -> list[Button]:
+        top = self._song_height() - _PAD + 8
+        width = WIDTH - 2 * _PAD
+        return [
+            Button(f"theme:{t.key}", "", Box(_PAD, top + i * _THEME, width, _THEME))
+            for i, t in enumerate(self._shown_themes())
+        ]
 
     def _list_buttons(self) -> list[Button]:
         if not self._notices:
@@ -320,6 +386,8 @@ class Card:
         self._draw_list()
         for button in self.buttons():
             self._draw_button(button)
+        # Over the tint of the one under the pointer.
+        self._draw_themes()
         self._drawer.draw()
 
     def _draw_song(self, player: Player) -> None:
@@ -390,6 +458,45 @@ class Card:
         red, green, blue = rgb(self._look.text)[:3]
         self._drawer.ctx.set_source_rgba(red, green, blue, alpha)
 
+    def _draw_themes(self) -> None:
+        """Each theme with a dot of its accent, and a tick on the current one."""
+        look, ctx = self._look, self._drawer.ctx
+        for theme, button in zip(
+            self._shown_themes(), self._theme_buttons(), strict=True
+        ):
+            box = button.box
+            middle = box.y + box.height / 2
+            ctx.arc(box.x + 16, middle, _DOT / 2, 0, 2 * math.pi)
+            ctx.set_source_rgba(*rgb(theme.accent))
+            ctx.fill()
+            layout = self._text(theme.name, look.text, look.font, _TEXT_SIZE)
+            layout.width = min(layout.width, box.width - 72)
+            layout.draw(box.x + 32, middle - layout.height / 2)
+            layout.finalize()
+            if theme.current:
+                x = box.x + box.width - 24
+                self._stroke((x, middle), (x + 4, middle + 4), (x + 11, middle - 4))
+        hidden = len(self._themes) - THEMES
+        if hidden > 0:
+            # Where the part in view is, on the right edge.
+            top = self._song_height() - _PAD + 8
+            height = THEMES * _THEME
+            size = height * THEMES / len(self._themes)
+            self._tint(_OFF)
+            y = top + (height - size) * self._first / hidden
+            rounded_rect(ctx, WIDTH - _PAD + 5, y, 3, size, 1.5)
+            ctx.fill()
+
+    def _stroke(self, *points: tuple[float, float]) -> None:
+        """A line through the points, in the text colour."""
+        ctx = self._drawer.ctx
+        self._tint(1)
+        ctx.set_line_width(1.5)
+        ctx.move_to(*points[0])
+        for point in points[1:]:
+            ctx.line_to(*point)
+        ctx.stroke()
+
     def _draw_list(self) -> None:
         if not self._notices:
             return
@@ -447,13 +554,24 @@ class Card:
         if button.label:
             layout = self._text(button.label, look.text, look.font, _TEXT_SIZE)
             width += gap + layout.width
+        arrow = button.name == "theme"
+        if arrow:
+            width += 16
         x = box.x + (box.width - width) / 2
         if button.icon:
             self._icon(button, x, box.y + (box.height - _ICON) / 2)
             x += _ICON + gap
         if layout is not None:
             layout.draw(x, box.y + (box.height - layout.height) / 2)
+            x += layout.width + 8
             layout.finalize()
+        if arrow:
+            middle = box.y + box.height / 2
+            # Down when folded, up when unfolded.
+            tip = -2 if self._themes else 2
+            self._stroke(
+                (x, middle - tip), (x + 4, middle + tip), (x + 8, middle - tip)
+            )
 
     def _icon(self, button: Button, x: float, y: float) -> None:
         if button.enabled:

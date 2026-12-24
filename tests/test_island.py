@@ -429,7 +429,7 @@ def carded(island):
     island.offsetx = 900
     island.bar.window = SimpleNamespace(x=1920, y=0, height=32)
     island.bar.screen = SimpleNamespace()
-    island.next_theme = ["theme.py", "next"]
+    island.set_theme = ["theme.py", "set"]
     island.toggle_mode = ["theme.py", "mode", "toggle"]
     spawned = []
     island.qtile = SimpleNamespace(spawn=spawned.append)
@@ -455,7 +455,10 @@ def test_the_card_follows_the_player_when_the_pill_does_not_change(carded):
 
 @pytest.mark.parametrize(
     ("name", "command"),
-    [("theme", ["theme.py", "next"]), ("mode", ["theme.py", "mode", "toggle"])],
+    [
+        ("theme:nord", ["theme.py", "set", "nord"]),
+        ("mode", ["theme.py", "mode", "toggle"]),
+    ],
 )
 def test_a_theme_button_runs_its_command_and_closes_the_card(carded, name, command):
     carded.card.is_open = True

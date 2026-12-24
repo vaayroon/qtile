@@ -566,9 +566,34 @@ def test_the_island_knows_the_theme_and_how_to_change_it(widgets_module):
     assert island.mode in island.modes == ("light", "dark")
     # The interpreter Qtile runs on has what the tool needs.
     tool = str(REPO / "tools" / "theme.py")
-    assert island.next_theme == [sys.executable, tool, "next"]
+    assert island.set_theme == [sys.executable, tool, "set"]
     assert island.toggle_mode == [sys.executable, tool, "mode", "toggle"]
     assert Path(tool).is_file()
+
+
+def test_the_island_offers_your_themes_too(widgets_module, monkeypatch, tmp_path):
+    own = (REPO / "themes" / "tahoe.toml").read_text()
+    (tmp_path / "mine.toml").write_text(own.replace('"Tahoe"', '"Mine"'))
+    monkeypatch.setenv("QTILE_THEMES_LOCAL_DIR", str(tmp_path))
+    (island,) = [w for w in _bar(widgets_module) if type(w).__name__ == "Island"]
+
+    choices = {choice.key: choice for choice in island.themes()}
+
+    # The order `theme.py list` prints.
+    assert list(choices) == sorted(choices)
+    assert {"classic", "mine", "nord", "tahoe"} <= set(choices)
+    assert choices["mine"].name == "Mine"
+    assert choices["mine"].accent.lower() == "#0088ff"
+    assert [key for key, choice in choices.items() if choice.current] == ["nord"]
+
+
+def test_a_theme_without_the_current_mode_shows_its_other_accent(light_widgets):
+    (island,) = [w for w in _bar(light_widgets) if type(w).__name__ == "Island"]
+
+    accents = {choice.key: choice.accent for choice in island.themes()}
+
+    # Classic is only dark.
+    assert accents["classic"] == "#117af0"
 
 
 def test_the_island_can_be_turned_off(widgets_module, monkeypatch):
