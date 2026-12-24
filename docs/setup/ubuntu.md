@@ -263,8 +263,12 @@ start it when a notification arrives before `mako`.
 
 `Ctrl + Alt + p` runs [`passwords.sh`](../../passwords.sh), which opens
 [rofi-rbw](https://github.com/fdw/rofi-rbw): a rofi menu over your Bitwarden
-vault that types the chosen entry into the focused window, or copies it. It reads the vault through [rbw](https://github.com/doy/rbw), an
+vault that types the chosen entry into the focused window, or copies it. It
+reads the vault through [rbw-ng](https://github.com/TimotheFCN/rbw-ng), an
 unofficial Bitwarden client whose agent keeps the vault unlocked for a while.
+rbw-ng is a fork of [rbw](https://github.com/doy/rbw) with the same commands
+(`rbw`, `rbw-agent`) and configuration;
+[why the fork](#going-back-to-the-original-rbw) is explained below.
 `./install.sh --system-packages` installs `wtype`, the typer rofi-rbw uses
 under Wayland ([`packages/apt.txt`](../../packages/apt.txt)). The rest is
 newer than Ubuntu 26.04 packages:
@@ -278,23 +282,25 @@ newer than Ubuntu 26.04 packages:
 With the older versions the menu never opens (rbw), or copying does
 nothing while typing still works (wl-clipboard), and nothing is logged.
 
-Install the rbw 1.15.0 release binaries into `/usr/local/bin`, which comes
+Install the rbw-ng 1.24.0 release binaries into `/usr/local/bin`, which comes
 before `/usr/bin` on PATH. The `test` line checks the checksum the tarball
 had when this guide was written:
 
 ```bash
 cd "$(mktemp -d)" &&
-    curl -fsSLO https://github.com/doy/rbw/releases/download/1.15.0/rbw_1.15.0_linux_amd64.tar.gz &&
-    test "$(sha256sum < rbw_1.15.0_linux_amd64.tar.gz)" = \
-        "d8174b0aeaccbcd80322ca41fb48bf2dbad8fc4d5d9c509c42bbb46d5e195395  -" &&
-    tar -xzf rbw_1.15.0_linux_amd64.tar.gz &&
+    curl -fsSLO https://github.com/TimotheFCN/rbw-ng/releases/download/1.24.0/rbw-ng-1.24.0-x86_64-unknown-linux-musl.tar.gz &&
+    test "$(sha256sum < rbw-ng-1.24.0-x86_64-unknown-linux-musl.tar.gz)" = \
+        "af2cb5c8616b9783643c97ec37a2936857cc10a880dea6ab3c5731962523a66b  -" &&
+    tar -xzf rbw-ng-1.24.0-x86_64-unknown-linux-musl.tar.gz &&
+    cd rbw-ng-1.24.0-x86_64-unknown-linux-musl &&
     sudo install -m 755 rbw rbw-agent /usr/local/bin/ &&
-    sudo install -m 644 completion/zsh /usr/local/share/zsh/site-functions/_rbw
+    sudo install -D -m 644 completion/zsh /usr/local/share/zsh/site-functions/_rbw
+rbw --version   # rbw-ng 1.24.0
 ```
 
-After replacing rbw, stop the agent that is still running the old version
-(`rbw stop-agent`, or `pkill rbw-agent` if that hangs): a new client talking
-to an old agent waits forever.
+After replacing rbw, stop the agents that are still running the old version
+with `pkill rbw-agent` (each profile has its own): a new client talking to an
+old agent can wait forever.
 
 Build wl-clipboard 2.3.0 into `/usr/local` (meson and the Wayland headers are
 already in `packages/apt.txt`); the `test` line checks the tag's commit:
@@ -326,19 +332,19 @@ rbw login                               # master password, then your two-step co
 rbw list | head -3                      # names of a few entries: it works
 ```
 
-rbw supports email, authenticator-app and Yubico OTP two-step login, not
-passkeys or Duo. If `rbw login` fails with `api request returned error: 400`,
-register this device with your personal API key first, then log in again:
+This build supports email, authenticator-app and Yubico OTP two-step login,
+not passkeys, security keys or Duo. An account without two-step login gets a
+verification code by email on every new device, and `rbw login` asks for it.
+If the login still fails, register this device with your personal API key
+first, then log in again:
 
 ```bash
 rbw register   # asks for client_id and client_secret
 ```
 
 The key is in the Bitwarden web vault under **Settings → Security → Keys →
-View API key**. An account without two-step login also gets an emailed
-verification code on every new device, and rbw has nowhere to enter it:
-turn on two-step login (an authenticator app), or log in through
-`rbw register`, which Bitwarden exempts from that check.
+View API key**. The agent logs the cause of a failed login in
+`~/.local/share/rbw/agent.err` (`rbw-work` for a profile named `work`).
 
 ### Several accounts
 
@@ -356,26 +362,30 @@ With one profile, `Ctrl + Alt + p` opens it straight away. With several, it
 first asks which one, listing each profile with its email (the default one
 as `default`); `Esc` closes the menu.
 
-An account on the EU server (`vault.bitwarden.eu`) needs one more setting,
-written exactly like this: rbw derives every EU address (identity, vault,
-notifications) only from this value, and adds `/api` to any other URL.
+An account on the EU server (`vault.bitwarden.eu`) needs one more setting
+before `rbw login`, written exactly like this: rbw derives the other EU
+addresses (identity, vault, notifications) from this value.
 
 ```bash
 RBW_PROFILE=work rbw config set base_url https://api.bitwarden.eu
 ```
 
-As of rbw 1.15.0 the EU server refuses the login with
-`invalid_client_version` ("Please update your app"), logged in
-`~/.local/share/rbw-work/agent.err` while `rbw login` only reports a 400; see
-[rbw issue #400](https://github.com/doy/rbw/issues/400). Until a fixed
-release, hide that profile from the menu without losing its setup:
+### Going back to the original rbw
 
-```bash
-mv ~/.config/rbw-work/config.json ~/.config/rbw-work/config.json.off
-```
+The original rbw is the preferred client, and rbw-ng is a stopgap. As of
+2026-12-24, rbw 1.15.0 is its latest release and cannot use an EU account:
 
-Undo the `mv` to bring it back. Renaming the directory instead would not
-hide it: `rbw-work.off` is a profile named `work.off`.
+- [ ] [rbw issue #400](https://github.com/doy/rbw/issues/400): the server
+      refuses the login with `invalid_client_version`.
+- [ ] [rbw issue #401](https://github.com/doy/rbw/issues/401): the sync fails
+      on new accounts, which store their entries in a newer format.
+
+Go back when an rbw release fixes both and reads accounts with Bitwarden's V2
+encryption: rbw-ng saves the entries it edits on those accounts in a format
+that older clients cannot read. For each profile, run `rbw purge` with rbw-ng
+(it deletes the local copy of the vault, not the vault on the server), then
+stop the agents, install the rbw release over these binaries, and log in
+again. The profiles' configuration stays valid.
 
 ## Desktop theme
 
