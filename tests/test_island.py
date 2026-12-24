@@ -1,5 +1,6 @@
 """The island: a pill on the primary bar with the song that plays."""
 
+from concurrent.futures import Future
 from types import SimpleNamespace
 
 import cairocffi
@@ -411,6 +412,9 @@ class FakeCard:
     def set_position(self, seconds):
         self.log.append(("position", seconds))
 
+    def set_cover(self, player, picture):
+        self.log.append(("cover", player, picture))
+
     def close(self):
         self.is_open = False
 
@@ -568,6 +572,63 @@ def test_a_signal_that_changes_nothing_does_not_ask_again(carded, asked):
     carded.toggle_card()
     carded.refresh()
     assert len(asked) == 1
+
+
+# --- the cover of the song, for the card -------------------------------------
+
+COVERED = LONG._replace(length=0, cover="/tmp/a.png")
+
+
+@pytest.fixture
+def loads(carded):
+    """The covers being read, as (path, future)."""
+    pending = []
+
+    def run_in_executor(_load, path, _size):
+        future = Future()
+        pending.append((path, future))
+        return future
+
+    carded.qtile.run_in_executor = run_in_executor
+    return pending
+
+
+def test_a_closed_card_reads_no_cover(carded, loads):
+    _play(carded, COVERED)
+    assert loads == []
+
+
+def test_an_open_card_gets_the_cover_once_read(carded, loads):
+    _play(carded, COVERED)
+    carded.toggle_card()
+    ((path, future),) = loads
+    assert path == "/tmp/a.png"
+    future.set_result("picture")
+    assert carded.card.log[-1] == ("cover", COVERED, "picture")
+
+
+def test_a_song_without_a_cover_reads_nothing(carded, loads):
+    _play(carded, COVERED._replace(cover=""))
+    carded.toggle_card()
+    assert loads == []
+
+
+def test_each_new_song_is_read_and_a_pause_is_not(carded, loads):
+    _play(carded, COVERED)
+    carded.toggle_card()
+    _play(carded, COVERED._replace(playing=False))
+    assert len(loads) == 1
+    # Some players write every cover to the same file.
+    _play(carded, COVERED._replace(title="Other"))
+    assert len(loads) == 2
+
+
+def test_a_cover_read_when_the_event_loop_stops_is_ignored(carded, loads):
+    _play(carded, COVERED)
+    carded.toggle_card()
+    loads[0][1].cancel()
+    loads[0][1].set_running_or_notify_cancel()
+    assert carded.card.log[-1][0] != "cover"
 
 
 # --- pending notifications ---------------------------------------------------

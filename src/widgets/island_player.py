@@ -16,6 +16,8 @@ from dbus_fast import Message, MessageType
 from dbus_fast.aio import MessageBus
 from libqtile.log_utils import logger
 
+from .cover import local_path
+
 DBUS = "org.freedesktop.DBus"
 PROPERTIES = "org.freedesktop.DBus.Properties"
 PLAYER = "org.mpris.MediaPlayer2.Player"
@@ -46,6 +48,8 @@ class Player(NamedTuple):
     app: str = ""
     # In seconds; 0 when the player does not tell.
     length: int = 0
+    # The path of its cover; empty without one on this computer.
+    cover: str = ""
 
 
 @dataclass
@@ -96,6 +100,7 @@ def _player(state: _State) -> Player:
         state.status == "Playing",
         app,
         _length(metadata.get("mpris:length")),
+        local_path(metadata.get("mpris:artUrl")),
     )
 
 

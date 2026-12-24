@@ -19,7 +19,8 @@ from libqtile.utils import rgb
 from libqtile.widget import base
 
 from .app_icon import app_icon
-from .island_card import Card, Look
+from .cover import load_cover
+from .island_card import COVER, Card, Look, same_song
 from .island_inbox import Inbox, Notice
 from .island_player import Player, PlayerWatcher
 from .island_volume import Volume, VolumeWatcher
@@ -178,6 +179,7 @@ class Island(base._Widget):
         if self.card is not None:
             self.card.update(player, self._notices())
             if self.card.is_open and player != self._followed:
+                self._show_cover(player, self._followed)
                 self._follow(player)
         if player is not None and not player.playing:
             player = None
@@ -230,7 +232,24 @@ class Island(base._Widget):
             player,
             self._notices(),
         )
+        self._show_cover(player, None)
         self._follow(player)
+
+    def _show_cover(self, player: Player | None, before: Player | None) -> None:
+        """Read the cover of a song the card did not have before."""
+        if player is None or not player.cover:
+            return
+        # Some players write each cover to the same file, so the path is not enough.
+        if same_song(before, player) and before and before.cover == player.cover:
+            return
+
+        def done(future: Any) -> None:
+            if not future.cancelled() and self.card is not None:
+                self.card.set_cover(player, future.result())
+
+        # Decoded in a thread, so a large one does not stop the desktop.
+        future = self.qtile.run_in_executor(load_cover, player.cover, COVER)
+        future.add_done_callback(done)
 
     def _follow(self, player: Player | None) -> None:
         """Keep the position of the song on the card, while it is open.

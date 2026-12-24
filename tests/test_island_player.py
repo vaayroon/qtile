@@ -524,3 +524,12 @@ async def test_a_player_that_does_not_tell_the_position(answer):
 async def test_without_a_player_there_is_no_position():
     watcher, _ = await _started(FakeBus())
     assert await _ask(watcher) == [None]
+
+
+@pytest.mark.parametrize(
+    ("url", "path"),
+    [("file:///tmp/a.png", "/tmp/a.png"), ("https://example.com/a.png", "")],
+)
+async def test_the_cover_is_a_local_file_or_nothing(url, path):
+    _, watcher = await _with({"mpris:artUrl": Variant("s", url)})
+    assert watcher.current().cover == path

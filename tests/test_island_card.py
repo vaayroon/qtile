@@ -354,6 +354,81 @@ def test_no_button_overlaps_another_or_leaves_the_card(player):
             )
 
 
+# --- the cover ---------------------------------------------------------------
+
+COVERED = LONG._replace(cover="/tmp/a.png")
+
+
+def _picture():
+    picture = cairocffi.ImageSurface(cairocffi.FORMAT_ARGB32, 56, 56)
+    ctx = cairocffi.Context(picture)
+    ctx.set_source_rgb(0, 1, 0)
+    ctx.paint()
+    return picture
+
+
+def _is_green(window, x=44, y=44):
+    surface = window.drawer.ctx.get_target()
+    offset = y * surface.get_stride() + x * 4
+    return bytes(surface.get_data())[offset : offset + 3] == b"\x00\xff\x00"
+
+
+def test_the_cover_takes_the_place_of_the_icon():
+    rig = _card()
+    window = _open(rig, COVERED)
+    assert not _is_green(window)
+    rig.card.set_cover(COVERED, _picture())
+    assert _is_green(window)
+    # Its corners are round.
+    assert not _is_green(window, 16, 16)
+
+
+def test_a_cover_that_cannot_be_read_leaves_the_icon():
+    rig = _card()
+    window = _open(rig, COVERED)
+    rig.card.set_cover(COVERED, None)
+    assert not _is_green(window)
+
+
+def test_a_late_cover_of_another_song_is_dropped():
+    rig = _card()
+    window = _open(rig, COVERED)
+    rig.card.update(COVERED._replace(title="Other", cover="/tmp/b.png"), [])
+    rig.card.set_cover(COVERED, _picture())
+    assert not _is_green(window)
+
+
+def test_another_song_never_shows_the_old_cover():
+    # Some players write every cover to the same file.
+    rig = _card()
+    window = _open(rig, COVERED)
+    rig.card.set_cover(COVERED, _picture())
+    rig.card.update(COVERED._replace(title="Other"), [])
+    assert not _is_green(window)
+
+
+def test_the_cover_stays_through_a_pause_and_a_close():
+    rig = _card()
+    window = _open(rig, COVERED)
+    rig.card.set_cover(COVERED, _picture())
+    paused = COVERED._replace(playing=False)
+    rig.card.update(paused, [])
+    assert _is_green(window)
+    rig.card.close()
+    rig.card.set_cover(paused, None)
+    _open(rig, paused)
+    assert _is_green(window)
+
+
+def test_a_cover_that_arrives_after_the_song_keeps_the_position():
+    # Browsers send it a moment later.
+    rig = _card()
+    window = _open(rig, LONG)
+    rig.card.set_position(102)
+    rig.card.update(COVERED, [])
+    assert "1:42" in window.drawer.texts
+
+
 # --- notifications -----------------------------------------------------------
 
 

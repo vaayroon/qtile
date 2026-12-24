@@ -2,13 +2,15 @@
 
 Prints "ready" once it is on the bus. Next and Previous change the title, so a
 screenshot shows that the command arrived. While it plays, the position moves
-on from 1:42. HEADLESS_LENGTH is the song's length in seconds (0: none).
+on from 1:42. HEADLESS_LENGTH is the song's length in seconds (0: none)
+and HEADLESS_COVER its cover, a file or a URL.
 """
 
 import asyncio
 import os
 import sys
 import time
+from pathlib import Path
 from typing import Annotated
 
 from dbus_fast import Variant
@@ -57,6 +59,10 @@ class Player(ServiceInterface):
         length = int(os.environ.get("HEADLESS_LENGTH", "258"))
         if length:
             metadata["mpris:length"] = Variant("x", length * 1_000_000)
+        cover = os.environ.get("HEADLESS_COVER", "")
+        if cover:
+            url = Path(cover).as_uri() if cover.startswith("/") else cover
+            metadata["mpris:artUrl"] = Variant("s", url)
         return metadata
 
     @dbus_property(access=READ)

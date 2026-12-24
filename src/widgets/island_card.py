@@ -40,7 +40,7 @@ _TITLE_SIZE = 15
 _TEXT_SIZE = 13
 _SMALL_SIZE = 11
 # The picture beside the song, its round corners and the app's icon in it.
-_COVER = 56
+COVER = 56
 _COVER_ROUND = 10
 _APP_ICON = 40
 _NOTE = 24
@@ -100,10 +100,11 @@ def clock(seconds: int) -> str:
     return f"{minutes}:{rest:02}"
 
 
-def _same_song(one: Player | None, other: Player | None) -> bool:
+def same_song(one: Player | None, other: Player | None) -> bool:
+    """Whether both are one song; its cover and length may come later."""
     if one is None or other is None:
         return one is other
-    return one._replace(playing=other.playing) == other
+    return (one.app, one.title, one.artist) == (other.app, other.title, other.artist)
 
 
 class Card:
@@ -123,6 +124,8 @@ class Card:
         self._player: Player | None = None
         # Seconds played, once the player told.
         self._position: int | None = None
+        # The cover, once it is read.
+        self._cover: Any = None
         self._notices: list[Notice] = []
         self._place = (0, 0)
         self._window: Any = None
@@ -146,7 +149,8 @@ class Card:
         y = top + GAP
         if self._window is None:
             self._create(x, y)
-        self._player = player
+        self._take(player)
+        # It moved on while the card was closed.
         self._position = None
         self._notices = notices
         self._place = (x, y)
@@ -172,13 +176,23 @@ class Card:
         if not self.is_open or (player, notices) == (self._player, self._notices):
             return
         height = self._height()
-        if not _same_song(player, self._player):
-            self._position = None
-        self._player = player
+        self._take(player)
         self._notices = notices
         if self._height() != height:
             self._fit()
         self._draw()
+
+    def _take(self, player: Player | None) -> None:
+        if not same_song(player, self._player):
+            self._position = None
+            self._cover = None
+        self._player = player
+
+    def set_cover(self, player: Player, cover: Any) -> None:
+        """Show the cover read for ``player``, unless its song is over."""
+        if self.is_open and same_song(player, self._player):
+            self._cover = cover
+            self._draw()
 
     def set_position(self, seconds: int) -> None:
         """Move the bar to the seconds played of the song."""
@@ -311,7 +325,7 @@ class Card:
     def _draw_song(self, player: Player) -> None:
         look = self._look
         self._draw_cover(player)
-        left = _PAD + _COVER + _COVER_GAP
+        left = _PAD + COVER + _COVER_GAP
         room = WIDTH - _PAD - left
         # Alone, the title goes halfway up the picture.
         top = _PAD + (7 if player.artist else 18)
@@ -327,18 +341,23 @@ class Card:
             self._draw_progress(player.length)
 
     def _draw_cover(self, player: Player) -> None:
-        """The icon of the app on a tile, or a note when it has none."""
+        """The cover, else the icon of the app on a tile, else a note."""
         ctx = self._drawer.ctx
+        if self._cover is not None:
+            ctx.set_source_surface(self._cover, _PAD, _PAD)
+            rounded_rect(ctx, _PAD, _PAD, COVER, COVER, _COVER_ROUND)
+            ctx.fill()
+            return
         self._tint(IDLE)
-        rounded_rect(ctx, _PAD, _PAD, _COVER, _COVER, _COVER_ROUND)
+        rounded_rect(ctx, _PAD, _PAD, COVER, COVER, _COVER_ROUND)
         ctx.fill()
         icon = app_icon(player.app, self._look.icon_theme, _APP_ICON)
         if icon is None:
-            place = _PAD + (_COVER - _NOTE) / 2
+            place = _PAD + (COVER - _NOTE) / 2
             self._symbol("emblem-music", place, place, _NOTE)
             return
         ctx.save()
-        ctx.translate(*[_PAD + (_COVER - _APP_ICON) / 2] * 2)
+        ctx.translate(*[_PAD + (COVER - _APP_ICON) / 2] * 2)
         ctx.set_source(icon.pattern)
         ctx.paint()
         ctx.restore()
@@ -346,7 +365,7 @@ class Card:
     def _draw_progress(self, length: int) -> None:
         """The bar between the time played and the length."""
         look, ctx = self._look, self._drawer.ctx
-        top = _PAD + _COVER + 11
+        top = _PAD + COVER + 11
         played = None if self._position is None else min(self._position, length)
         for text, right in (
             (clock(played) if played is not None else "-:--", False),
