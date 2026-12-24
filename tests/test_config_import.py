@@ -250,6 +250,7 @@ MEASURED_FLOATING_APP_IDS = [
     "org.pulseaudio.pavucontrol",
     "org.gnome.Calendar",
     "org.gnome.Nautilus",
+    "com.rustyfiles.directlook",  # the preview of Rusty Files
     "rusty-teams",  # every window, the mod+s t scratchpad included
     # Browser open/save dialogs: drawn by the portal in its own process, so
     # they have no parent window (Qtile has no xdg-foreign) and need a rule.

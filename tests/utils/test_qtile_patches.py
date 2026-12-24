@@ -212,6 +212,20 @@ def test_focusing_nothing_still_hides_the_scratchpad(toggler):
     assert toggler.hidden == 1
 
 
+@pytest.mark.parametrize(
+    ("scratchpad", "hidden"), [("com.rustyfiles.linux", 0), ("scratchpad-term", 1)]
+)
+def test_the_rusty_files_preview_only_keeps_its_own_scratchpad(
+    toggler, scratchpad, hidden
+):
+    toggler.window.get_wm_class = lambda: [scratchpad]
+    qtile_patches.keep_scratchpad_under_prompt()
+
+    _focus(toggler, "com.rustyfiles.directlook")
+
+    assert toggler.hidden == hidden
+
+
 def test_keeping_the_scratchpad_twice_patches_once(toggler):
     qtile_patches.keep_scratchpad_under_prompt()
     patched = type(toggler).on_focus_change

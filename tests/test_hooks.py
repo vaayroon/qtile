@@ -100,6 +100,8 @@ def hooks_module(monkeypatch, request):
             hook.unsubscribe.screen_change(module.on_screen_change)
             hook.unsubscribe.client_focus_by_click(module.raise_clicked_float)
             hook.unsubscribe.client_focus(module.raise_password_prompt)
+            hook.unsubscribe.client_focus(module.raise_rusty_files_extra)
+            hook.unsubscribe.group_window_remove(module.return_to_rusty_files)
     finally:
         for name in set(sys.modules) - before:
             if name == "utils" or name.startswith("utils."):
@@ -479,3 +481,75 @@ def test_other_windows_keep_their_layer_on_focus(hooks_module, wm_class) -> None
     window = _Focused(wm_class)
     hooks_module.raise_password_prompt(window)
     assert window.fronted == 0
+
+
+# --- the preview of Rusty Files over its scratchpad --------------------------
+
+
+class _Group:
+    def __init__(self, *windows: _Focused) -> None:
+        # Oldest focus first, as Qtile keeps it.
+        self.focus_history = list(windows)
+        self.current_window = windows[-1] if windows else None
+        self.focused: list[tuple[_Focused, bool]] = []
+
+    def focus(self, window: _Focused, warp: bool = True) -> None:
+        self.focused.append((window, warp))
+
+
+def test_the_rusty_files_hooks_are_subscribed(hooks_module) -> None:
+    from libqtile import hook
+
+    subscribed = hook.subscriptions["qtile"]
+    assert hooks_module.raise_rusty_files_extra in subscribed["client_focus"]
+    assert hooks_module.return_to_rusty_files in subscribed["group_window_remove"]
+
+
+@pytest.mark.parametrize(
+    ("wm_class", "fronted"),
+    [("com.rustyfiles.directlook", 1), ("com.rustyfiles.linux", 0), ("firefox", 0)],
+)
+def test_the_preview_comes_to_the_front(hooks_module, wm_class, fronted) -> None:
+    window = _Focused([wm_class])
+    hooks_module.raise_rusty_files_extra(window)
+    assert window.fronted == fronted
+
+
+def test_closing_the_preview_returns_to_rusty_files(hooks_module) -> None:
+    older = _Focused(["com.rustyfiles.linux"])
+    files = _Focused(["com.rustyfiles.linux"])
+    other = _Focused(["firefox"])
+    preview = _Focused(["com.rustyfiles.directlook"])
+    group = _Group(older, files, other, preview)
+
+    hooks_module.return_to_rusty_files(group, preview)
+
+    assert group.focused == [(files, False)]
+
+
+def test_a_preview_closed_without_the_focus_leaves_it_alone(hooks_module) -> None:
+    preview = _Focused(["com.rustyfiles.directlook"])
+    group = _Group(_Focused(["com.rustyfiles.linux"]), preview, _Focused(["firefox"]))
+
+    hooks_module.return_to_rusty_files(group, preview)
+
+    assert group.focused == []
+
+
+@pytest.mark.parametrize("closed", ["com.rustyfiles.linux", "firefox"])
+def test_closing_another_window_keeps_qtiles_choice(hooks_module, closed) -> None:
+    window = _Focused([closed])
+    group = _Group(_Focused(["com.rustyfiles.linux"]), window)
+
+    hooks_module.return_to_rusty_files(group, window)
+
+    assert group.focused == []
+
+
+def test_a_preview_without_rusty_files_keeps_qtiles_choice(hooks_module) -> None:
+    preview = _Focused(["com.rustyfiles.directlook"])
+    group = _Group(_Focused(["firefox"]), preview)
+
+    hooks_module.return_to_rusty_files(group, preview)
+
+    assert group.focused == []
