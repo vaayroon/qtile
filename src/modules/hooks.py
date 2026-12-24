@@ -11,6 +11,7 @@ from utils.scratchpads import load_scratchpads
 from utils.screen_focus import focus_primary_screen, show_groups_from_left
 from utils.startup import run_autostart, run_steps
 from utils.system import apply_layout, outputs_from_left, run_wlr_randr
+from utils.window_match import rusty_files_extra, rusty_files_main
 
 
 async def _apply_layout() -> None:
@@ -112,6 +113,25 @@ def raise_password_prompt(client: Any) -> None:
     # prompt would open under it. bring_to_front puts it in that same layer.
     if PROMPT_APP_ID in (client.get_wm_class() or []):
         client.bring_to_front()
+
+
+@hook.subscribe.client_focus
+def raise_rusty_files_extra(client: Any) -> None:
+    # Its preview, opened from the scratchpad, would also open under it.
+    if rusty_files_extra(client):
+        client.bring_to_front()
+
+
+@hook.subscribe.group_window_remove
+def return_to_rusty_files(group: Any, window: Any) -> None:
+    # Qtile would focus the next float, whichever it is, and that hides the
+    # scratchpad. This runs before it removes the window and chooses.
+    if window is not group.current_window or not rusty_files_extra(window):
+        return
+    for previous in reversed(group.focus_history):
+        if rusty_files_main(previous):
+            group.focus(previous, warp=False)
+            return
 
 
 @hook.subscribe.startup

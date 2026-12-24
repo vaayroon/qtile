@@ -13,6 +13,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .window_match import rusty_files_extra, rusty_files_main
+
 logger = logging.getLogger("libqtile")
 
 # Applied in this order by apply_all; looked up by name so each stays patchable.
@@ -251,11 +253,12 @@ def guard_internal_kill() -> None:
 
 
 def keep_scratchpad_under_prompt() -> None:
-    """Keep an open scratchpad while the GPG password prompt has the focus.
+    """Keep an open scratchpad while a window that belongs over it has the focus.
 
     ``on_focus_lost_hide`` hides a dropdown when any window takes the focus.
     The prompt takes it only to ask for a password, often for a command running
-    in that very dropdown, and Qtile has no option to exempt a window.
+    in that very dropdown, and Qtile has no option to exempt a window. The
+    preview of Rusty Files does the same to the scratchpad of Rusty Files.
     """
     from libqtile.scratchpad import WindowVisibilityToggler
 
@@ -266,8 +269,11 @@ def keep_scratchpad_under_prompt() -> None:
     @functools.wraps(original)
     def on_focus_change(self: Any, *args: Any, **kwargs: Any) -> None:
         focused = self.window.qtile.current_window
-        if focused is not None and PROMPT_APP_ID in (focused.get_wm_class() or []):
-            return
+        if focused is not None:
+            if PROMPT_APP_ID in (focused.get_wm_class() or []):
+                return
+            if rusty_files_extra(focused) and rusty_files_main(self.window):
+                return
         original(self, *args, **kwargs)
 
     on_focus_change._keeps_under_prompt = True  # type: ignore[attr-defined]

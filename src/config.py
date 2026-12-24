@@ -20,7 +20,7 @@ from settings import (
     widget_defaults,
 )
 from utils.env import prepend_user_bin
-from utils.window_match import from_process
+from utils.window_match import from_process, rusty_files_extra
 
 # Keys spawn their commands with Qtile's PATH, and GDM leaves ~/.local/bin out.
 prepend_user_bin(os.environ, Path.home())
@@ -82,6 +82,8 @@ floating_layout = layout.Floating(
         # rusty-teams package installs the binary as `teams`.
         Match(wm_class="rusty-teams"),
         Match(func=from_process("teams")),
+        # The preview and downloads of Rusty Files; its file lists are tiled.
+        Match(func=rusty_files_extra),
         Match(wm_class="nm-connection-editor"),
         Match(wm_class="phone-pair-qr"),  # QR window of the phone pairing
         Match(wm_class="xfce4-appfinder"),
