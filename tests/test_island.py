@@ -572,6 +572,19 @@ def test_a_player_that_does_not_answer_is_left_alone(carded, asked):
     assert 1 not in [t.delay for t in carded.timers]
 
 
+def test_a_player_that_answered_once_is_asked_again_after_a_failure(carded, asked):
+    carded.watcher.current = lambda: LONG
+    carded.toggle_card()
+    for seconds in (102, None, None):
+        carded.timers.clear()
+        asked[-1](seconds)
+        (tick,) = [t for t in carded.timers if t.delay == 1]
+        tick.call()
+    assert len(asked) == 4
+    asked[-1](105)
+    assert carded.card.log[-1] == ("position", 105)
+
+
 def test_a_new_song_is_asked_at_once_and_the_old_answer_dropped(carded, asked):
     _play(carded, LONG)
     carded.toggle_card()
@@ -637,6 +650,19 @@ def test_each_new_song_is_read_and_a_pause_is_not(carded, loads):
     # Some players write every cover to the same file.
     _play(carded, COVERED._replace(title="Other"))
     assert len(loads) == 2
+
+
+def test_the_last_cover_of_a_song_wins_though_an_older_one_ends_later(carded, loads):
+    # A new title can come with the cover of the last song, corrected later.
+    _play(carded, COVERED)
+    carded.toggle_card()
+    right = COVERED._replace(cover="/tmp/b.png")
+    _play(carded, right)
+    loads[1][1].set_result("right")
+    loads[0][1].set_result("stale")
+    assert [e for e in carded.card.log if e[0] == "cover"] == [
+        ("cover", right, "right")
+    ]
 
 
 def test_a_cover_read_when_the_event_loop_stops_is_ignored(carded, loads):

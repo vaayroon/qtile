@@ -58,6 +58,8 @@ _CROSS = 24
 _MORE = 22
 # One theme, and the dot with its accent.
 _THEME = 30
+# Between the buttons and the themes.
+_GAP = 8
 _DOT = 12
 _WHEEL = {4: -1, 5: 1}
 
@@ -231,7 +233,7 @@ class Card:
     def _base(self) -> int:
         """Where the notifications start."""
         rows = min(len(self._themes), THEMES)
-        return self._song_height() + (rows * _THEME + 8 if rows else 0)
+        return self._song_height() + (rows * _THEME + _GAP if rows else 0)
 
     def _height(self) -> int:
         count = len(self._notices)
@@ -318,7 +320,8 @@ class Card:
         ]
         step = _ROUND + 12
         # Against the buttons below when there is a song above.
-        top = self._song_height() - 96 if player is not None else 66
+        above_choices = self._song_height() - _PAD - _WIDE - 10 - _ROUND
+        top = above_choices if player is not None else 66
         left = (WIDTH - _ROUND) / 2 - step
         buttons = [
             Button(
@@ -344,8 +347,11 @@ class Card:
     def _shown_themes(self) -> list[ThemeChoice]:
         return self._themes[self._first : self._first + THEMES]
 
+    def _themes_top(self) -> float:
+        return self._song_height() - _PAD + _GAP
+
     def _theme_buttons(self) -> list[Button]:
-        top = self._song_height() - _PAD + 8
+        top = self._themes_top()
         width = WIDTH - 2 * _PAD
         return [
             Button(f"theme:{t.key}", "", Box(_PAD, top + i * _THEME, width, _THEME))
@@ -479,7 +485,7 @@ class Card:
         hidden = len(self._themes) - THEMES
         if hidden > 0:
             # Where the part in view is, on the right edge.
-            top = self._song_height() - _PAD + 8
+            top = self._themes_top()
             height = THEMES * _THEME
             size = height * THEMES / len(self._themes)
             self._tint(_OFF)

@@ -124,6 +124,7 @@ class Island(base._Widget):
         # for its position: an answer to an older one is dropped.
         self._followed: Player | None = None
         self._question = 0
+        self._cover_read = 0
         self._position_timer: Any = None
         # Built when first measured or drawn, and again after each change.
         self._parts: list[Part] | None = None
@@ -240,25 +241,36 @@ class Island(base._Widget):
 
     def _show_cover(self, player: Player | None, before: Player | None) -> None:
         """Read the cover of a song the card did not have before."""
-        if player is None or not player.cover:
-            return
         # Some players write each cover to the same file, so the path is not enough.
-        if same_song(before, player) and before and before.cover == player.cover:
+        if (
+            player is not None
+            and before is not None
+            and same_song(before, player)
+            and before.cover == player.cover
+        ):
+            return
+        # A song can correct its cover while the first one is still being read.
+        self._cover_read += 1
+        read = self._cover_read
+        if player is None or not player.cover:
             return
 
         def done(future: Any) -> None:
-            if not future.cancelled() and self.card is not None:
+            if future.cancelled() or read != self._cover_read:
+                return
+            if self.card is not None:
                 self.card.set_cover(player, future.result())
 
         # Decoded in a thread, so a large one does not stop the desktop.
         future = self.qtile.run_in_executor(load_cover, player.cover, COVER)
         future.add_done_callback(done)
 
-    def _follow(self, player: Player | None) -> None:
+    def _follow(self, player: Player | None, *, told: bool = False) -> None:
         """Keep the position of the song on the card, while it is open.
 
         Players never announce the position. It is asked for once, and again
-        each second while the song plays.
+        each second while the song plays. ``told`` is whether the player has
+        answered before, so one failure does not stop the bar.
         """
         self._followed = player
         self._question += 1
@@ -273,17 +285,18 @@ class Island(base._Widget):
             card = self.card
             if question != self._question or card is None or not card.is_open:
                 return
-            # One that does not tell would not a second later either.
-            if seconds is None:
+            # One that never told would not a second later either.
+            if seconds is None and not told:
                 return
-            card.set_position(seconds)
+            if seconds is not None:
+                card.set_position(seconds)
             if player.playing:
                 self._position_timer = self.timeout_add(1, again)
 
         def again() -> None:
             self._position_timer = None
             if self.card is not None and self.card.is_open:
-                self._follow(player)
+                self._follow(player, told=True)
 
         self.watcher.ask_position(answer)
 

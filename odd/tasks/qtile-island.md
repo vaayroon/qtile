@@ -35,7 +35,7 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - [x] T9 (S11) Progress bar, on branch `feat/island-card` (on top of `fix/rustyfiles-preview`). Inline. Commit: f636eff.
 - [x] T10 (S11) Cover from a local file. Inline. Commit: 64152db.
 - [x] T11 (S12) Theme picker. Inline. Commit: 8ccc677.
-- [x] T12 (S13) `mod+i`, docs, screenshots in light and dark. Inline. Commit: the commit that adds this line.
+- [x] T12 (S13) `mod+i`, docs, screenshots in light and dark. Inline. Commit: 9b1842f.
 
 ## Log
 
@@ -63,3 +63,4 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L22 (2026-12-23) Review of dc6bcdc (reliability) approved and acknowledged; its two notes fixed: a broken icon theme leaves the note icon instead of an undrawn pill, and the reload test now configures two widgets on the same Qtile object. RED 1 -> GREEN; suite 2356. Risk: none.
 - L23 (2026-12-24) User: "PARTE B (rama feat/island-card, después de A)", quoted in S11-S13. Plan approved, with covers from local files only. `ytm_rs` gives an https cover, so it always shows its icon. `mod+i` is free in keys.py, the scratchpad chord and launchers.toml.
 - L24 (2026-12-24) T9-T12 done, tests first (RED seen for each); suite 2506. Headless: nord dark, tahoe light and classic; with and without cover, length and song; an https cover shows the app icon; list unfolded, longer than eight, and Nord picked from it applied in light mode; `mod+i` through Qtile's own binding with 1 and 3 monitors, the scratchpad keeps the focus and stays open; a reload with the card open leaves no extra window. The player gets 0 position queries with the card closed. Clicks were sent to the card's own handler, not by a real pointer, and the wheel only that way. Seen and left alone: with 3 monitors a reload leaves no window focused, on `main` too. Risk: none (`theme.py next` is unchanged; the card's "Next theme" button was replaced as asked).
+- L25 (2026-12-24) User on the review of B: "solo b". Review of 9d7fcb6..9b1842f (resilience, readability, reliability) approved and acknowledged; notes fixed: an older read of a song's cover no longer replaces a newer one, one failed position query no longer stops the bar of a player that had answered, and the card's offsets are named. RED 2 -> GREEN; suite 2508. Not done: a limit on the decoded size of a cover (only the file is limited, to 20 MB), since the files come from the user's own players. Risk: none.
