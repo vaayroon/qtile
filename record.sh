@@ -2,8 +2,9 @@
 # Wayland screen recording of a selected region: slurp selects, wf-recorder
 # records without sound.
 #
-#   record.sh   start a recording, or stop the running one
+#   record.sh [COLOUR]   start a recording, or stop the running one
 #
+# COLOUR is the #RRGGBB of the selection; the key gives the theme's accent.
 # The video goes to Recordings in the XDG Videos folder and its path is copied to
 # the clipboard. The NVIDIA encoder is tried first; it refuses very small regions
 # and other GPUs do not have it, so libx264 takes over when it cannot start.
@@ -21,10 +22,17 @@ fail() {
     exit 1
 }
 
-[ "$#" -eq 0 ] || {
-    echo "usage: record.sh" >&2
+usage() {
+    echo "usage: record.sh [#RRGGBB]" >&2
     exit 2
 }
+
+[ "$#" -le 1 ] || usage
+colour=${1:-}
+case $colour in
+    "" | \#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;;
+    *) usage ;;
+esac
 for program in wf-recorder slurp wl-copy flock; do
     command -v "$program" >/dev/null 2>&1 || fail "$program not found"
 done
@@ -48,7 +56,7 @@ rm -f "$pid_file"
 # -e: nothing to act on later, so the island does not keep it as pending.
 notify -e -t 2000 "Recording" "Select a region. Press the same keys again to stop."
 # Escape in slurp cancels the selection: nothing to record.
-geometry=$(slurp) || exit 0
+geometry=$(slurp ${colour:+-c "${colour}ff" -s "${colour}33"}) || exit 0
 
 videos=
 if command -v xdg-user-dir >/dev/null 2>&1; then

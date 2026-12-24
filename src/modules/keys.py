@@ -10,7 +10,7 @@ from libqtile.lazy import lazy
 from libqtile.log_utils import logger
 
 from modules.layouts import init_layouts
-from settings import mod
+from settings import mod, palette
 from utils.cheatsheet import build_sections, popup_input_path, rofi_command, to_lines
 from utils.launchers import bindable_launchers, load_launchers
 from utils.scratchpad_size import cycle_focused_dropdown
@@ -363,7 +363,7 @@ key_sections: dict[str, list[Key]] = {
         Key(
             [mod, "shift"],
             "s",
-            lazy.spawn([str(SCREENSHOT_SCRIPT), "region"]),
+            lazy.spawn([str(SCREENSHOT_SCRIPT), "region", palette.accent]),
             desc="Screenshot of a selected region",
         ),
         Key(
@@ -375,7 +375,7 @@ key_sections: dict[str, list[Key]] = {
         Key(
             [mod, "mod1"],
             "s",
-            lazy.spawn([str(RECORD_SCRIPT)]),
+            lazy.spawn([str(RECORD_SCRIPT), palette.accent]),
             desc="Record a selected region, or stop the recording",
         ),
         Key(

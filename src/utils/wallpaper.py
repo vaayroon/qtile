@@ -11,12 +11,13 @@ Files are cached in ``$XDG_CACHE_HOME/qtile/wallpapers/`` under a name made
 from the colours, the size and ``RENDERER_VERSION``, so a theme or monitor
 already seen costs nothing. Bump the version when the drawing changes.
 
-A wallpaper with an ``image`` is that file, used as it is. Like the other
-config-time helpers, ``wallpaper_path`` never raises: without a file the
-screen keeps its solid ``screen_bg`` colour.
+A wallpaper with an ``image`` is that file, used as it is once it proves to
+be readable. Like the other config-time helpers, ``wallpaper_path`` never
+raises: without a file the screen keeps its solid ``screen_bg`` colour.
 """
 
 import contextlib
+import functools
 import hashlib
 import logging
 import math
@@ -25,6 +26,7 @@ import tempfile
 from pathlib import Path
 
 import cairocffi
+from cairocffi.pixbuf import decode_to_image_surface
 
 from .themes import GLOW_COUNT, Wallpaper, is_dark
 
@@ -109,10 +111,27 @@ def _image(image: str) -> Path | None:
     except RuntimeError:
         # "~someone" for a user this system does not know.
         path = Path(image)
-    if path.is_file():
-        return path
-    logger.warning("wallpaper: image %s not found, using the screen colour", path)
-    return None
+    if not path.is_file():
+        logger.warning("wallpaper: image %s not found, using the screen colour", path)
+        return None
+    try:
+        status = path.stat()
+        _check_image(path, status.st_mtime_ns, status.st_size)
+    except Exception as error:
+        logger.warning(
+            "wallpaper: cannot read image %s, using the screen colour: %s", path, error
+        )
+        return None
+    return path
+
+
+@functools.lru_cache(maxsize=8)
+def _check_image(path: Path, _modified: int, _size: int) -> None:
+    """Raise when Qtile could not decode the file: it would fail to load.
+
+    Once per version of the file: decoding a 4K picture takes about 0.4 s.
+    """
+    decode_to_image_surface(path.read_bytes())[0].finish()
 
 
 def _name(wallpaper: Wallpaper, width: int, height: int) -> str:

@@ -18,6 +18,8 @@ def test_classic_palette_keeps_its_black_bar_and_blue_accent() -> None:
         "title": "#117af0",
         "accent": "#117af0",
         "on_accent": "#ffffff",
+        "floating": "#90C435",
+        "alert": "#FF6B6B",
         "prompt_text": "#80b2ea",
         "border_normal": "#1D2330",
         "screen_bg": "#000000",

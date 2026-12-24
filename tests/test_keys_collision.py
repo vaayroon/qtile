@@ -33,6 +33,7 @@ def load_keys(monkeypatch):
         "border_focus": "#ffffff",
         "border_normal": "#000000",
     }
+    stub.floating_theme = stub.layout_theme
     stub.palette = CLASSIC
     monkeypatch.setitem(sys.modules, "settings", stub)
     # An empty `modules` package: keys.py imports modules.layouts, and the
@@ -390,18 +391,19 @@ def test_lock_screen_runs_swaylock_which_is_packaged(init_keys):
 
 
 @pytest.mark.parametrize(
-    ("combo", "mode"),
+    ("combo", "args"),
     [
-        ((frozenset({"mod4", "shift"}), "s"), "region"),
-        ((frozenset({"mod4", "mod1"}), "f"), "full"),
+        # The selection takes the theme's accent.
+        ((frozenset({"mod4", "shift"}), "s"), ["region", CLASSIC.accent]),
+        ((frozenset({"mod4", "mod1"}), "f"), ["full"]),
     ],
 )
-def test_screenshot_keys_run_the_repo_script(init_keys, combo, mode):
+def test_screenshot_keys_run_the_repo_script(init_keys, combo, args):
     # flameshot is an X11 capture tool; screenshot.sh drives grim and slurp.
     (binding,) = [k for k in init_keys() if _combo(k) == combo]
     (command,) = binding.commands
     assert command.name == "spawn"
-    assert command.args[0] == [str(ROOT / "screenshot.sh"), mode]
+    assert command.args[0] == [str(ROOT / "screenshot.sh"), *args]
 
 
 def test_recording_key_runs_the_repo_script(init_keys):
@@ -409,7 +411,7 @@ def test_recording_key_runs_the_repo_script(init_keys):
     (binding,) = [k for k in init_keys() if _combo(k) == combo]
     (command,) = binding.commands
     assert command.name == "spawn"
-    assert command.args[0] == [str(ROOT / "record.sh")]
+    assert command.args[0] == [str(ROOT / "record.sh"), CLASSIC.accent]
     assert "wf-recorder" in (ROOT / "packages" / "apt.txt").read_text().split()
 
 

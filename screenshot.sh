@@ -1,9 +1,10 @@
 #!/bin/sh
 # Wayland screenshots: grim captures, slurp selects a region.
 #
-#   screenshot.sh region   select a region with slurp
-#   screenshot.sh full     capture every output
+#   screenshot.sh region [COLOUR]   select a region with slurp
+#   screenshot.sh full              capture every output
 #
+# COLOUR is the #RRGGBB of the selection; the key gives the theme's accent.
 # Every capture is copied to the clipboard. With satty installed (optional, see
 # docs/setup/ubuntu.md) it also opens in its editor, which copies it again after
 # each annotation and saves on request. Without satty, or if satty fails, it is
@@ -11,7 +12,7 @@
 # Errors also go to notify-send, as nobody reads stderr from a key binding.
 
 usage() {
-    echo "usage: screenshot.sh region|full" >&2
+    echo "usage: screenshot.sh region [#RRGGBB] | full" >&2
     exit 2
 }
 
@@ -33,10 +34,18 @@ require() {
     done
 }
 
-[ "$#" -eq 1 ] || usage
-case $1 in
-    region) mode=region ;;
-    full) mode=full ;;
+colour=
+case $#:$1 in
+    1:region) mode=region ;;
+    2:region)
+        mode=region
+        colour=$2
+        ;;
+    1:full) mode=full ;;
+    *) usage ;;
+esac
+case $colour in
+    "" | \#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;;
     *) usage ;;
 esac
 
@@ -50,7 +59,7 @@ fi
 geometry=
 if [ "$mode" = region ]; then
     # Escape in slurp cancels the selection: nothing to capture.
-    geometry=$(slurp) || exit 0
+    geometry=$(slurp ${colour:+-c "${colour}ff" -s "${colour}33"}) || exit 0
 fi
 
 pictures=

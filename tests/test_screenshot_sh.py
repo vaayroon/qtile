@@ -348,7 +348,7 @@ def test_bad_usage_is_rejected(sandbox: Sandbox, args: tuple[str, ...]) -> None:
     result = sandbox.run(*args)
 
     assert result.returncode == 2
-    assert result.stderr == "usage: screenshot.sh region|full\n"
+    assert result.stderr == "usage: screenshot.sh region [#RRGGBB] | full\n"
     assert sandbox.args("grim") is None
 
 
@@ -393,3 +393,22 @@ def test_capture_in_the_same_second_keeps_the_earlier_one(sandbox: Sandbox) -> N
         f"screenshot-{STAMP}-2.png",
         f"screenshot-{STAMP}.png",
     ]
+
+
+def test_the_selection_is_drawn_in_the_given_colour(sandbox: Sandbox) -> None:
+    result = sandbox.run("region", "#4C7BD9")
+
+    assert result.returncode == 0, result.stderr
+    assert sandbox.args("slurp") == "-c #4C7BD9ff -s #4C7BD933"
+
+
+def test_without_a_colour_slurp_uses_its_own(sandbox: Sandbox) -> None:
+    assert sandbox.run("region").returncode == 0
+    assert sandbox.args("slurp") == ""
+
+
+@pytest.mark.parametrize("colour", ["blue", "#4C7BD", "#4C7BDG", "#4C7BD9ff"])
+def test_a_wrong_colour_is_a_usage_error(sandbox: Sandbox, colour: str) -> None:
+    # slurp would refuse it, which looks like a cancelled selection.
+    assert sandbox.run("region", colour).returncode == 2
+    assert sandbox.args("slurp") is None

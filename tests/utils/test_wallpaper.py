@@ -230,7 +230,7 @@ def test_your_own_image_is_used_as_it_is(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     image = tmp_path / "Pictures" / "beach.png"
     image.parent.mkdir()
-    image.write_bytes(b"png")
+    cairocffi.ImageSurface(cairocffi.FORMAT_RGB24, 4, 4).write_to_png(str(image))
     monkeypatch.setattr(wallpaper, "render", _must_not_render)
 
     path = wallpaper.wallpaper_path(
@@ -304,3 +304,36 @@ def test_a_failed_drawing_leaves_no_temporary_file(tmp_path, monkeypatch, caplog
     assert "480x270" in caplog_qtile.text
     assert "cairo failed" in caplog_qtile.text
     assert list(tmp_path.iterdir()) == []
+
+
+def test_an_unreadable_image_is_logged_and_gives_no_wallpaper(tmp_path, caplog_qtile):
+    # Qtile would raise while it sets up the screen, and the reload would fail.
+    broken = tmp_path / "broken.webp"
+    broken.write_text("not an image")
+
+    path = wallpaper.wallpaper_path(
+        Wallpaper(image=str(broken)), 480, 270, directory=tmp_path
+    )
+
+    assert path is None
+    assert any(str(broken) in r.getMessage() for r in caplog_qtile.records)
+
+
+def test_an_image_is_checked_once_for_all_monitors(tmp_path, monkeypatch):
+    image = tmp_path / "beach.png"
+    cairocffi.ImageSurface(cairocffi.FORMAT_RGB24, 4, 4).write_to_png(str(image))
+    decode = wallpaper.decode_to_image_surface
+    decoded = []
+
+    def counted(data):
+        decoded.append(data)
+        return decode(data)
+
+    monkeypatch.setattr(wallpaper, "decode_to_image_surface", counted)
+    for width in (480, 960):
+        assert wallpaper.wallpaper_path(Wallpaper(image=str(image)), width, 270)
+    assert len(decoded) == 1
+
+    # A new picture under the same name is checked again.
+    image.write_text("broken now")
+    assert wallpaper.wallpaper_path(Wallpaper(image=str(image)), 480, 270) is None

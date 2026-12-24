@@ -34,7 +34,7 @@ OWNED = {
     "updates": "CheckUpdates",
     "crypto": "CryptoTicker",
     "thermal": "ThermalSensor",
-    "nvidia": "NvidiaSensors",
+    "nvidia": "GpuTemperature",
     "phone_mirror": "PhoneMirrorWidget",
 }
 _OWN_PREFIXES = ("settings", "utils", "widgets")
@@ -92,7 +92,6 @@ def _icon_names(widgets) -> list[str]:
 
 ALL_ON = [
     "Workspaces",
-    "Prompt",
     "Chord",
     "WindowName",
     "Island",
@@ -104,7 +103,7 @@ ALL_ON = [
     "SymbolicIcon",
     "ThermalSensor",
     "SymbolicIcon",
-    "NvidiaSensors",
+    "GpuTemperature",
     "SymbolicIcon",
     "Memory",
     "SymbolicIcon",
@@ -122,7 +121,7 @@ ICON_OF = {
     "CheckUpdates": "system-update",
     "CryptoTicker": "money",
     "ThermalSensor": "am-temperature",
-    "NvidiaSensors": "video-display",
+    "GpuTemperature": "video-display",
     "Memory": "am-memory",
     "Net": "network-transmit-receive",
     "PhoneMirrorWidget": "smartphone",
@@ -171,6 +170,13 @@ COLOUR_ATTRS = (
     "surface",
     "line",
     "detail",
+    "foreground_alert",
+    "menu_background",
+    "menu_foreground",
+    "menu_foreground_disabled",
+    "menu_foreground_highlighted",
+    "highlight_colour",
+    "separator_colour",
 )
 
 
@@ -202,6 +208,7 @@ def themed_widgets(request):
 
 
 _VALUE = {"foreground": "text"}
+_TEMPERATURE = {**_VALUE, "foreground_alert": "alert"}
 ROLE_OF = {
     "Workspaces": {
         "accent": "accent",
@@ -210,8 +217,7 @@ ROLE_OF = {
         "text": "text",
         "muted": "muted",
     },
-    "Prompt": {"foreground": "prompt_text", "background": "surface"},
-    # Text, so it needs 4.5:1: the prompt's pair, not the pill's 3:1.
+    # Text, so it needs 4.5:1, not the pill's 3:1.
     "Chord": {"foreground": "prompt_text", "background": "surface"},
     "WindowName": {"foreground": "title"},
     "Island": {
@@ -230,15 +236,23 @@ ROLE_OF = {
         "colour_no_updates": "muted",
     },
     "CryptoTicker": _VALUE,
-    "ThermalSensor": _VALUE,
-    "NvidiaSensors": _VALUE,
+    "ThermalSensor": _TEMPERATURE,
+    "GpuTemperature": _TEMPERATURE,
     "Memory": _VALUE,
     "Net": _VALUE,
     "PhoneMirrorWidget": _VALUE,
     "Clock": _VALUE,
     "CurrentLayout": {"foreground": "muted"},
     "Sep": {"foreground": "line"},
-    "StatusNotifier": {},
+    # The menu an applet opens on right click.
+    "StatusNotifier": {
+        "menu_background": "surface",
+        "menu_foreground": "text",
+        "menu_foreground_disabled": "muted",
+        "menu_foreground_highlighted": "on_accent",
+        "highlight_colour": "accent",
+        "separator_colour": "line",
+    },
 }
 
 
@@ -252,11 +266,11 @@ def test_every_widget_takes_the_colour_of_its_role(themed_widgets, distinct_pale
         assert _colours(widget_) == expected, type(widget_).__name__
 
 
-def test_only_the_prompt_and_the_chord_paint_a_background(widgets_module):
+def test_only_the_chord_paints_a_background(widgets_module):
     # Every other widget shows the bar, which is slightly see-through.
     painted = [w for w in _bar(widgets_module) if "background" in w._user_config]
 
-    assert _names(painted) == ["Prompt", "Chord"]
+    assert _names(painted) == ["Chord"]
 
 
 @pytest.mark.usefixtures("themed_widgets")
@@ -290,7 +304,7 @@ def test_the_clock_is_short_and_semibold(widgets_module):
         ("CheckUpdates", "no_update_string", "0"),
         ("CryptoTicker", "format", "{amount:,.0f} €"),
         ("ThermalSensor", "format", "{temp:.0f}°"),
-        ("NvidiaSensors", "format", "{temp}°"),
+        ("GpuTemperature", "format", "{temp}°"),
         ("Memory", "format", "{MemUsed:.1f}{mm}"),
         ("Memory", "measure_mem", "G"),
         ("Net", "format", "{total:.1f}{total_suffix}"),
@@ -576,7 +590,7 @@ POPUP = "kitty --class virtual-shell -e "
         ("CheckUpdates", POPUP + "sudo apt dist-upgrade"),
         ("CryptoTicker", POPUP + "cointop"),
         ("ThermalSensor", "psensor"),
-        ("NvidiaSensors", "psensor"),
+        ("GpuTemperature", "psensor"),
         ("Memory", POPUP + "htop"),
         ("Net", POPUP + "glances"),
         ("Clock", POPUP + "khal interactive"),

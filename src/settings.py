@@ -6,7 +6,7 @@ from typing import Any
 from dotenv import dotenv_values
 
 from utils.desktop_theme import installed
-from utils.themes import active_theme, style_of
+from utils.themes import Wallpaper, active_theme, style_of
 
 # Same logger object qtile configures, without importing libqtile.
 logger = logging.getLogger("libqtile")
@@ -51,6 +51,11 @@ def popup_terminal(command: str) -> str:
 theme = active_theme()
 palette, desktop, wallpaper = style_of(theme)
 
+# The user's own picture replaces the wallpaper of every theme and mode.
+_own_wallpaper = os.environ.get("QTILE_WALLPAPER", "").strip()
+if _own_wallpaper:
+    wallpaper = Wallpaper(image=_own_wallpaper)
+
 # Qtile's own pointer follows the theme's cursor when it is installed; None
 # keeps Qtile's default. Qtile applies it on every start and config reload.
 cursor_theme = (
@@ -66,6 +71,8 @@ layout_theme: dict[str, Any] = {
     "border_focus": palette.accent,
     "border_normal": palette.border_normal,
 }
+# The windows that float take the same border in a colour of their own.
+floating_theme: dict[str, Any] = {**layout_theme, "border_focus": palette.floating}
 
 # Widget defaults
 # No background: widgets show the bar, which is slightly see-through.
