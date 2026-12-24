@@ -20,6 +20,7 @@ from utils.screen_focus import (
     focus_screen_from_left,
     zoom_under_pointer,
 )
+from widgets.island import toggle_island
 from widgets.phone_mirror_controller import phone_pair_toggle, phone_toggle
 
 
@@ -386,6 +387,12 @@ key_sections: dict[str, list[Key]] = {
         ),
     ],
     "Session": [
+        Key(
+            [mod],
+            "i",
+            lazy.function(toggle_island),
+            desc="Open or close the island's card (music, theme, notifications)",
+        ),
         Key([mod, "shift"], "r", lazy.reload_config(), desc="Reload Qtile"),
         Key([mod, "shift"], "q", lazy.shutdown(), desc="Shutdown Qtile"),
         Key(

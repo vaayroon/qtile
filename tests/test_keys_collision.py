@@ -577,3 +577,10 @@ def test_mod_d_toggles_openwhispr_dictation(init_keys):
         "--ozone-platform=x11",
         "--toggle-dictation",
     )
+
+
+def test_mod_i_toggles_the_card_of_the_island(init_keys):
+    (binding,) = [k for k in init_keys() if _combo(k) == ({"mod4"}, "i")]
+    (command,) = binding.commands
+    assert command.name == "function"
+    assert command.args[0].__name__ == "toggle_island"

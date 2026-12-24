@@ -32,10 +32,10 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - [x] T7 (S8) Phase 2: notifications. 0554355, 9fcdae0, e76d986.
 - [x] T8 (S10) Compact pill, on branch `feat/island-compact` (from `fix/light-theme`). Inline.
 
-- [ ] T9 (S11) Progress bar, on branch `feat/island-card` (on top of `fix/rustyfiles-preview`). Inline.
-- [ ] T10 (S11) Cover from a local file. Inline.
-- [ ] T11 (S12) Theme picker. Inline.
-- [ ] T12 (S13) `mod+i`, docs, screenshots in light and dark. Inline.
+- [x] T9 (S11) Progress bar, on branch `feat/island-card` (on top of `fix/rustyfiles-preview`). Inline. Commit: f636eff.
+- [x] T10 (S11) Cover from a local file. Inline. Commit: 64152db.
+- [x] T11 (S12) Theme picker. Inline. Commit: 8ccc677.
+- [x] T12 (S13) `mod+i`, docs, screenshots in light and dark. Inline. Commit: the commit that adds this line.
 
 ## Log
 
@@ -62,3 +62,4 @@ Delivery: ask-on-risk, small work-unit commits (gitmoji + conventional, no AI at
 - L21 (2026-12-23) T8: `widgets/app_icon.py` finds the icon by the player's name on the bus (`brave`, `ytm_rs` -> `ytm-rs`), else `emblem-music`. The song named last lives on the Qtile object, so a reload or a pause does not name it again; an artist that arrives after the title does not restart the time. `HEADLESS_PLAYER` names the fake player. Headless with an app icon, light and dark, and without one. Risk: none.
 - L22 (2026-12-23) Review of dc6bcdc (reliability) approved and acknowledged; its two notes fixed: a broken icon theme leaves the note icon instead of an undrawn pill, and the reload test now configures two widgets on the same Qtile object. RED 1 -> GREEN; suite 2356. Risk: none.
 - L23 (2026-12-24) User: "PARTE B (rama feat/island-card, después de A)", quoted in S11-S13. Plan approved, with covers from local files only. `ytm_rs` gives an https cover, so it always shows its icon. `mod+i` is free in keys.py, the scratchpad chord and launchers.toml.
+- L24 (2026-12-24) T9-T12 done, tests first (RED seen for each); suite 2506. Headless: nord dark, tahoe light and classic; with and without cover, length and song; an https cover shows the app icon; list unfolded, longer than eight, and Nord picked from it applied in light mode; `mod+i` through Qtile's own binding with 1 and 3 monitors, the scratchpad keeps the focus and stays open; a reload with the card open leaves no extra window. The player gets 0 position queries with the card closed. Clicks were sent to the card's own handler, not by a real pointer, and the wheel only that way. Seen and left alone: with 3 monitors a reload leaves no window focused, on `main` too. Risk: none (`theme.py next` is unchanged; the card's "Next theme" button was replaced as asked).

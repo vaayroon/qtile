@@ -507,3 +507,11 @@ class Island(base._Widget):
         ctx.set_source(icon.pattern)
         ctx.paint()
         ctx.restore()
+
+
+def toggle_island(qtile: Any) -> None:
+    """Open or close the card from a key; nothing when the island is off."""
+    for widget in qtile.widgets_map.values():
+        if isinstance(widget, Island):
+            widget.toggle_card()
+            return

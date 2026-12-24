@@ -8,7 +8,7 @@ import pytest
 from libqtile.images import Img
 from src.utils.themes import contrast, detail_colour, load_themes, theme_dirs
 from src.widgets import island as island_module
-from src.widgets.island import Island, share_width
+from src.widgets.island import Island, share_width, toggle_island
 from src.widgets.island_inbox import Notice
 from src.widgets.island_player import Player
 from src.widgets.island_volume import Volume
@@ -446,6 +446,19 @@ def test_a_click_on_the_pill_opens_and_closes_the_card(carded):
     assert carded.card.log == [("open", 1920 + 900 + 40, 32, paused)]
     carded.mouse_callbacks["Button1"]()
     assert not carded.card.is_open
+
+
+def test_the_key_opens_and_closes_the_card_too(carded):
+    carded.watcher.current = lambda: None
+    qtile = SimpleNamespace(widgets_map={"clock": object(), "island": carded})
+    toggle_island(qtile)
+    assert carded.card.is_open
+    toggle_island(qtile)
+    assert not carded.card.is_open
+
+
+def test_the_key_does_nothing_without_the_island():
+    toggle_island(SimpleNamespace(widgets_map={"clock": object()}))
 
 
 def test_the_card_follows_the_player_when_the_pill_does_not_change(carded):
