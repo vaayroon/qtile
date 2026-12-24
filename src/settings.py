@@ -71,6 +71,8 @@ layout_theme: dict[str, Any] = {
     "border_focus": palette.accent,
     "border_normal": palette.border_normal,
 }
+# The windows that float take the same border in a colour of their own.
+floating_theme: dict[str, Any] = {**layout_theme, "border_focus": palette.floating}
 
 # Widget defaults
 # No background: widgets show the bar, which is slightly see-through.

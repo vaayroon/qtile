@@ -245,7 +245,7 @@ Widgets that depend on hardware, an external tool or a personal preference can b
 | `QTILE_WIDGET_UPDATES` | `true` | Pending apt upgrades (`CheckUpdates`, Debian-based distros). |
 | `QTILE_WIDGET_CRYPTO` | `true` | BTC/EUR ticker (`CryptoTicker`, needs network access). |
 | `QTILE_WIDGET_THERMAL` | `true` | CPU temperature and its icon (`ThermalSensor`, reads the AMD `Tctl` sensor via `lm-sensors`). |
-| `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature and its icon (`NvidiaSensors`, needs `nvidia-smi`). |
+| `QTILE_WIDGET_NVIDIA` | `true` | NVIDIA GPU temperature and its icon (needs `nvidia-smi`; a dash means it gives none). |
 | `QTILE_WIDGET_PHONE_MIRROR` | `true` | The [phone mirror widget](#phone-mirror-widget). |
 | `QTILE_WIDGET_ISLAND` | `true` | The [island](#island) on the primary monitor's bar. |
 
@@ -309,7 +309,7 @@ mako does not start when the file its `include` names is missing, so add that li
 
 #### Adding a theme
 
-A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
+A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Two may be left out: `alert`, the red of a high temperature, for which Qtile picks one that reads on your bar, and `floating`, the border of a focused window that floats, which then is the `accent`. Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
 
 The quickest start is a copy of a shipped theme:
 
@@ -663,7 +663,7 @@ enabled = false
 
 | Preset | Size |
 |---|---|
-| `full` | Whole screen |
+| `full` | Whole screen, less 24 px on each side |
 | `medium` | Halfway between the default and full (derived), or `medium_*` |
 | `default` | The entry's own `x`, `y`, `width`, `height` |
 | `small` | About 60% of the default, at least 5% (derived), or `small_*` |

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 class Palette:
     # The bar, drawn slightly see-through.
     bg: str
-    # Background of the prompt and of the key chord.
+    # Background of the key chord.
     surface: str
     # Values on the bar: the widgets' text and this screen's group icon.
     text: str
@@ -27,17 +27,24 @@ class Palette:
     # Name of the focused window.
     title: str
     # The focused screen's group pill, an alerting group's chip and the
-    # focused window's border.
+    # focused window's border while it is tiled, and the region selected for a
+    # capture.
     accent: str
     # The icon on the accent pill.
     on_accent: str
-    # Text of the prompt and of the key chord.
+    # The focused window's border while it floats: dialogs, scratchpads and any
+    # window you float. A theme may leave it out and take its accent.
+    floating: str
+    # A temperature over its limit and a TreeTab tab that wants attention. A theme
+    # may leave it out (see themes.ALERT_ON_DARK).
+    alert: str
+    # Text of the key chord.
     prompt_text: str
     # Border of the windows without focus.
     border_normal: str
     # What each screen paints under its windows.
     screen_bg: str
-    # The TreeTab layout's tab panel.
+    # The TreeTab layout's tab panel; its section titles take tree_inactive_fg.
     tree_bg: str
     tree_active_bg: str
     tree_active_fg: str
@@ -54,6 +61,8 @@ CLASSIC = Palette(
     title="#117af0",
     accent="#117af0",
     on_accent="#ffffff",
+    floating="#90C435",
+    alert="#FF6B6B",
     prompt_text="#80b2ea",
     border_normal="#1D2330",
     screen_bg="#000000",

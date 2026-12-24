@@ -54,8 +54,7 @@ def _output_lines(result) -> list[str]:
 
 def _headless_env(tmp_path):
     env = os.environ.copy()
-    # widget.Prompt creates ~/.cache/qtile on import; keep that out of the
-    # developer's home.
+    # Qtile writes to ~/.cache/qtile; keep that out of the developer's home.
     env["HOME"] = str(tmp_path)
     env["XDG_CACHE_HOME"] = str(tmp_path / "cache")
     for name in (
@@ -191,6 +190,36 @@ rules = config.floating_layout.float_rules
 for wm_class in sys.argv[1:]:
     print(wm_class, any(rule.compare(Window(wm_class)) for rule in rules))
 """
+
+
+FLOAT_BORDER_SCRIPT = """
+import sys
+sys.path.insert(0, "src")
+import config
+import settings
+
+floating = config.floating_layout
+print({k: getattr(floating, k) for k in ("border_width", "border_focus")})
+for key in ("border_width", "border_focus", "border_normal"):
+    assert getattr(floating, key) == settings.floating_theme[key], key
+assert settings.floating_theme["border_focus"] == settings.palette.floating
+assert settings.palette.floating != settings.palette.accent
+"""
+
+
+def test_a_window_that_floats_has_the_floating_border(tmp_path):
+    # Qtile draws dialogs, scratchpads and Rusty Teams with floating_layout, not
+    # with the Floating layout of the list.
+    result = subprocess.run(
+        [sys.executable, "-c", FLOAT_BORDER_SCRIPT],
+        cwd=REPO_ROOT,
+        env=_headless_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
 
 
 def test_bar_popups_float_by_their_kitty_class(tmp_path):

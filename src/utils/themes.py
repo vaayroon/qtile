@@ -42,6 +42,9 @@ DEFAULT_THEME = "nord"
 MODES = ("light", "dark")
 
 _ROLES = tuple(f.name for f in fields(Palette))
+# The alert colour of a theme that gives none, by the shade of its bar.
+ALERT_ON_DARK = "#FF6B6B"
+ALERT_ON_LIGHT = "#C4271F"
 _HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
 
@@ -115,19 +118,22 @@ class ContrastProblem:
 
 
 # WCAG ratios: 7:1 for the bar's values, 4.5:1 for other text (the window
-# title, the muted labels, the prompt and the key chord, which share
+# title, the muted labels and the key chord, which is
 # prompt_text on surface) and 3:1 for graphics: the workspace pill on the bar,
-# the icon on it and the focused border against the screen.
+# the icon on it and the focused borders against the screen.
 CONTRAST_RULES = (
     ContrastRule("text", "bg", 7.0),
     ContrastRule("title", "bg", 4.5),
     ContrastRule("muted", "bg", 4.5),
     ContrastRule("accent", "bg", 3.0),
     ContrastRule("on_accent", "accent", 3.0),
+    ContrastRule("alert", "bg", 4.5),
     ContrastRule("prompt_text", "surface", 4.5),
     ContrastRule("accent", "screen_bg", 3.0),
+    ContrastRule("floating", "screen_bg", 3.0),
     ContrastRule("tree_active_fg", "tree_active_bg", 4.5),
     ContrastRule("tree_inactive_fg", "tree_inactive_bg", 4.5),
+    ContrastRule("tree_inactive_fg", "tree_bg", 4.5),
 )
 
 
@@ -191,13 +197,22 @@ def _palette(mode: str, table: Any) -> Palette:
     unknown = sorted(set(table) - set(_ROLES) - {"desktop", "wallpaper"})
     if unknown:
         raise ThemeError(f"[{mode}] has unknown key '{unknown[0]}'")
+    colours = dict(table)
     for role in _ROLES:
+        if role == "alert" and role not in table:
+            # The bar's colour was checked before it: bg is the first role.
+            colours[role] = ALERT_ON_DARK if is_dark(table["bg"]) else ALERT_ON_LIGHT
+            continue
+        if role == "floating" and role not in table:
+            # Checked before it too: accent is an earlier role.
+            colours[role] = table["accent"]
+            continue
         if role not in table:
             raise ThemeError(f"[{mode}] is missing colour '{role}'")
         value = table[role]
         if not isinstance(value, str) or not _HEX.fullmatch(value):
             raise ThemeError(f"[{mode}] '{role}' is not a #RRGGBB colour: {value!r}")
-    return Palette(**{role: table[role] for role in _ROLES})
+    return Palette(**{role: colours[role] for role in _ROLES})
 
 
 def _desktop(mode: str, table: Any) -> Desktop:

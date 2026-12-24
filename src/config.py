@@ -12,7 +12,13 @@ from modules import (
 )
 from modules.inputs import init_input_rules
 from modules.screens import generate_screens_module
-from settings import POPUP_WM_CLASS, cursor_theme, extension_defaults, widget_defaults
+from settings import (
+    POPUP_WM_CLASS,
+    cursor_theme,
+    extension_defaults,
+    floating_theme,
+    widget_defaults,
+)
 from utils.env import prepend_user_bin
 from utils.window_match import from_process
 
@@ -46,7 +52,10 @@ floats_kept_above = True
 cursor_warp = False
 wl_xcursor_theme = cursor_theme
 
+# The windows that float on their own: dialogs, scratchpads and the rules below.
+# The Floating layout of the list is another one, with the same border colour.
 floating_layout = layout.Floating(
+    **floating_theme,
     float_rules=[
         *layout.Floating.default_float_rules,
         # Under Wayland Qtile matches wm_class against a native app's app_id
@@ -95,7 +104,7 @@ floating_layout = layout.Floating(
         # Browser open/save dialogs come from the portal process, with no
         # parent window: Qtile has no xdg-foreign to link them to the browser.
         Match(wm_class="xdg-desktop-portal-gtk"),
-    ]
+    ],
 )
 
 auto_fullscreen = True
