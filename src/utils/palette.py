@@ -27,12 +27,14 @@ class Palette:
     # Name of the focused window.
     title: str
     # The focused screen's group pill, an alerting group's chip and the
-    # focused window's border, tiled or floating.
+    # focused window's border, tiled or floating, and the region selected for a
+    # capture.
     accent: str
     # The icon on the accent pill.
     on_accent: str
-    # A temperature over its limit and a TreeTab tab that wants attention. A theme
-    # may leave it out (see themes.ALERT_ON_DARK).
+    # A temperature over its limit, a TreeTab tab that wants attention and a
+    # wrong key in the prompt. A theme may leave it out (see
+    # themes.ALERT_ON_DARK).
     alert: str
     # Text of the prompt and of the key chord.
     prompt_text: str

@@ -49,7 +49,7 @@ time.sleep(20)
 FAKES = {
     "wf-recorder": WF_RECORDER,
     "slurp": """#!/bin/sh
-printf 'x\\n' >> "$FAKEBIN_LOG/slurp.args"
+printf '%s\\n' "$*" >> "$FAKEBIN_LOG/slurp.args"
 [ -n "${FAKE_SLURP_CANCEL:-}" ] && exit 1
 while [ -e "$FAKEBIN_LOG/selecting" ]; do sleep 0.02; done
 printf '%s\\n' "$FAKE_GEOMETRY"
@@ -333,5 +333,21 @@ def test_arguments_are_rejected(sandbox: Sandbox) -> None:
     result = sandbox.run("region")
 
     assert result.returncode == 2
-    assert result.stderr == "usage: record.sh\n"
+    assert result.stderr == "usage: record.sh [#RRGGBB]\n"
+    assert sandbox.lines("slurp") == []
+
+
+@pytest.mark.parametrize(
+    ("args", "slurp"), [((), ""), (("#4C7BD9",), "-c #4C7BD9ff -s #4C7BD933")]
+)
+def test_the_selection_is_drawn_in_the_given_colour(
+    sandbox: Sandbox, args: tuple[str, ...], slurp: str
+) -> None:
+    sandbox.run(*args, FAKE_SLURP_CANCEL="1")
+
+    assert sandbox.lines("slurp") == [slurp]
+
+
+def test_a_wrong_colour_is_a_usage_error(sandbox: Sandbox) -> None:
+    assert sandbox.run("blue").returncode == 2
     assert sandbox.lines("slurp") == []

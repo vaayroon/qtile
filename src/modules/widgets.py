@@ -283,6 +283,8 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
             foreground=palette.prompt_text,
             background=palette.surface,
             cursor_color=palette.prompt_text,
+            # Wayland has no audible bell: a wrong key flashes the background.
+            visual_bell_color=palette.alert,
         ),
         # Names the active key mode, such as the passthrough one (Super+F12).
         widget.Chord(

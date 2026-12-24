@@ -172,6 +172,7 @@ COLOUR_ATTRS = (
     "line",
     "detail",
     "cursor_color",
+    "visual_bell_color",
     "foreground_alert",
     "menu_background",
     "menu_foreground",
@@ -223,6 +224,7 @@ ROLE_OF = {
         "foreground": "prompt_text",
         "background": "surface",
         "cursor_color": "prompt_text",
+        "visual_bell_color": "alert",
     },
     # Text, so it needs 4.5:1: the prompt's pair, not the pill's 3:1.
     "Chord": {"foreground": "prompt_text", "background": "surface"},
