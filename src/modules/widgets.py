@@ -1,5 +1,4 @@
 import os
-import socket
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -25,10 +24,6 @@ qtile: Any = _qtile_raw
 
 # The interface the Net widget reads.
 webdevice = get_my_net_ip()[0]
-
-# Initialize prompt
-prompt = "{}@{}: ".format(os.environ["USER"], socket.gethostname())
-
 
 # Optional widgets, keyed by name. Each one depends on hardware, an external
 # tool or a personal preference, defaults to on and can be switched off in .env.
@@ -276,15 +271,6 @@ def init_widgets_list(*, include_tray: bool) -> list[Any]:
             text=palette.text,
             muted=palette.muted,
             margin=9,
-        ),
-        widget.Prompt(
-            prompt=prompt,
-            padding=10,
-            foreground=palette.prompt_text,
-            background=palette.surface,
-            cursor_color=palette.prompt_text,
-            # Wayland has no audible bell: a wrong key flashes the background.
-            visual_bell_color=palette.alert,
         ),
         # Names the active key mode, such as the passthrough one (Super+F12).
         widget.Chord(

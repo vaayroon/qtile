@@ -54,8 +54,7 @@ def _output_lines(result) -> list[str]:
 
 def _headless_env(tmp_path):
     env = os.environ.copy()
-    # widget.Prompt creates ~/.cache/qtile on import; keep that out of the
-    # developer's home.
+    # Qtile writes to ~/.cache/qtile; keep that out of the developer's home.
     env["HOME"] = str(tmp_path)
     env["XDG_CACHE_HOME"] = str(tmp_path / "cache")
     for name in (

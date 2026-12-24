@@ -15,7 +15,7 @@ from dataclasses import dataclass
 class Palette:
     # The bar, drawn slightly see-through.
     bg: str
-    # Background of the prompt and of the key chord.
+    # Background of the key chord.
     surface: str
     # Values on the bar: the widgets' text and this screen's group icon.
     text: str
@@ -32,11 +32,10 @@ class Palette:
     accent: str
     # The icon on the accent pill.
     on_accent: str
-    # A temperature over its limit, a TreeTab tab that wants attention and a
-    # wrong key in the prompt. A theme may leave it out (see
-    # themes.ALERT_ON_DARK).
+    # A temperature over its limit and a TreeTab tab that wants attention. A theme
+    # may leave it out (see themes.ALERT_ON_DARK).
     alert: str
-    # Text of the prompt and of the key chord.
+    # Text of the key chord.
     prompt_text: str
     # Border of the windows without focus.
     border_normal: str
