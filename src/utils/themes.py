@@ -120,7 +120,7 @@ class ContrastProblem:
 # WCAG ratios: 7:1 for the bar's values, 4.5:1 for other text (the window
 # title, the muted labels and the key chord, which is
 # prompt_text on surface) and 3:1 for graphics: the workspace pill on the bar,
-# the icon on it and the focused border against the screen.
+# the icon on it and the focused borders against the screen.
 CONTRAST_RULES = (
     ContrastRule("text", "bg", 7.0),
     ContrastRule("title", "bg", 4.5),
@@ -130,6 +130,7 @@ CONTRAST_RULES = (
     ContrastRule("alert", "bg", 4.5),
     ContrastRule("prompt_text", "surface", 4.5),
     ContrastRule("accent", "screen_bg", 3.0),
+    ContrastRule("floating", "screen_bg", 3.0),
     ContrastRule("tree_active_fg", "tree_active_bg", 4.5),
     ContrastRule("tree_inactive_fg", "tree_inactive_bg", 4.5),
     ContrastRule("tree_inactive_fg", "tree_bg", 4.5),
@@ -201,6 +202,10 @@ def _palette(mode: str, table: Any) -> Palette:
         if role == "alert" and role not in table:
             # The bar's colour was checked before it: bg is the first role.
             colours[role] = ALERT_ON_DARK if is_dark(table["bg"]) else ALERT_ON_LIGHT
+            continue
+        if role == "floating" and role not in table:
+            # Checked before it too: accent is an earlier role.
+            colours[role] = table["accent"]
             continue
         if role not in table:
             raise ThemeError(f"[{mode}] is missing colour '{role}'")

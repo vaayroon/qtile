@@ -27,11 +27,14 @@ class Palette:
     # Name of the focused window.
     title: str
     # The focused screen's group pill, an alerting group's chip and the
-    # focused window's border, tiled or floating, and the region selected for a
+    # focused window's border while it is tiled, and the region selected for a
     # capture.
     accent: str
     # The icon on the accent pill.
     on_accent: str
+    # The focused window's border while it floats: dialogs, scratchpads and any
+    # window you float. A theme may leave it out and take its accent.
+    floating: str
     # A temperature over its limit and a TreeTab tab that wants attention. A theme
     # may leave it out (see themes.ALERT_ON_DARK).
     alert: str
@@ -58,6 +61,7 @@ CLASSIC = Palette(
     title="#117af0",
     accent="#117af0",
     on_accent="#ffffff",
+    floating="#90C435",
     alert="#FF6B6B",
     prompt_text="#80b2ea",
     border_normal="#1D2330",

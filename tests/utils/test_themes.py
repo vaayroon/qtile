@@ -232,13 +232,14 @@ def test_every_role_a_rule_names_exists():
 def test_the_bar_colours_are_checked():
     pairs = {(r.foreground, r.background) for r in themes.CONTRAST_RULES}
 
-    # Values, their icons, the focused workspace's pill and its icon.
+    # Values, their icons, the focused workspace's pill and its icon, borders.
     assert {
         ("text", "bg"),
         ("muted", "bg"),
         ("accent", "bg"),
         ("on_accent", "accent"),
         ("alert", "bg"),
+        ("floating", "screen_bg"),
         # TreeTab writes its section titles on the panel.
         ("tree_inactive_fg", "tree_bg"),
     } <= pairs
@@ -259,6 +260,25 @@ def test_a_theme_without_an_alert_colour_gets_one_it_can_show(tmp_path, bg, aler
 
     assert palette.alert == alert
     assert themes.contrast(alert, bg) >= 4.5
+
+
+def test_a_theme_without_a_floating_colour_uses_its_accent(tmp_path, caplog_qtile):
+    # As before the role existed: every focused window has the same border.
+    body = _dark_only(accent="#4C7BD9")
+    body = "\n".join(x for x in body.splitlines() if not x.startswith("floating"))
+    _write_theme(tmp_path, "mine", body)
+
+    palette = themes.load_themes(tmp_path)["mine"].palettes["dark"]
+
+    assert palette.floating == "#4C7BD9"
+    assert "floating" not in caplog_qtile.text
+
+
+def test_the_shipped_themes_tell_floating_windows_apart(shipped):
+    for theme in shipped.values():
+        for palette in theme.palettes.values():
+            assert palette.floating != palette.accent, theme.key
+            assert themes.contrast(palette.floating, palette.screen_bg) >= 3
 
 
 def test_a_wrong_alert_colour_is_refused(tmp_path, caplog_qtile):

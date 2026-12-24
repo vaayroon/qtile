@@ -33,6 +33,7 @@ def load_keys(monkeypatch):
         "border_focus": "#ffffff",
         "border_normal": "#000000",
     }
+    stub.floating_theme = stub.layout_theme
     stub.palette = CLASSIC
     monkeypatch.setitem(sys.modules, "settings", stub)
     # An empty `modules` package: keys.py imports modules.layouts, and the

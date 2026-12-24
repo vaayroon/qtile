@@ -201,11 +201,13 @@ import settings
 floating = config.floating_layout
 print({k: getattr(floating, k) for k in ("border_width", "border_focus")})
 for key in ("border_width", "border_focus", "border_normal"):
-    assert getattr(floating, key) == settings.layout_theme[key], key
+    assert getattr(floating, key) == settings.floating_theme[key], key
+assert settings.floating_theme["border_focus"] == settings.palette.floating
+assert settings.palette.floating != settings.palette.accent
 """
 
 
-def test_a_window_that_floats_has_the_border_of_the_tiled_ones(tmp_path):
+def test_a_window_that_floats_has_the_floating_border(tmp_path):
     # Qtile draws dialogs, scratchpads and Rusty Teams with floating_layout, not
     # with the Floating layout of the list.
     result = subprocess.run(

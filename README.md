@@ -309,7 +309,7 @@ mako does not start when the file its `include` names is missing, so add that li
 
 #### Adding a theme
 
-A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Only `alert`, the red of a high temperature, may be left out: Qtile then picks one that reads on your bar. Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
+A theme is one TOML file: a `name`, a `default_mode` and a `[light]` and/or `[dark]` table with every colour role of [`src/utils/palette.py`](src/utils/palette.py). Two may be left out: `alert`, the red of a high temperature, for which Qtile picks one that reads on your bar, and `floating`, the border of a focused window that floats, which then is the `accent`. Put your own in `themes.local/` (gitignored); one with the same file name as a shipped theme replaces it. `QTILE_THEMES_LOCAL_DIR` moves that directory. A broken file is skipped and named in the log, and a personal theme below the WCAG contrast the shipped ones meet gets a warning there too.
 
 The quickest start is a copy of a shipped theme:
 

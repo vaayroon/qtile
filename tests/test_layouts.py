@@ -72,7 +72,7 @@ def test_classic_tree_tab_keeps_its_colours(classic_layouts):
 def test_classic_floating_borders_keep_their_colours(classic_layouts):
     floating = _layout(classic_layouts, "Floating")
 
-    assert (floating.border_focus, floating.border_normal) == ("#117af0", "#1D2330")
+    assert (floating.border_focus, floating.border_normal) == ("#90C435", "#1D2330")
 
 
 @pytest.fixture
@@ -96,7 +96,7 @@ def test_layouts_take_the_colour_of_their_roles(themed_layouts, distinct_palette
         distinct_palette["tree_inactive_fg"],
     )
     assert (floating.border_focus, floating.border_normal) == (
-        distinct_palette["accent"],
+        distinct_palette["floating"],
         distinct_palette["border_normal"],
     )
 
@@ -116,8 +116,9 @@ BORDERED = (
 
 
 @pytest.mark.parametrize("name", BORDERED)
-def test_every_layout_draws_the_same_border(themed_layouts, distinct_palette, name):
+def test_every_layout_draws_the_themes_border(themed_layouts, distinct_palette, name):
     # Qtile's own is a pure blue line of one pixel.
+    focused = distinct_palette["floating" if name == "Floating" else "accent"]
     layout = _layout(themed_layouts, name)
 
     assert (
@@ -125,7 +126,7 @@ def test_every_layout_draws_the_same_border(themed_layouts, distinct_palette, na
         layout.border_normal,
         layout.border_width,
         layout.margin,
-    ) == (distinct_palette["accent"], distinct_palette["border_normal"], 2, 6)
+    ) == (focused, distinct_palette["border_normal"], 2, 6)
 
 
 def test_no_layout_is_left_out(themed_layouts):

@@ -16,7 +16,7 @@ from settings import (
     POPUP_WM_CLASS,
     cursor_theme,
     extension_defaults,
-    layout_theme,
+    floating_theme,
     widget_defaults,
 )
 from utils.env import prepend_user_bin
@@ -53,9 +53,9 @@ cursor_warp = False
 wl_xcursor_theme = cursor_theme
 
 # The windows that float on their own: dialogs, scratchpads and the rules below.
-# The Floating layout of the list is another one, with the same border.
+# The Floating layout of the list is another one, with the same border colour.
 floating_layout = layout.Floating(
-    **layout_theme,
+    **floating_theme,
     float_rules=[
         *layout.Floating.default_float_rules,
         # Under Wayland Qtile matches wm_class against a native app's app_id

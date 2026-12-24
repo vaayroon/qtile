@@ -2,7 +2,7 @@ from typing import Any
 
 from libqtile import layout
 
-from settings import layout_theme, palette
+from settings import floating_theme, layout_theme, palette
 
 layouts: list[Any] = [
     layout.MonadWide(**layout_theme),
@@ -31,7 +31,7 @@ layouts: list[Any] = [
         section_top=10,
         panel_width=320,
     ),
-    layout.Floating(**layout_theme),
+    layout.Floating(**floating_theme),
 ]
 
 
