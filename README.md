@@ -355,7 +355,7 @@ For a picture in one theme or mode only, give `image` instead of the colours in 
 image = "~/Pictures/beach.png"
 ```
 
-For a shipped theme, copy its file to `themes.local/` with the same name and change the table there; your copy replaces the shipped one. The picture fills each monitor, cropped to its shape. A theme switch (`tools/theme.py`) reloads Qtile, which shows the new wallpaper. When the image is missing, or a wallpaper cannot be drawn, Qtile logs a warning to `qtile.log` and paints the screen colour. Remove the table to keep the screen colour.
+For a shipped theme, copy its file to `themes.local/` with the same name and change the table there; your copy replaces the shipped one. The picture fills each monitor, cropped to its shape. A theme switch (`tools/theme.py`) reloads Qtile, which shows the new wallpaper. It can be a PNG, JPEG, WebP or any other format that gdk-pixbuf reads; on Ubuntu, WebP needs the `webp-pixbuf-loader` package. When the image is missing or cannot be read, or a wallpaper cannot be drawn, Qtile logs a warning to `qtile.log` and paints the screen colour. Remove the table to keep the screen colour.
 
 Borders are 2px with 6px gaps. The mod key is `Super` (Windows key).
 
